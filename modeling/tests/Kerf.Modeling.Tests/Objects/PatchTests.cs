@@ -246,7 +246,7 @@ public class PatchTests(ITestOutputHelper output)
     // A closed spline through 48 points of z = A cos(k t) on a circle of radius 10: the review's rings
     private static Edge Wave(double amplitude, int k) => new Spline(WavePoints(amplitude, k), periodic: true).Edges()[0];
 
-    // The same points through the kernel's closed interpolation, as Spline was before decision 84507
+    // The same points through the kernel's closed interpolation, as Spline was before decision 3775
     private static Edge KernelWave(double amplitude, int k) => KernelSpline.Closed(WavePoints(amplitude, k)).Edges()[0];
 
     private static List<Point3D> WavePoints(double amplitude, int k) => Enumerable.Range(0, 48).Select(i =>
@@ -1492,10 +1492,10 @@ public class PatchTests(ITestOutputHelper output)
         Assert.True(dense <= made.Value.Report.AppliedTolerance.Value);
     }
 
-    // Rounding decides whether the fault of decision 84307 shows on this ring: seen on Windows (1.32791e-4 reported where
+    // Rounding decides whether the fault of decision 4009 shows on this ring: seen on Windows (1.32791e-4 reported where
     // 1.33491e-4 is found at 0.7495 of the edge), not on an ARM Mac, where this passes with or without the mend. There
     // The_reported_deviation_is_found_beside_a_knot_found_twice is the test that guards it. The poles are written out, not made by
-    // Spline, as a rounding error in them hides it too: an even closed spline (decision 84507) through WavePoints(6, 2)
+    // Spline, as a rounding error in them hides it too: an even closed spline (decision 3775) through WavePoints(6, 2)
     [Fact]
     public void The_reported_deviation_is_the_largest_found_densely_on_a_ring_of_fixed_poles()
     {
@@ -1566,7 +1566,7 @@ public class PatchTests(ITestOutputHelper output)
     {
         // An even closed cubic through a ring's 48 points, as given (seed 0) or its points moved by rounding (1e-13): its
         // knots and the patch edge's are then one place found two ways, and the largest, 0.0003 of the way past one, was
-        // reported 1 % low (1.3279e-4 for 1.3412e-4) for some of these before decision 84307
+        // reported 1 % low (1.3279e-4 for 1.3412e-4) for some of these before decision 4009
         var ring = EvenRing(6, 2, seed);
         var made = Patch.Make([ring]).Value;
         var face = FaceOf(made);

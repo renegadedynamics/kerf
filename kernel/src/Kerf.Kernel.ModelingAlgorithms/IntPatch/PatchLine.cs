@@ -35,7 +35,7 @@ internal class PatchLine : Transient
     private bool _uS2;
     private bool _vS2;
 
-    // Kerf: the most vertices it takes, over which one more is refused (decision 88405)
+    // Kerf: the most vertices it takes, over which one more is refused (decision 3871)
     internal int MostVertices { get; set; } = int.MaxValue;
 
     protected void RoomForOne(int vertices)

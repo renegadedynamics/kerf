@@ -10,7 +10,7 @@ using Xunit;
 namespace Kerf.Kernel.DataExchange.Tests.PublicApi;
 
 /// <summary>
-/// Decision 84406's guard, on a face of OCCT's tests whose outline truly crosses itself: more points on it bring no whole
+/// Decision 3954's guard, on a face of OCCT's tests whose outline truly crosses itself: more points on it bring no whole
 /// mesh, only triangles turned over against the surface, so the face keeps the mesh it had.
 /// </summary>
 public class CrossedOutlineMeshTests
@@ -78,7 +78,7 @@ public class CrossedOutlineMeshTests
     {
         // OCCT's bug28377: a ring 0.00005 wide round half a circle of radius 14, a lone face, so nothing says it if its mesh
         // is a triangle or two across the circle. It needs over sixteen times the points it had. The points of one side may be
-        // closer than the other's (decision 84452), and the strip between the chords is then wider than the ring: by just what the
+        // closer than the other's (decision 3957), and the strip between the chords is then wider than the ring: by just what the
         // chords of its inner side take in and those of its outer side leave out
         string path = Path.Combine(RWStlNativeTests.OcctTestDataDir, "brep", "bug28377_problemface.brep");
         if (!File.Exists(path))

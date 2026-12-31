@@ -11,7 +11,7 @@ using Kerf.Topology;
 namespace Kerf.Booleans;
 
 /// <summary>
-/// Looks for two solids that go through each other among many (decision 84804). Pairs whose boxes, along the axes and then
+/// Looks for two solids that go through each other among many (decision 3781). Pairs whose boxes, along the axes and then
 /// oriented, share no more than a depth are passed over, and so are those an axis tells apart by formula. The rest are crossed by lines: seven by seven of them each way along
 /// the axes of the smaller solid's oriented box, over the part of it the other's box reaches. Where a line runs inside both
 /// solids for more than twice the depth, by where it crosses their faces, the middle of that stretch is offered as a point deep

@@ -1026,7 +1026,7 @@ internal sealed partial class MakeOffset
     /// </summary>
     internal bool GaveItsInput { get; private set; }
 
-    /// <summary>Kerf (decision 89303): the faces of the shells the 3D unwinding threw away, as they aren't closed.</summary>
+    /// <summary>Kerf (decision 4088): the faces of the shells the 3D unwinding threw away, as they aren't closed.</summary>
     internal IReadOnlyList<Face> DroppedFaces { get; private set; } = [];
 
     private void InternalMakeThickSolid(ProgressRange range)
@@ -2715,7 +2715,7 @@ internal sealed partial class MakeOffset
             theShell.Free(true);
             bb.Add(theShell, newSphericalFace);
             isModified = true;
-            // Kerf: recorded of the apex, as the sphere at any other vertex is; OCCT names it nowhere (decision 77011)
+            // Kerf: recorded of the apex, as the sphere at any other vertex is; OCCT names it nowhere (decision 3978)
             if (!_initOffsetFace.HasImage(apex))
             {
                 _initOffsetFace.SetRoot(apex);
@@ -3924,7 +3924,7 @@ internal sealed partial class MakeOffset
             return;
         }
 
-        // Kerf (decision 89303): the faces of the shells thrown away are kept, to ask whether a room went with them
+        // Kerf (decision 4088): the faces of the shells thrown away are kept, to ask whether a room went with them
         Shape all = _offsetShape;
         _offsetShape = OffsetTool.Deboucle3D(_offsetShape, freeEdges);
         HashSet<Shape> left = new(_offsetShape.IsDefault ? [] : _offsetShape.AllShells().Select(static x => (Shape)x), ShapeHasher.Instance);
@@ -4498,7 +4498,7 @@ internal sealed partial class MakeOffset
             Surface surf = Tool.Surface(f)!;
             BrepTools.UVBounds(f, out double umin, out double umax, out double vmin, out double vmax);
 
-            // Continuity check. Kerf (decision 189301): of the surface as it is, not as its knots count it
+            // Continuity check. Kerf (decision 3884): of the surface as it is, not as its knots count it
             double moved = _faceOffset.TryGetValue(f, out double own) ? own : _offset;
             if (surf.Continuity == C0 && moved != 0 && !BRepOffset.SmoothAcross(surf, umin, umax, vmin, vmax, moved))
             {
@@ -5266,7 +5266,7 @@ internal sealed partial class MakeOffset
         // OCCT's switch falls through from VERTEX to EDGE to FACE.
         if (type == ShapeKind.Vertex)
         {
-            // Kerf: OCCT's search among the ends of its edges' offsets could take the far end of one (decision 74003)
+            // Kerf: OCCT's search among the ends of its edges' offsets could take the far end of one (decision 3896)
             if (_resMap.Count == 0)
             {
                 Exploration.MapShapes(_offsetShape, _resMap);
@@ -5325,7 +5325,7 @@ internal sealed partial class MakeOffset
 
         InternalKeepPresent(_generated);
 
-        // Kerf: an edge the offset bound nothing to, by the two faces beside it (decision 74003)
+        // Kerf: an edge the offset bound nothing to, by the two faces beside it (decision 3896)
         _edgeUnsure = false;
         if (type == ShapeKind.Edge && _generated.IsEmpty())
         {
@@ -5385,7 +5385,7 @@ internal sealed partial class MakeOffset
     /// <summary>
     /// Kerf: leaves in <paramref name="list"/> only what is in the result, each once: a seam's offset is in its list twice, and an
     /// opening's list can hold the cap its rim was cut from, which OCCT's <c>Modified</c> gives though the result hasn't it
-    /// (decision 74003).
+    /// (decision 3896).
     /// </summary>
     internal void InternalKeepPresent(NCollection_List<Shape> list)
     {
@@ -5481,7 +5481,7 @@ internal sealed partial class MakeOffset
             return false;
         }
 
-        // Kerf: nor is a vertex or an edge deleted whose image can't be told from another's (decision 74003)
+        // Kerf: nor is a vertex or an edge deleted whose image can't be told from another's (decision 3896)
         return InternalGenerated(s).IsEmpty() && !(s.Type == ShapeKind.Vertex && _vertexUnsure) && !(s.Type == ShapeKind.Edge && _edgeUnsure)
             && InternalModified(s).IsEmpty();
     }

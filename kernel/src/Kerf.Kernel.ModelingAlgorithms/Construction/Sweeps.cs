@@ -645,13 +645,13 @@ public static class Sweeps
             {
                 InexactFits.Report(pipe.ErrorOnSurface(), options.Tolerance, "the swept surface");
             }
-            // Kerf (decision 84606): a corner inside one of the path's edges is swept through, and smoothed over
+            // Kerf (decision 4142): a corner inside one of the path's edges is swept through, and smoothed over
             if (SweepKinks.Worst(pipe, sections.Length == 1) is { } kink && kink.Off > options.Tolerance)
             {
                 InexactFits.Report(kink.Off, options.Tolerance, FormattableString.Invariant(
                     $"the corner inside an edge of the sweep's path near ({kink.Point.X:G6}, {kink.Point.Y:G6}, {kink.Point.Z:G6}), where it turns by {kink.Turn * 180 / Math.PI:G3}° and was swept through, so smoothed over there and along the stretches beside it,"));
             }
-            // Kerf (decision 84609): a sliver left on the inside of a rounded corner, within what its vertex states
+            // Kerf (decision 4145): a sliver left on the inside of a rounded corner, within what its vertex states
             if (pipe.InsideLoose > options.Tolerance)
             {
                 InexactFits.Report(pipe.InsideLoose, options.Tolerance, "the inside of a rounded corner, where the legs' sides end that far apart,");
@@ -681,7 +681,7 @@ public static class Sweeps
             Diagnostic? misses = sections.Length > 1 ? MissedSection(pipe, options.Tolerance) : null;
             Diagnostic? transformed = options.Transition == TransitionMode.Transformed ? TransformedCorners(pipe, options) : null;
             cornersTransformed = transformed is not null;
-            // Kerf (decisions 84607, 84609): a corner the sweep couldn't make is an error of the checks below; unchecked, it is said
+            // Kerf (decisions 4143, 4145): a corner the sweep couldn't make is an error of the checks below; unchecked, it is said
             Diagnostic? corner = !options.CheckResult && (pipe.CutLost ?? pipe.InsideFilled) is { } uncut
                 ? Diagnostic.Warning(ConstructionDiagnostics.SweepFailed, uncut
                     + " The sweep wasn't to be checked, so what was made is given, but its shape and its volume are wrong at that corner, even if it is found valid.") : null;
@@ -691,7 +691,7 @@ public static class Sweeps
                                         Warnings: warnings.Length == 0 ? default : [.. warnings]);
             return options.CheckResult ? outcome with { Valid = true } : outcome;
         }, Failure, progress, cancellationToken, options.CheckResult ? "The sweep's result" : null,
-           // Kerf (decision 84607): first, as the search for folds may not end on legs that weren't cut
+           // Kerf (decision 4143): first, as the search for folds may not end on legs that weren't cut
            made => CornerProblem(built?.CutLost)
                    ?? SurfaceFolds.Problem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice)
                    // Kerf (decision 3386): the path coming back on itself, proved clear or the surfaces intersected
@@ -705,11 +705,11 @@ public static class Sweeps
                    // pinches at the corner by design and is warned of (SweepTransformedCorner, decision 3385)
                    ?? (cornersTransformed ? null : SurfaceFolds.PinchProblem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice))
                    ?? (cornersTransformed ? null : SurfaceFolds.CapProblem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice))
-                   // Kerf (decision 84610): a corner, rounded or mitred, through another part of the sweep, its ends among them
+                   // Kerf (decision 4146): a corner, rounded or mitred, through another part of the sweep, its ends among them
                    ?? (built is null ? null : SweepParts.Problem(built, made, options.Tolerance, SweepAdvice))
-                   // Kerf (decision 84610): two legs that lie on each other, whose faces cross nowhere
+                   // Kerf (decision 4146): two legs that lie on each other, whose faces cross nowhere
                    ?? (built is null || made.Type != ShapeKind.Solid ? null : SweepOverlaid.Problem(built, sections.Length == 1, options.Tolerance, SweepAdvice))
-                   // Kerf (decision 84609): last, so that a fault the checks above find is said as before
+                   // Kerf (decision 4145): last, so that a fault the checks above find is said as before
                    ?? CornerProblem(built?.InsideFilled));
         turned = built is { CirclesTurned: true };
         return result;

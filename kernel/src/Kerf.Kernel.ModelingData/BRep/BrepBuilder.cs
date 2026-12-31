@@ -1256,7 +1256,7 @@ internal sealed class BrepBuilder : Builder
             throw new ImmutableObjectException("BRep_Builder::UpdateVertex");
         }
 
-        // Kerf (decision 87707): a point drawn elsewhere keeps what places it, so that it is moved without being rounded
+        // Kerf (decision 3860): a point drawn elsewhere keeps what places it, so that it is moved without being rounded
         Placement inner = tv.Location();
         tv.Place(p.Transformed((inner.IsIdentity ? v.Placement : v.Placement * inner).Inverted().Transform), inner);
         tv.UpdateTolerance(tol);

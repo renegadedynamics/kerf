@@ -9,7 +9,7 @@ using Kerf.Topology;
 
 namespace Kerf.Fillets;
 
-// Corners where a convex edge and a concave one end and another sharp edge isn't asked for (lane MXC; decision 95102). ChFi3d fills them with a patch.
+// Corners where a convex edge and a concave one end and another sharp edge isn't asked for (lane MXC; decision 3962). ChFi3d fills them with a patch.
 // The shape there is the convex edges' blends first and then the concave ones' over them, the ball rolling out over the round, or the chamfer
 // carried on over the other. Each step is the public operation, with its checks; anything that isn't sure leaves ChFi3d's patch and its warning.
 internal static partial class FilletLimits
@@ -196,7 +196,7 @@ internal static partial class FilletLimits
             }
             if (build(current, next) is not { IsSuccess: true } done || done.Value.Shape.AllSolids().Length != shape.AllSolids().Length
                 || Validity.IsLoose(done.Value.Shape, [shape], Validity.LargestTolerance(done.Value.Shape), out _) is true
-                || done.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastArcEnd) // its shape past the arc's end is off (decision 195501)
+                || done.Diagnostics.Any(static d => d.Code == FilletDiagnostics.PastArcEnd) // its shape past the arc's end is off (decision 3750)
                 || done.Diagnostics.Any(d => MixedCorners.IsMixed(d) && !left.Exists(v => v.Point.DistanceTo(ShapeCasts.Vertex(d.Shapes[0]).Point) < Tolerance)))
             {
                 return null;

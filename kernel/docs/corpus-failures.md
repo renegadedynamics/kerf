@@ -59,8 +59,8 @@ fillet2d grids and the fillet cases elsewhere were rerun after the fixes. The wh
 
 | Case | What was wrong |
 |---|---|
-| blend/simple/W4 | The patch at the corner of its two rounds is folded: its area is negative and it can't be meshed. The script checks only the whole area. Refused since decision 86505 |
-| blend/tolblend_simple/F4 | The patch at the corner of its two rounds stands up to 0.033 outside the body they are cut from. Refused since decision 86505 |
+| blend/simple/W4 | The patch at the corner of its two rounds is folded: its area is negative and it can't be meshed. The script checks only the whole area. Refused since decision 3843 |
+| blend/tolblend_simple/F4 | The patch at the corner of its two rounds stands up to 0.033 outside the body they are cut from. Refused since decision 3843 |
 
 ### Draw-lite's limits
 

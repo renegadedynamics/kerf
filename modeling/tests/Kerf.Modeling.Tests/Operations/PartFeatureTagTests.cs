@@ -1,4 +1,4 @@
-// What the part-design features do with tags (lane PFA; decisions 77001, 77008 and 87204): an edge's tag goes to the faces made from it, and what can't be told is said
+// What the part-design features do with tags (lane PFA; decisions 3968, 3975 and 4043): an edge's tag goes to the faces made from it, and what can't be told is said
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests.Operations;

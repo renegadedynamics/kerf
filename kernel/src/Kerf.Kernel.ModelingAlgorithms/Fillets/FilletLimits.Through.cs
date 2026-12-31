@@ -1917,7 +1917,7 @@ internal static partial class FilletLimits
                     continue;
                 }
 
-                // By the cut that takes it and no other: behind another edge's faces is no reason for this one's tool to go on past its end there (decision 88407)
+                // By the cut that takes it and no other: behind another edge's faces is no reason for this one's tool to go on past its end there (decision 3873)
                 if (cut.InSection(q, tol))
                 {
                     return true;

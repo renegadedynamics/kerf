@@ -1,6 +1,6 @@
 // Swarf's issue 207: a round wire bent to an arc and sunk about a third of its radius into a ring wasn't joined by Add: two
 // solids, the sum of the volumes, valid and nothing said. The loop where they cross runs over the ring's seam, and its short
-// piece past the seam was missed (kernel decisions 84801 and 84802)
+// piece past the seam was missed (kernel decisions 3778 and 3779)
 using Kerf.Booleans;
 using static Kerf.Modeling.Operations;
 

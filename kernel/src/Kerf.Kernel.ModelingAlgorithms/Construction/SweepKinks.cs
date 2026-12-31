@@ -14,7 +14,7 @@ using Kerf.Topology;
 namespace Kerf.Construction;
 
 /// <summary>
-/// Kerf (decision 84606): how far a sweep smooths over a corner inside one of its path's edges, a point where the edge's curve
+/// Kerf (decision 4142): how far a sweep smooths over a corner inside one of its path's edges, a point where the edge's curve
 /// is only C0. No corner is trimmed or rounded there: the swept surface is fitted through it. Measured on the faces made:
 /// points of them on either side of the corner are held to the section carried along the leg on their side of the bisecting
 /// plane, that leg run on straight past its end.

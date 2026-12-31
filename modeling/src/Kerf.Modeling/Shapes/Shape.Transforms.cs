@@ -330,7 +330,7 @@ public static partial class ModelShapeOperations
         /// <summary>
         /// A copy with extraneous internal edges removed (the kernel's <c>Simplify</c>): faces on one surface and edges on one
         /// curve are merged where they meet. What has a tag stays itself: a tagged face or edge is merged only with one that has
-        /// the same tags, and a tagged edge or vertex isn't merged away (decision 77003). Without tags nothing is kept apart.
+        /// the same tags, and a tagged edge or vertex isn't merged away (decision 3970). Without tags nothing is kept apart.
         /// </summary>
         /// <param name="mergeTagged">Whether tagged faces, edges and vertices are merged like any others, as the clean at the end
         /// of a Boolean or an extrusion merges them: what is merged has the tags of all its pieces, and a tag on an edge or vertex

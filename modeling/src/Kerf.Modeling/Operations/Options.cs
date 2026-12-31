@@ -248,7 +248,7 @@ public sealed record ModelFilletOptions : IHoldsNoPlace
     public Kerf.Fillets.TightCorners TightCorners { get; init; } = Kerf.Fillets.TightCorners.Refuse;
 
     // The kernel's options for these, the tolerance the one given or the rule's for this radius on this part (decision 3704),
-    // a default stated, but not by a search's tries, which build with the same (decision 86108)
+    // a default stated, but not by a search's tries, which build with the same (decision 4055)
     internal Kerf.Fillets.FilletOptions KernelFor(Shape part, double radius, bool state = true) =>
         Shape3DExtensions.FilletOptionsFor(part, radius, Tolerance, state) with { Section = Section, TightCorners = TightCorners };
 }

@@ -87,7 +87,7 @@ public class OffsetFeatureTests
     public void A_draft_tilted_past_the_far_side_is_a_wedge()
     {
         // 60 degrees about the foot of a side of a 10 box takes its top 17.3 in, past the opposite side: a triangle is left standing on the
-        // foot (decision 88302), where OCCT's draft fails
+        // foot (decision 3924), where OCCT's draft fails
         Solid box = Solid.Box(10, 10, 10).Value;
         Face side = box.AllFaces().First(f => f.AllVertices().All(v => Math.Abs(v.Point.X) < 1e-9));
         Shape wedge = box.Draft([side], Direction3D.UnitZ, Angle.FromRadians(60 * Math.PI / 180), new Plane3D(Point3D.Origin, Direction3D.UnitZ)).Value.Shape;

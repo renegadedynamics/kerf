@@ -1,6 +1,6 @@
-## Offsets with an edge off its faces (placeholder 189901)
+## Offsets with an edge off its faces
 
-189901. **An offset or a wall with an edge that really lies off a face it bounds is refused, whatever the edge's own tolerance says**
+3777. **An offset or a wall with an edge that really lies off a face it bounds is refused, whatever the edge's own tolerance says**
 (`OffsetSeams.Parted`; `kerf.invalid-result`, with the values `gap` and `tolerance`). **What was wrong:** two bosses of radius 10 and height 20,
 their centres 15 apart, on a block 100 × 100 × 50, hollowed by 4.9 with mitred joins and the bottom open, gave 148136.2457, valid, where 141290.2163
 is right (decision 2893's straight mitre), with only a warning that the tolerance had grown. 0.13.1 refused it.

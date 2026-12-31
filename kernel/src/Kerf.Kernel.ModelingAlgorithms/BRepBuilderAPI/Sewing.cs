@@ -83,7 +83,7 @@ internal class Sewing : Transient
     private double _maxTolerance;
     private readonly HashSet<Shape> _mergedEdges = new(ShapeHasher.Instance);
 
-    // Kerf (decision 95351): whether an edge past the tolerance asked only by the fit is fitted again, closer (CloserFit).
+    // Kerf (decision 4011): whether an edge past the tolerance asked only by the fit is fitted again, closer (CloserFit).
     // Off unless a caller asks (SewOptions.RefitEdges), as Kerf.Modeling does to sew a second time
     internal bool RefitEdges { get; init; }
 
@@ -1299,7 +1299,7 @@ internal class Sewing : Transient
     //=================================================================================================
 
     /// <summary>
-    /// Kerf (decision 95351): the two sections merged again, on one and then on the other, with the curve on the other's face
+    /// Kerf (decision 4011): the two sections merged again, on one and then on the other, with the curve on the other's face
     /// fitted within a tenth of the tolerance asked (1e-9 to 1e-7), or a hundredth, and not OCCT's 1e-5: for an edge that lies
     /// further from its faces than the tolerance asked allows only because of that fit. A null edge where the two sections
     /// themselves are further apart than that tolerance, or where no fit comes within it with the curve still on the edge it
@@ -1377,7 +1377,7 @@ internal class Sewing : Transient
         return best;
     }
 
-    // Kerf (decision 95351): whether the two sections themselves lie further apart than the tolerance, whatever pace either
+    // Kerf (decision 4011): whether the two sections themselves lie further apart than the tolerance, whatever pace either
     // runs at. Then no pace makes them fit. The fitted curves can't be asked: a loose fit moves the curve sideways too
     private bool LieApart(in Edge edgeFirst, in Edge edgeLast, bool secForward)
     {
@@ -1394,7 +1394,7 @@ internal class Sewing : Transient
         }
     }
 
-    // Kerf (decision 95351): whether the fitted edge's curve on each face of the section fitted to the other still runs along
+    // Kerf (decision 4011): whether the fitted edge's curve on each face of the section fitted to the other still runs along
     // the curve that section had there. Where the sections lie a little apart, a fit can come nearer the edge kept by leaving
     // the face's own boundary, and what the edge states would then hide part of the gap
     private static bool KeepsBoundary(in Edge fitted, in Edge given, NCollection_List<Shape> faces, bool secForward)
@@ -1425,7 +1425,7 @@ internal class Sewing : Transient
         }
     }
 
-    // Kerf (decision 95351): whether even points of one curve all lie within a distance of another, run the same way or against it
+    // Kerf (decision 4011): whether even points of one curve all lie within a distance of another, run the same way or against it
     private static bool LiesAlong(CurveAdaptorBase one,
                                   double first1,
                                   double last1,

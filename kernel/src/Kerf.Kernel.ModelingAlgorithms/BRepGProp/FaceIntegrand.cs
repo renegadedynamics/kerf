@@ -90,7 +90,7 @@ internal sealed class FaceIntegrand
         _vCrossings = null;
     }
 
-    // ---- Kerf: the other way round (decision 89216) ----
+    // ---- Kerf: the other way round (decision 4097) ----
 
     private bool _across;
 
@@ -119,7 +119,7 @@ internal sealed class FaceIntegrand
     private const int MostArcsAcross = 1000;
 
     /// <summary>
-    /// Whether the face bounded by <paramref name="domain"/> is integrated in much less work across (decision 89216). Green's form
+    /// Whether the face bounded by <paramref name="domain"/> is integrated in much less work across (decision 4097). Green's form
     /// integrates along U, from the face's first, for each point of its boundary, so a long face whose long sides aren't
     /// exact isolines costs the square of its U spans; across, each point costs only its V spans. Only where the boundary
     /// closes in the face's parameters: a small gap along U, nothing to the one form, is what <see cref="Joins"/> says for the
@@ -194,7 +194,7 @@ internal sealed class FaceIntegrand
 
     /// <summary>
     /// Whether the current arc lies in the surface's own range, by its poles, and neither its knots nor the surface's differ in width
-    /// a hundred million times: only such an arc is integrated across or in runs (decisions 89216 and 89217). Past the
+    /// a hundred million times: only such an arc is integrated across or in runs (decisions 4097 and 4098). Past the
     /// range the points are the edge's while the arc's step counts on, which each way round takes differently.
     /// </summary>
     internal bool ArcIsPlain()
@@ -747,7 +747,7 @@ internal sealed class FaceIntegrand
     {
         if (_across)
         {
-            // Kerf (decision 89216): the arc is broken at every span of the surface it crosses, so each piece needs the order
+            // Kerf (decision 4097): the arc is broken at every span of the surface it crosses, so each piece needs the order
             // of one span and of its own degree, not of all the spans the arc goes over; half as much more for the precision as
             // OCCT gives a whole arc, as what is missed is split
             int own = _curve.GetType() is Line ? 1 : ArcDegree;
@@ -988,7 +988,7 @@ internal sealed class FaceIntegrand
         double[] own = IntegrationSpans.Merge(occt.AsSpan(), IntegrationSpans.OfCurve(_curve.Curve(), first, last, everyKnot: true),
                                               ownApart);
         double[] crossings = VCrossings();
-        // Kerf (decision 89216): across, the spans' ends the inner lines go over too, where a surface may only be continuous and
+        // Kerf (decision 4097): across, the spans' ends the inner lines go over too, where a surface may only be continuous and
         // the line's integral has a kink as the arc passes. Along, those would be a break at every U span
         double[] ends = _across ? InnerCrossings() : [];
         if (crossings.Length + ends.Length == 0 || !(last > first))
@@ -1059,7 +1059,7 @@ internal sealed class FaceIntegrand
                 double tb = k == Samples ? b : a + (b - a) * k / Samples, db = Speed(tb, inU);
                 if (da * db < 0)
                 {
-                    // Kerf (decision 89216): the arc turns between the points: over a break and back, if one is there
+                    // Kerf (decision 4097): the arc turns between the points: over a break and back, if one is there
                     double turn = Turn(ta, tb, da, inU);
                     AddBetween(ref va, ta, turn, last: false);
                     ta = turn;

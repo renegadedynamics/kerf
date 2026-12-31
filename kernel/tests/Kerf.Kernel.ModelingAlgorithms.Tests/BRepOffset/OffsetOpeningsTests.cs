@@ -12,7 +12,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
-/// <summary>A wall that ran on over part of its opening came out valid and without a word (decision 75004, issue 232).</summary>
+/// <summary>A wall that ran on over part of its opening came out valid and without a word (decision 3999, issue 232).</summary>
 public class OffsetOpeningsTests
 {
     private static Shape Box(double x0, double y0, double z0, double x1, double y1, double z1) =>
@@ -46,7 +46,7 @@ public class OffsetOpeningsTests
     }
 
     // The round's wall, a cylinder, meets the top's plane on both sides of the edge between them, and the engine took the wrong
-    // one where the wall was thin (decision 75005). The shell is the whole solid's offset beneath that plane, less the solid
+    // one where the wall was thin (decision 4000). The shell is the whole solid's offset beneath that plane, less the solid
     [Theory]
     [InlineData(4, 0.2)]
     [InlineData(4, 0.4)]
@@ -178,7 +178,7 @@ public class OffsetOpeningsTests
     }
 
     // Results made by hand, as a repair can leave them: a face moved past its centre is there, on the far side of it, whichever way
-    // it faces (decision 75006, issue 238). Without it the same results pass
+    // it faces (decision 4001, issue 238). Without it the same results pass
     [Fact]
     public void A_face_moved_past_its_centre_is_found_without_a_history()
     {
@@ -203,7 +203,7 @@ public class OffsetOpeningsTests
     }
 
     // Moved by a hair more than twice its radius a hole's wall all but lies on itself, and splitting it to look for a lid took five
-    // minutes (decision 75007)
+    // minutes (decision 4002)
     [Fact]
     public void A_hole_moved_twice_its_radius_is_refused_at_once()
     {

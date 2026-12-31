@@ -142,12 +142,12 @@ internal sealed class Analyse
 
             if (!isMixedConcavity)
             {
-                // Kerf (decision 86404): cones and cylinders on one axis meet at one angle all round, so theirs is read as planes' is
+                // Kerf (decision 3917): cones and cylinders on one axis meet at one angle all round, so theirs is read as planes' is
                 if (CoaxialAndApart(e, f1, bAsurf1, f2, bAsurf2, sinTol, move, out TypeOfConcavity apart))
                 {
                     connectType = apart;
                 }
-                // Kerf (decision 88802): so is a slight bend between any other two faces, where a sheet is thickened and it is open all along
+                // Kerf (decision 4151): so is a slight bend between any other two faces, where a sheet is thickened and it is open all along
                 else if (SlightBendsApart && SlightlyBent(e, f1, f2, move, out apart))
                 {
                     connectType = apart;
@@ -174,11 +174,11 @@ internal sealed class Analyse
 
     //=================================================================================================
 
-    // Kerf (decision 86404): the least angle, in radians, at which coaxial faces are taken to meet at an edge, not smoothly (ChFi3d's
+    // Kerf (decision 3917): the least angle, in radians, at which coaxial faces are taken to meet at an edge, not smoothly (ChFi3d's
     // SmoothAngle too)
     private const double LeastCoaxialAngle = 1e-6;
 
-    // Kerf (decision 86404): whether two faces that are cones or cylinders about one axis meet at an edge, and how. OCCT takes any two
+    // Kerf (decision 3917): whether two faces that are cones or cylinders about one axis meet at an edge, and how. OCCT takes any two
     // faces but planes that are within 0.1 radians of tangent for smooth: no join is made between their offsets, which part by the
     // angle times the distance (0.05 for 1), closed by a tolerance or not at all
     private static bool CoaxialAndApart(in Edge e, in Face f1, FaceSurfaceAdaptor s1, in Face f2, FaceSurfaceAdaptor s2, double sinTol,
@@ -202,7 +202,7 @@ internal sealed class Analyse
         return type is TypeOfConcavity.Convex or TypeOfConcavity.Concave;
     }
 
-    /// <summary>Kerf (decision 88802): whether faces that aren't planes and meet within 0.1 radians of tangent, which OCCT takes for
+    /// <summary>Kerf (decision 4151): whether faces that aren't planes and meet within 0.1 radians of tangent, which OCCT takes for
     /// smooth, are read as meeting at a bend where their offsets part by more than the tolerance at every point of the edge.</summary>
     internal bool SlightBendsApart { get; set; }
 
@@ -212,7 +212,7 @@ internal sealed class Analyse
     // The points along an edge at which a slight bend must be open: as many as CheckMixedContinuity tries
     private const int BendSamples = 23;
 
-    // Kerf (decision 88802): whether the offsets of two faces part by more than the tolerance at every point tried along their edge,
+    // Kerf (decision 4151): whether the offsets of two faces part by more than the tolerance at every point tried along their edge,
     // its ends too, the same way at each, though within 0.1 radians of tangent (a larger bend is OCCT's own). A bend that runs out to
     // nothing, or turns over, along the edge has no mitre all along it, and is left as OCCT has it
     private static bool SlightlyBent(in Edge e, in Face f1, in Face f2, (double Distance, double Tolerance)? move, out TypeOfConcavity type)
@@ -257,7 +257,7 @@ internal sealed class Analyse
         }
     }
 
-    // Kerf (decision 86404): how far MakeOffset moves each face, and its tolerance; null where no caller said
+    // Kerf (decision 3917): how far MakeOffset moves each face, and its tolerance; null where no caller said
     private (Dictionary<Shape, double> Faces, double Others, double Tolerance)? _moves;
 
     internal void SetMoves(Dictionary<Shape, double> faces, double others, double tolerance) => _moves = (faces, others, tolerance);

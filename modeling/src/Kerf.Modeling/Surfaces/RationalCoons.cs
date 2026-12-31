@@ -4,7 +4,7 @@ namespace Kerf.Modeling;
 
 /// <summary>
 /// The bilinearly blended Coons patch of four sides of which one or more are rational (arcs), exactly:
-/// S(u, v) = (1 - v) C1(u) + v C3(u) + (1 - u) C4(v) + u C2(v) less the bilinear patch of the corners (decision 84301).
+/// S(u, v) = (1 - v) C1(u) + v C3(u) + (1 - u) C4(v) + u C2(v) less the bilinear patch of the corners (decision 4003).
 /// </summary>
 /// <remarks>
 /// The kernel's Coons patch (<see cref="Kerf.Construction.Surfaces.Coons"/>, OCCT's Stretch filling) blends the sides' control

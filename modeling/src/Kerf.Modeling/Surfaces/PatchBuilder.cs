@@ -43,7 +43,7 @@ internal static partial class PatchBuilder
     // close such a gap, and each costs more than the last (review 2, S1)
     private const double HopelessFactor = 100;
     // The tolerance a refused plate is said to do for, times how far it was off its boundary. The ladder stops at a coarser
-    // plate for a looser tolerance, so one just over that distance often isn't met (decision 84305)
+    // plate for a looser tolerance, so one just over that distance often isn't met (decision 4008)
     private const double LooserFactor = 3;
     // That tolerance is said only up to this share of the loop's size: past it, it would do for no part
     private const double LooserMost = 0.01;
@@ -590,7 +590,7 @@ internal static partial class PatchBuilder
     // Each face asked tangent or curvature continuous to, matched to the loop's edges lying on it. A face in both lists is
     // one face, asked curvature continuous (which is tangent too). `beside`: an edge along part of a face's edge is held to
     // the face though another of the loop's edges is one of the face's whole; else, as for a network surface's fill, it is
-    // passed over (decision 84303)
+    // passed over (decision 4006)
     private static void MatchTangents(List<Run> loop, PatchOptions options, double match, bool beside)
     {
         var faces = new List<(Face Face, bool Curved)>();
@@ -613,7 +613,7 @@ internal static partial class PatchBuilder
                 var on = faceEdges.FirstOrDefault(e => Coincident(run, e, match));
                 return on.IsDefault ? (null, on) : (PatchTangentMatch.Coincident, on);
             }).ToList();
-            // Then those along part of one of its edges (a trimmed edge of it, decision 84303): where no run is matched whole,
+            // Then those along part of one of its edges (a trimmed edge of it, decision 4006): where no run is matched whole,
             // else only where `beside` says so
             bool alone = matches.All(m => m.Item1 is null), parts = beside || alone;
             foreach (var (run, (matched, matchedEdge)) in loop.Zip(matches))
@@ -878,7 +878,7 @@ internal static partial class PatchBuilder
             return Built(request, applied, join, diagonal, runs);
         // Such edges are held where the patch can be made with all of them held; where it can't, it is made with none, and
         // that is said, with the crease each keeps. One of several might be held alone, but trying that took over
-        // twice as long (decision 84303)
+        // twice as long (decision 4006)
         try
         {
             return Built(request, applied, join, diagonal, runs);
@@ -1002,7 +1002,7 @@ internal static partial class PatchBuilder
         if (!tangent && options.Points.IsEmpty && CoonsFor(sides.Count))
         {
             var edges = SidesAsEdges(sides);
-            // Of arcs, the exact Coons patch first (decision 84301); where it folds or passes through itself, the kernel's
+            // Of arcs, the exact Coons patch first (decision 4003); where it folds or passes through itself, the kernel's
             // blend of the control points, if that is sound, so that no loop is refused for it
             var exact = edges is not null ? ExactlyCoons(edges) : null;
             Diagnostic? crosses = null, blendCrosses = null;
@@ -1011,7 +1011,7 @@ internal static partial class PatchBuilder
             if (edges is not null && Surfaces.Coons(edges).TryKeep(out var blend)
                 && CoonsOf(blend.Shape, loop, exact is null ? null : Blended(crosses, loop), out blendCrosses) is { } made)
                 return made;
-            // Folding or passing through itself, it is refused, or made another way (decision 84302)
+            // Folding or passing through itself, it is refused, or made another way (decision 4004)
             if ((crosses ?? blendCrosses) is { } crossing)
             {
                 try
@@ -1133,7 +1133,7 @@ internal static partial class PatchBuilder
     // The patch of a Coons face that meets its loop and isn't found to fold or pass through itself, warned of with `said`
     // first; null if it isn't one, `crosses` then the error where the proof shows why. The proof, not the grid of normals,
     // says if it folds: one the grid takes for folded, as where the normal turns sharply at an edge, is made where the proof
-    // shows it isn't, and where the proof can't tell and a finer look finds nothing, with a warning (decision 84302)
+    // shows it isn't, and where the proof can't tell and a finer look finds nothing, with a warning (decision 4004)
     private static (Face, PatchReport)? CoonsOf(Face face, Loop loop, Diagnostic? said, out Diagnostic? crosses)
     {
         crosses = null;
@@ -1770,7 +1770,7 @@ internal static partial class PatchBuilder
         // A foot found from the last within half the tolerance is kept (Near): a figure may overstate by that, never understate
         double accept = 0.5 * loop.Tolerance;
         // What the measures round with (decision 3515): the largest coordinate of the face's and the loop's boxes (poles). A
-        // distance under a few hundred of its rounding errors is rounding, and no peak of it is sought (decision 84308)
+        // distance under a few hundred of its rounding errors is rounding, and no peak of it is sought (decision 4010)
         double scale = ToleranceSizes.Of([face, .. runs.Select(r => (Shape)r.Given)]).Extent, rounding = 1e-13 * scale;
         var faceSide = new double[patchEdges.Count];
         var edgePoints = new List<Point3D>[patchEdges.Count];

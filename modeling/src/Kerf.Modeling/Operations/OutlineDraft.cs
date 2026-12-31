@@ -6,7 +6,7 @@ namespace Kerf.Modeling;
 
 /// <summary>
 /// The draft of a side with free-form faces: every side of an outline that was extruded along the pull, a boss, a pocket or a whole
-/// part, where the kernel's draft turns planes, cylinders and cones alone (decision 88303). The outline is taken where the neutral plane
+/// part, where the kernel's draft turns planes, cylinders and cones alone (decision 3925). The outline is taken where the neutral plane
 /// cuts it and extruded again with the angle for its taper, in the old side's place.
 /// </summary>
 internal static class OutlineDraft

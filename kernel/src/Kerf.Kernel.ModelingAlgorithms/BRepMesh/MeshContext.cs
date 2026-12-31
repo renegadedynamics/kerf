@@ -53,12 +53,12 @@ internal class MeshContext : ToolContext
 
     /// <summary>
     /// Kerf: meshes the model's faces, those first whose outlines' chords cross each other. Where one of these is left open the
-    /// shape's model is made again with more points on the edges that cross, and that is meshed instead (decision 84406). The
+    /// shape's model is made again with more points on the edges that cross, and that is meshed instead (decision 3954). The
     /// healer lets a crossing by that is flat or cuts off a small loop, as OCCT's does, and most such faces mesh all the same;
     /// between two edges nearer each other than the deflection, as a step of 0.01 round a post leaves, the triangulator then
-    /// fills only a part, or nothing (decision 84451), and the solid's mesh is open along both edges. The same is done where no
+    /// fills only a part, or nothing (decision 3956), and the solid's mesh is open along both edges. The same is done where no
     /// chords cross but a node lies on another chord. The first model stands unless the second leaves fewer faces open or unmeshed, or
-    /// the same ones and one of them much nearer its own area (decision 84455), and none unmeshed that the first has a mesh of.
+    /// the same ones and one of them much nearer its own area (decision 3960), and none unmeshed that the first has a mesh of.
     /// </summary>
     public override bool DiscretizeFaces(ProgressRange range)
     {
@@ -93,7 +93,7 @@ internal class MeshContext : ToolContext
         }
 
         // Every face has been through its algorithm. Those left open or empty with no chords that cross may have a node on another
-        // chord, which the triangulator can't take a side for either (decision 84451)
+        // chord, which the triangulator can't take a side for either (decision 3956)
         return SecondWork is not null || !Touching(out long steps) || (Tried(steps, scope.Next()) ?? true);
 
         // Adds the faulty faces with a node on another chord to those that crossed; whether there are any, and what looking took
@@ -194,7 +194,7 @@ internal class MeshContext : ToolContext
     // faces that crossed open or unmeshed and none much nearer its own area, loses one of them, turns triangles of one over against
     // its surface, or takes more triangles or work than are allowed, or the user breaks it off. A face given up is left as the first model has it, and out of
     // able, the caller's list of the open faces, too: one whose chords can't be parted, or that is no better for its new points (decision
-    // 84454). isOverBeside: whether all was well but for the work, which passed what the faces beside those that crossed are allowed
+    // 3959). isOverBeside: whether all was well but for the work, which passed what the faces beside those that crossed are allowed
     // (beside)
     private ModelModel? Remade(ModelModel first, List<int> able, List<int> crossed, MeshWork work, long beside, ProgressRange range, out bool isOverBeside)
     {
@@ -232,7 +232,7 @@ internal class MeshContext : ToolContext
                     return null;
                 }
 
-                // A narrow ring filled as the disc it goes round may come right, or nearly, with both chords halved throughout (decision 84455)
+                // A narrow ring filled as the disc it goes round may come right, or nearly, with both chords halved throughout (decision 3960)
                 List<int> sheets = able.FindAll(i => model.GetFace(i) is { HalvedOne: true } dFace && IsFaulty(dFace) && FaceDiscret.IsSheet(dFace));
                 both.UnionWith(sheets);
                 if (able.RemoveAll(i => !sheets.Contains(i) && IsNoBetter(first.GetFace(i), model.GetFace(i))) + sheets.Count > 0)
@@ -283,7 +283,7 @@ internal class MeshContext : ToolContext
         IsMoreFolded(first, second) || (IsFaulty(second) && !FaceDiscret.IsNearer(first, second));
 
     // Whether the second model, as far as it is meshed, has fewer faulty faces than there are among these in the first; or as many, the same
-    // ones, one of them at most half as far from its own area as it was, and all together nearer theirs (decision 84455)
+    // ones, one of them at most half as far from its own area as it was, and all together nearer theirs (decision 3960)
     private static bool IsMended(ModelModel first, ModelModel second, List<int> faces)
     {
         List<int> before = faces.FindAll(i => IsFaulty(first.GetFace(i))), after = Faces(second, f => f.Meshed && IsFaulty(f));

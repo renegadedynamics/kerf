@@ -9,7 +9,7 @@ using static Kerf.Topology.Orientation;
 
 namespace Kerf.Engine.Offsets;
 
-// Kerf: which vertices of the result a vertex became (decision 74003)
+// Kerf: which vertices of the result a vertex became (decision 3896)
 internal sealed partial class MakeOffset
 {
     // Each vertex of the result with what the faces round it are the offsets of (a face, or the edge or vertex a round join

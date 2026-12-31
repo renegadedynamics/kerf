@@ -72,7 +72,7 @@ internal class FaceChecker : Transient
 
     /// <summary>
     /// A checker of the face. Kerf: <paramref name="strict"/>, one that lets no crossing by, however small its loop or flat its
-    /// angle, as OCCT's does; <paramref name="touching"/>, one that takes a node on another segment for a crossing too (decision 84406).
+    /// angle, as OCCT's does; <paramref name="touching"/>, one that takes a node on another segment for a crossing too (decision 3954).
     /// </summary>
     public FaceChecker(FaceModel face, in ToolParameters parameters, bool strict = false, bool touching = false)
     {
@@ -402,7 +402,7 @@ internal class FaceChecker : Transient
         }
 
         // Kerf: whether the point is at an end of the segment, within the confusion distance. Two that cross at an end of each meet
-        // there, at one vertex with two points a rounding apart, and no halving parts them (decision 84452)
+        // there, at one vertex with two points a rounding apart, and no halving parts them (decision 3957)
         private static bool IsAtEnd(in Point2D point, in Segment segment) =>
             Math.Min(point.DistanceSquaredTo(segment.Point1), point.DistanceSquaredTo(segment.Point2)) <= global::Kerf.Engine.Foundation.Precision.SquareConfusion();
 

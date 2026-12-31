@@ -11,7 +11,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepOffset;
 
-/// <summary>Review 4 of the moves and drafts that go past what is beside them (decision 88308): what it found at f90565554.</summary>
+/// <summary>Review 4 of the moves and drafts that go past what is beside them (decision 3930): what it found at f90565554.</summary>
 public class FacesThroughReview4Tests
 {
     private static double Volume(Shape s) => s.IntegrateVolume(new MassOptions { Tolerance = 1e-10 }).Value;

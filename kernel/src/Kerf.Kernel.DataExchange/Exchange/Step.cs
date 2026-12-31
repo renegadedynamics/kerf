@@ -1037,7 +1037,7 @@ public static class Step
         using OperationContext.Scope refusing = EntityRefusals.Enter();
         EntityRefusals refused = EntityRefusals.Current!;
         // Each edge's distance from its curves on faces worked out once for the healing and the check of the tolerances
-        // after it (decision 88501); the table goes with the read
+        // after it (decision 3912); the table goes with the read
         using var kept = global::Kerf.Engine.Healing.Analysis.KeptDeviations.Keep();
         try
         {

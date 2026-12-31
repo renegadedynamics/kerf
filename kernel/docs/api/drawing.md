@@ -64,7 +64,7 @@ foreach (DrawnEdge edge in drawing.Value.Visible) { /* edge.Curve, edge.Kind, ed
   faces; where that sight line and the two beside it (two tolerances either side in the view) agree that the line is
   drawn wrong, the drawing is a failure, `drawing.visibility-wrong`, and `TryGetInvalid` gives it. A line under a
   visible edge in front, behind a face seen edge on, is hidden by rule (a box's bottom edges from above) and passes. So
-  does a covered line drawn visible that lies on one rightly visible: the page is the same (decision 87614).
+  does a covered line drawn visible that lies on one rightly visible: the page is the same (decision 3765).
   It costs about a fifth more time and two fifths more allocation on ordinary drawings, hence off. Polygonal drawings
   aren't checked.
 - **Outlines** walked on a curved face are fitted by a spline, or are the polyline through the walked points where
@@ -83,7 +83,7 @@ Result written = Svg.Write(drawing, stream);
   `<path>` per edge, its kind as its `class` (`sharp`, `outline`…) for styling.
 - Lines are `L`; arcs of circles and ellipses `A`, one of more than a third of a turn in pieces of a quarter or less (a
   whole circle four), so that the ends' rounding doesn't move its centre, and an ellipse more than eight times as long as it is across
-  cubics (decision 87613); polynomial B-splines and Bézier curves of
+  cubics (decision 3764); polynomial B-splines and Bézier curves of
   degree 1 to 3 Bézier segments (`L`, `Q`, `C`: the spline's interior knots inserted to the degree's multiplicity);
   anything else (rational curves, higher degrees, offsets) a polyline within `Tolerance` page units.
 - **Page:** sizes in `Unit`s (mm by default; cm, in, pt, px). With no page size and no scale, full size (1 page unit a

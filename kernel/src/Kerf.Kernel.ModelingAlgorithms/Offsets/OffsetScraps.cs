@@ -9,7 +9,7 @@ using Kerf.Topology;
 namespace Kerf.Offsets;
 
 /// <summary>
-/// The scraps an offset inwards leaves beside what it should make (decision 96152): closed solids of moved faces that lie wholly nearer the
+/// The scraps an offset inwards leaves beside what it should make (decision 3934): closed solids of moved faces that lie wholly nearer the
 /// solid's surface than the distance.
 /// </summary>
 /// <remarks>

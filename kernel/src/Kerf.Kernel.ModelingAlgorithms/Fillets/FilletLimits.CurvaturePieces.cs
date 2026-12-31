@@ -10,7 +10,7 @@ using Kerf.Topology;
 
 namespace Kerf.Fillets;
 
-// Whether a face or an edge is clear of a curvature-continuous round's space, told piece by piece (lane FSH, decision 195404). The kernel's search for the nearest points places a foot in or out
+// Whether a face or an edge is clear of a curvature-continuous round's space, told piece by piece (lane FSH, decision 3864). The kernel's search for the nearest points places a foot in or out
 // of a face by places along the outline, and misses a narrow finger of one trimmed by a spline; of a spline surface it can also be a little too large with nothing said. So nothing
 // here is measured: a piece is clear by a box proved to hold it, or dropped as proved outside the face, or halved
 internal static partial class FilletLimits

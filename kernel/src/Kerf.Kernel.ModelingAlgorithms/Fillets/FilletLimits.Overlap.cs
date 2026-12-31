@@ -11,7 +11,7 @@ using Kerf.Topology;
 
 namespace Kerf.Fillets;
 
-// Where a convex edge's blend and a concave one's overlap (decision 88712). Each takes a strip of the face beside its edge, from the edge to the
+// Where a convex edge's blend and a concave one's overlap (decision 4072). Each takes a strip of the face beside its edge, from the edge to the
 // blend's contact with the face, and stands on what is beyond it. While no strip of a convex edge covers any of a concave one's, neither blend
 // changes what the other was worked out on; where they do overlap, both are wrong as worked out on the shape as it was. So the strips are what
 // is asked about, across the face, and not how near the edges are through space: an edge off the end of the other, or that faces away, is near
@@ -26,7 +26,7 @@ internal static partial class FilletLimits
 
     /// <summary>How near a convex edge and a concave one come that don't meet and whose rounds overlap on a face, or on faces that go smoothly on from
     /// one another; else null. The one round takes the flat the other's ball rests on there, and rounds worked out each on the shape as it was are
-    /// wrong, by ChFi3d or by anything after it (decision 88712).</summary>
+    /// wrong, by ChFi3d or by anything after it (decision 4072).</summary>
     /// <param name="shape">The shape.</param>
     /// <param name="chain">Every edge rounded, and its radius at each parameter of it.</param>
     public static Crowding? RoundsOverlap(Shape shape, IReadOnlyList<(Edge Edge, Func<double, double> Radius)> chain)
@@ -188,7 +188,7 @@ internal static partial class FilletLimits
         }
         return nearest ?? (rolls && OverHole() ? new Crowding(0, true) : null);
 
-        // Whether two strips that overlap still do where corners have cut them back (decision 95002): a point counts only where both blends are the ones
+        // Whether two strips that overlap still do where corners have cut them back (decision 3877): a point counts only where both blends are the ones
         // that shape the part. Looked for as the place deepest in both, from a grid and then closer, so that a narrow piece left is found
         bool Shared(int i, Face f, int j, Face g, double touch)
         {
@@ -217,7 +217,7 @@ internal static partial class FilletLimits
                     if (next.Faces.Any(f => f.IsSame(face)) && one.IsLike(next, face))
                     {
                         // Where they turn away from each other, as round the corner of a post, both reach into the square past the corner, and there the
-                        // two together take what each would: up to the other's own reach (review of 95002)
+                        // two together take what each would: up to the other's own reach (review of 3877)
                         yield return one.TurnsFrom(next, face, at) ? next.Within(face, at) : p => (next.Off(p) - one.Off(p)) / 2;
                     }
                 }
@@ -250,7 +250,7 @@ internal static partial class FilletLimits
         }
 
         // How far inside what's left of a convex edge's strip a point of a face is at the corners where the upright is rounded too: the round follows the
-        // arc there, so it reaches less far behind the corner than the mitre two sharp walls would make (decision 88719)
+        // arc there, so it reaches less far behind the corner than the mitre two sharp walls would make (decision 4079)
         Func<Point3D, double>? Rounded(int i, Face face)
         {
             BlendedEdge one = strips[i]!;

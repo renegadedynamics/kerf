@@ -936,7 +936,7 @@ internal class GLine : PatchLine
         }
     }
 
-    // Kerf: a line has a few vertices, but a tolerance as large as the part gives it 200,000, and these loops go through them for each one they remove (decision 88405)
+    // Kerf: a line has a few vertices, but a tolerance as large as the part gives it 200,000, and these loops go through them for each one they remove (decision 3871)
     private void ObeyToken(int index)
     {
         if (VertexCount > 64 && (index & 63) <= 2)

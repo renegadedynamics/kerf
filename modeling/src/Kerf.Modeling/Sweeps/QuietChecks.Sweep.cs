@@ -7,7 +7,7 @@ internal static partial class QuietChecks
     /// off square on purpose are left alone: a thread's or a coil's, drawn in a plane through its axis, which leans by the
     /// lead angle all the way along, on a cone or a flat spiral too; and one that stands along the direction the sweep keeps
     /// (<see cref="ModelSweepFrame.Up(Vector3D)"/>), as a rail's plumb section does on a slope. At a
-    /// corner, a section square to either edge meeting there is square (decision 89211). The angle said, or 0.
+    /// corner, a section square to either edge meeting there is square (decision 4092). The angle said, or 0.
     /// </summary>
     internal static Angle StartSquare(IEnumerable<Face> sections, Wire path, ModelSweepOptions options)
     {
@@ -46,7 +46,7 @@ internal static partial class QuietChecks
     // nearest place to it; else where the kernel puts it, the nearest of the places the section's plane meets the path, or the
     // nearer end where it meets none (SurfaceSectionPlacement). Where that is a join, or a closed path's start, it is judged
     // against both edges meeting there: square to either, it is mitred with the other as at any corner, and sweeps all of itself
-    // (decision 89211)
+    // (decision 4092)
     private static bool SquareWhereItIs(Face section, Vector3D square, ShapeList<Edge> edges, Point3D start)
     {
         const int samples = 32;

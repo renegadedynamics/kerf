@@ -11,7 +11,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
-/// <summary>The distances a corner's patch is measured with (decision 95903) are those of <see cref="DistanceShapeShape"/>, found with less work.</summary>
+/// <summary>The distances a corner's patch is measured with (decision 4082) are those of <see cref="DistanceShapeShape"/>, found with less work.</summary>
 public class FaceDistancesTests
 {
     // A plate with nine holes, a cylinder with a bar through it, a cone, a sphere, and the walls of a twisted ruled loft

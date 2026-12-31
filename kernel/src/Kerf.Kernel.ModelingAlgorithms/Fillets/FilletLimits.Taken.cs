@@ -10,7 +10,7 @@ using Kerf.Topology;
 
 namespace Kerf.Fillets;
 
-// What a blend may take (decisions 81116 and 88401): asked of what the result lost, and not of how a thing stood on the part, so no kind of
+// What a blend may take (decisions 4176 and 3867): asked of what the result lost, and not of how a thing stood on the part, so no kind of
 // thing can be missed. Between an edge's two faces and the face the blend made is a wedge, which ends where that face does, and at the edge's own ends. A blend takes the
 // material in it at a convex edge, and fills it at a concave one; nothing else.
 internal static partial class FilletLimits
@@ -89,7 +89,7 @@ internal static partial class FilletLimits
     private const int BorderSamples = 5;
 
     // As many along a border, and then ever nearer both its ends: what goes on past an edge's end is the last of the border, and less of it the smaller the size.
-    // On a boss's foot of radius 12 it's under a tenth of the arc below 0.6, where no even sample fell (decision 87804)
+    // On a boss's foot of radius 12 it's under a tenth of the arc below 0.6, where no even sample fell (decision 3786)
     private static readonly double[] AlongAndByEnds =
     [
         .. Enumerable.Range(0, BorderSamples).Select(static i => (i + 0.5) / BorderSamples),
@@ -97,7 +97,7 @@ internal static partial class FilletLimits
     ];
 
     /// <summary>
-    /// A failure where the result lost something that isn't a blend's to take, whole or in part (decision 81116): a point of a face of the part that
+    /// A failure where the result lost something that isn't a blend's to take, whole or in part (decision 4176): a point of a face of the part that
     /// isn't on the result any more, or a point inside such a face where the result's own piece of it now ends, that is in none of the wedges between
     /// two faces beside an edge blended and the face the blend made of that edge. Null where only the faces beside the edges and those at their ends
     /// changed, at the cost of a lookup a face. By two radii it isn't refused but said in <paramref name="over"/>, as is what any blend takes past
@@ -107,7 +107,7 @@ internal static partial class FilletLimits
     {
         over = null;
         Face[] all = [.. shape.AllFaces().Where(f => !made.Has(f))], changed = [.. all.Where(f => !proved.Contains(f))];
-        // A feature shown right by its volume may have lost a little of itself, more than a small one is: those at an edge's end are asked what they lost past it (88406)
+        // A feature shown right by its volume may have lost a little of itself, more than a small one is: those at an edge's end are asked what they lost past it (3872)
         Face[] shown = blend.By == Judged.Constant ? [.. all.Where(f => proved.Contains(f) && ByAnEnd(f, blend))] : [];
         if (shown.Length == 0 && (changed.Length == 0 || (blend.By == Judged.Constant && Adjoins(neighbours, result.History, made, changed, blend.Largest))))
         {
@@ -199,7 +199,7 @@ internal static partial class FilletLimits
             }
         }
         // A face beside one edge or at its end may be of what stands past another's, and a feature shown right may too. What their own edge or the feature's proof answers for isn't
-        // asked again, only what is past an end (88406)
+        // asked again, only what is past an end (3872)
         said = true;
         foreach (Face face in shown.Concat(stands && (adjoining || wedges.Length > 1) ? changed.Where(f => adjoining || beside.Contains(f)) : []))
         {
@@ -229,15 +229,15 @@ internal static partial class FilletLimits
             return known;
         }
 
-        // Taken from the notch that an arc asked for ends at, which isn't past its end (95009)
+        // Taken from the notch that an arc asked for ends at, which isn't past its end (3883)
         bool Notched(Face face, in Spot spot, int way) => way <= 0 && (blend.Hollowed?.Contains(face) == true || InANotch(notches ??= new NotchEnds(shape, result.History, neighbours, wedges), neighbours, face, spot.At));
 
         // Whether an edge's blend ends at a face as it should, though that is past the first it comes to at the edge's end: every line of the blend along the edge meets
-        // just one of the faces there, and this is one of the later ones (87811)
+        // just one of the faces there, and this is one of the later ones (3793)
         bool EndsInTurn(Face face, Wedge[] past) => past.Length > 0 && past.All(w => InTurn(w).Any(t => !t.First && t.Wall.IsSame(face)));
 
         // The ends of an edge where every line of its blend along the edge meets just one of the faces there, with those faces: what goes on past the first of them ends at the next, as
-        // it should (87808)
+        // it should (3790)
         (Kerf.Topology.Vertex End, Face Wall, bool First, int Turn)[] InTurn(Wedge wedge)
         {
             if (!inTurn.TryGetValue(wedge.Edge, out (Kerf.Topology.Vertex End, Face Wall, bool First, int Turn)[]? own))
@@ -247,7 +247,7 @@ internal static partial class FilletLimits
             return own;
         }
 
-        // Whether a point past the faces an edge ends at is where the blend goes on to a later one, and not past that too (87808). Where there is no later one, as at a wall that
+        // Whether a point past the faces an edge ends at is where the blend goes on to a later one, and not past that too (3790). Where there is no later one, as at a wall that
         // bends out of the blend's way and back, nothing else ends it
         bool GoesOnTo(Wedge wedge, Kerf.Topology.Vertex end, in Point3D at, double slack)
         {
@@ -357,7 +357,7 @@ internal static partial class FilletLimits
             });
         }
 
-        // A law may change the faces beside its edges and those next to them or at the edges' ends, which it can't take whole; and a feature's, shown right (81116)
+        // A law may change the faces beside its edges and those next to them or at the edges' ends, which it can't take whole; and a feature's, shown right (4176)
         Diagnostic? Elsewhere()
         {
             foreach (Face face in changed.Where(f => !beside.Contains(f)))
@@ -393,7 +393,7 @@ internal static partial class FilletLimits
         }
 
         // The flat a round boss ends at, where its foot does and the floor goes on past it, as over a step level with it: the plane, upright on the floor, that alone bounds the boss's wall
-        // there, by an outside edge. Or for the rim of a hollow of that shape, by an inside one (87812)
+        // there, by an outside edge. Or for the rim of a hollow of that shape, by an inside one (3794)
         Face? FlatEnd(Wedge wedge, Kerf.Topology.Vertex end)
         {
             if (new EdgeCurveAdaptor(wedge.Edge).GetType() != CurveKind.Circle || wedge.Sides.Length != 2 || wedge.Sides.Where(s => neighbours.Normal(s.Face) is null).ToArray() is not [var wall])
@@ -430,9 +430,9 @@ internal static partial class FilletLimits
             && Math.Abs(new Vector3D(Tool.Pnt(side.AllVertices()[0]), Tool.Pnt(face.AllVertices()[0])).Dot(new Vector3D(n))) <= 10 * Tolerance;
 
         // A fill in a concave edge changes only the faces beside it, where what it goes on over past the edge's end is of one of them, as a lug
-        // flush with the floor, and a cut along a convex one takes from them there: so its own borders are asked whether they pass every face the edge ends at (81124).
+        // flush with the floor, and a cut along a convex one takes from them there: so its own borders are asked whether they pass every face the edge ends at (4184).
         // At a round boss's foot, whether they come out in front of the flat the boss ends at: there is no wall there to fill against, whatever else the foot ends at, as a step whose side
-        // turns away (87812)
+        // turns away (3794)
         Diagnostic? FillsPast()
         {
             foreach ((Wedge wedge, Kerf.Topology.Vertex end, FaceSurfaceAdaptor[] faces, Face? flat) in ends)
@@ -637,7 +637,7 @@ internal static partial class FilletLimits
         }
 
         // Whether no blend's face has the point over it or ends at the part by it, going from each to the one across its nearest border and coming round again. One that has
-        // is asked about the point itself, by its own edge's ends: taken as in this wedge here, a lug past the end of one edge went by way of another that meets it at a corner (88404)
+        // is asked about the point itself, by its own edge's ends: taken as in this wedge here, a lug past the end of one edge went by way of another that meets it at a corner (3870)
         bool Gap(Closer from, Closer to, Point3D at)
         {
             var seen = new HashSet<Closer> { from };
@@ -699,7 +699,7 @@ internal static partial class FilletLimits
     }
 
     /// <summary>
-    /// An end of an edge blended (decision 88401): the faces at its vertex but its own two, and on from those the changed faces across convex and smooth
+    /// An end of an edge blended (decision 3867): the faces at its vertex but its own two, and on from those the changed faces across convex and smooth
     /// edges, which keep to the end; a concave one goes on to something that stands on it.
     /// </summary>
     private sealed class Stop(Wedge wedge, Point3D end, Point3D other, Point3D inner, Vector3D along, (Face Face, bool Here, bool Blended)[] faces)
@@ -860,7 +860,7 @@ internal static partial class FilletLimits
                         bool on = Turn(neighbours, edge) != 1 && among.Contains(other);
                         // A gusset that starts at the edge's own end hides the end it stands on, which is the face behind it that the edge would end at without it. It
                         // comes by the end as near as the blend reaches along it, further where it leans: one further off, as a pocket's sloping floor, is only level with the end by chance
-                        // (decision 95108)
+                        // (decision 3967)
                         if (on || Looks(other, out Point3D foot) && (foot - end).Magnitude <= 10 * Tolerance + Tool.Tolerance(vertex) + Tool.Tolerance(other)
                             && Distance(end, other) <= (reach / Way(other, out _)) + 10 * Tolerance + Tool.Tolerance(other))
                         {
@@ -936,7 +936,7 @@ internal static partial class FilletLimits
     // The faces that can be reached from one across smooth edges alone
     private static HashSet<Shape> SmoothFrom(Neighbours neighbours, Face from) => ReachedFrom(neighbours, from, edge => Turn(neighbours, edge) == 0);
 
-    // And across those that turn so little that the algorithm rolls on over them (decision 95004)
+    // And across those that turn so little that the algorithm rolls on over them (decision 3878)
     private static HashSet<Shape> RunsOnFrom(Neighbours neighbours, Face from) =>
         ReachedFrom(neighbours, from, edge => Turn(neighbours, edge) == 0 || RollsOver(neighbours, edge));
 
@@ -965,7 +965,7 @@ internal static partial class FilletLimits
         Foot(surface, at, out _, out Point3D on, out Vector3D up) ? (at - on).Dot(up) : 0;
 
     // The side of a surface an edge blended is on: its point nearest, or where that is on the surface, as at the end the surface is at, the first off it going on along
-    // the edge from there, ever further. Not its middle: that of an arc of more than half a circle may be past the wall it ends at (decision 87805)
+    // the edge from there, ever further. Not its middle: that of an arc of more than half a circle may be past the wall it ends at (decision 3787)
     private static double EdgeSide(Wedge wedge, FaceSurfaceAdaptor surface, in Point3D at, double near)
     {
         Tool.Range(wedge.Edge, out double first, out double last);
@@ -1035,7 +1035,7 @@ internal static partial class FilletLimits
     }
 
     // Whether something that changed may stand past a blended edge's end: two changed faces meet by it at an inside edge, or a smooth one as at a rounded foot, neither of them the edge's own.
-    // What is cut off a lug is cut across its foot, whatever its shape and whatever else is blended; a wall that the edge ends at, or the next wall of an inside corner, meets the edge's own face (decision 88406)
+    // What is cut off a lug is cut across its foot, whatever its shape and whatever else is blended; a wall that the edge ends at, or the next wall of an inside corner, meets the edge's own face (decision 3872)
     private static bool StandsPast(Neighbours neighbours, HashSet<Shape> blended, Face[] changed, double size)
     {
         var among = new HashSet<Shape>(changed.Select(static f => (Shape)f), ShapeHasher.Instance);

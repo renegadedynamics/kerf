@@ -104,7 +104,7 @@ public static partial class Surfaces
         return InexactFits.Watched<SurfaceFoldProof>(() => Proved(surface, u0, u1, v0, v1, Cancellation.Effective(cancellationToken)));
     }
 
-    // Kerf (decision 95452): the proofs that smooth networks don't fold, asked before each is kept and again by a caller that
+    // Kerf (decision 4115): the proofs that smooth networks don't fold, asked before each is kept and again by a caller that
     // needs a sheet: each held as long as its surface is, for that object alone, frozen before it is proved so that it can't
     // change, and for the range proved, to the bit. The proof takes no tolerance. Only one that is proved is kept
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Surface, KeptProof> KeptProofs = new();

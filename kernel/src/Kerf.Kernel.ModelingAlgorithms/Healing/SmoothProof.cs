@@ -6,7 +6,7 @@ using Kerf.Topology;
 
 namespace Kerf.Healing;
 
-// Whether two faces' normals agree within an angle at every point of their edge, proved rather than looked at (decision 86406): a
+// Whether two faces' normals agree within an angle at every point of their edge, proved rather than looked at (decision 3919): a
 // crease in one short span of the edge lies between any samples. Along the edge each normal, up to a positive factor, is a polynomial
 // in each span between the knots of both faces and the edge: of a B-spline face along a line of its own parameters, the product of its
 // derivatives; of a plane, cylinder, cone or sphere, the gradient of its equation, linear in the point. So are the two normals' cross

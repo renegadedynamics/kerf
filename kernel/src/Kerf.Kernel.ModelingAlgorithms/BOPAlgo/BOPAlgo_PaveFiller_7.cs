@@ -1122,7 +1122,7 @@ internal partial class PaveFiller
     // its nearest point to each ray ran issue 241's cut (5.6 turns) past 100 s. The limit is measured, not derived: over 24,000
     // Booleans the attempts that were kept moved an end 1.8 turns at most, or over 1e8, and one of a rounded cone less a ball,
     // right and made in 0.1 s, 4.3 turns. Those over a million turns are left to
-    // the classifier, which refuses them if it's asked (decision 86702), as it wasn't for some that were kept (decision 86701)
+    // the classifier, which refuses them if it's asked (decision 3908), as it wasn't for some that were kept (decision 3907)
     private static bool Winds(Surface surface, in Point2D from, in Point2D to)
     {
         return Far(surface.IsUPeriodic, surface.IsUPeriodic ? surface.UPeriod : 0, to.X - from.X)

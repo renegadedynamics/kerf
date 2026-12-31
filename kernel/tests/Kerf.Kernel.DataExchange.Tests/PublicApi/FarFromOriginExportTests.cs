@@ -17,8 +17,8 @@ using Xunit;
 namespace Kerf.Kernel.DataExchange.Tests.PublicApi;
 
 /// <summary>
-/// Lane FAR: STL and 3MF say when a part is too far from the origin for single precision (decision 83017), glTF writes such a
-/// part about a point near it (83018), and STEP writes a placed face's triangles where the face is (83012).
+/// Lane FAR: STL and 3MF say when a part is too far from the origin for single precision (decision 3836), glTF writes such a
+/// part about a point near it (3837), and STEP writes a placed face's triangles where the face is (3832).
 /// </summary>
 public class FarFromOriginExportTests
 {

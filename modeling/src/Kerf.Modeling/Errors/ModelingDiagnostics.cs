@@ -1029,7 +1029,7 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// An operation doesn't say for certain what became of something with a tag, so the tag isn't guessed at (decision
-    /// 77002): <c>modeling.tag-unknown</c>. A warning on what the operation made, its ids the tags and its shapes the
+    /// 3969): <c>modeling.tag-unknown</c>. A warning on what the operation made, its ids the tags and its shapes the
     /// sub-shapes given that had them; and an error where the tag is asked for (<see cref="ModelShape.Tagged(string)"/>, the
     /// <see cref="Selector.Tagged"/> step), the tag its first id and what is known to have it its shapes. Tag what the
     /// operation made (<c>WithTag</c>) to find it again. Before 0.14 <c>TagNotCarried</c>, when no operation carried tags.
@@ -1462,7 +1462,7 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A warning: a <see cref="NetworkSurface"/> built exactly was left with a crease of 0.003° or more between its curves,
-    /// along one of them, where the curves across it cross it at different fractions of their lengths (decision 84103).
+    /// along one of them, where the curves across it cross it at different fractions of their lengths (decision 3983).
     /// Without it the surface is smooth there, or creased by less. A crease is left only where the smooth form can't be had:
     /// the message says why, and the value <c>reason</c> is one of these: 1, it would take over four times the poles; 2, it would
     /// bend much more sharply than the creased surface, or fold; 3, it couldn't be made (nor is

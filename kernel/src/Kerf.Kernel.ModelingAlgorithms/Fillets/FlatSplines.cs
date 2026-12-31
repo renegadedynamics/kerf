@@ -14,7 +14,7 @@ namespace Kerf.Fillets;
 /// <summary>
 /// The faces round some edges that are flat but not planes, such as the splines a loft makes of flat walls, given their planes, and the straight
 /// splines between flat faces their lines: the same shape, to the tolerance, in the form the constructions between planes read (lane CRN;
-/// decision 189603). Nothing else of the shape changes.
+/// decision 3813). Nothing else of the shape changes.
 /// </summary>
 internal sealed class FlatSplines : CustomModification
 {

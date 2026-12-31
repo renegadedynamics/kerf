@@ -104,7 +104,7 @@ public class AssemblyTests
         Assert.True(overlap);
     }
 
-    // ---- a warning beside the answer (decision 84505, issue 159) ----
+    // ---- a warning beside the answer (decision 3773, issue 159) ----
 
     // A hollowed spline prism, whose common with a cube standing apart in its box is made again with a warning
     private static Part Tub()

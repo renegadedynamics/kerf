@@ -1,5 +1,5 @@
 // Hollows and offsets inwards that kept closed scraps of moved faces beside the room, and were refused or came out wrong with nothing said
-// (kernel decision 96152). Each volume is worked out from the part's outline, never by an offset.
+// (kernel decision 3934). Each volume is worked out from the part's outline, never by an offset.
 using Kerf.Offsets;
 using static Kerf.Modeling.Operations;
 
@@ -127,8 +127,8 @@ public class HollowScrapsTests
     // A block with a low boss and a blind hole on its top, hollowed by more than the boss's radius, so that the round join along the boss's foot is moved
     // past its own middle. The part of the join that passes over itself closed a scrap of 4.23 beside the room of 619.99, within the block's side, where
     // no point is deeper than about 6.21. What this guards: 0.13.1 makes this hollow, in seconds, and it should hold 22,086.1446. 0.13.1's kernel made both
-    // solids, with nothing said, and its Hollow was right only because it took the first shell alone; since each shell is kept (kernel decision 87903) this
-    // was refused as folded on Windows, and on a Mac hadn't ended after 90 s, until the scraps were dropped (96152). The room is integrated over the plan
+    // solids, with nothing said, and its Hollow was right only because it took the first shell alone; since each shell is kept (kernel decision 3900) this
+    // was refused as folded on Windows, and on a Mac hadn't ended after 90 s, until the scraps were dropped (3934). The room is integrated over the plan
     // from the depth its roof is at: under the block's top, the boss's foot (a ring) and the hole's floor and side, whichever is lowest (here always the hole's floor)
     [Fact]
     public void A_block_with_a_boss_and_a_blind_hole_keeps_one_room()

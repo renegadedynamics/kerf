@@ -178,7 +178,7 @@ internal static partial class TopoUtil
         if (!repaired.IsValid)
             return made;
         // What the fix rebuilt is in the result as what it made of it: the first history alone goes on naming what isn't there
-        // (kernel decision 74004)
+        // (kernel decision 3897)
         var history = invalid.History.Then(fix.History);
         return wrong(repaired) switch
         {
@@ -416,7 +416,7 @@ internal static partial class TopoUtil
         // A result that lost an edge where its inputs cross is made again as the kernel makes a wrong checked one, its first
         // attempt's warnings carried with the retry's, and fails with that error if none of those ways keeps it: every
         // unchecked common, cut and fuse of the layer, not only BoolOp's (kernel decision 3343). So is one whose solids couldn't be
-        // built, or that met a point it couldn't place, which the kernel makes again only when it checks (kernel decision 87405);
+        // built, or that met a point it couldn't place, which the kernel makes again only when it checks (kernel decision 4120);
         // the engine's code for its solid builder is in the kernel's documentation, not in BooleanDiagnostics
         if (retry && result.Error?.Code is { } code && (code == BooleanDiagnostics.SectionEdgeLost || code.Value is "boolean.solid-builder-failed" || code == MeasurementDiagnostics.ClassificationUnknown)
             && operation is BooleanKind.Fuse or BooleanKind.Cut or BooleanKind.Common)

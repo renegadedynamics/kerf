@@ -187,7 +187,7 @@ public class TouchingToolsTests
     }
 
     // A crossing that may lie in another of the inputs, a ball whose box holds it, as the classifier can't say: whether its
-    // edge is lost is undecided, which is said, and neither a refusal nor silence (decision 84802)
+    // edge is lost is undecided, which is said, and neither a refusal nor silence (decision 3779)
     [Fact]
     public void A_section_edge_lost_that_may_be_in_an_undecided_solid_is_said_to_be_undecided()
     {
@@ -207,7 +207,7 @@ public class TouchingToolsTests
     }
 
     // Three balls apart whose boxes overlap: points the classifier can't decide prove nothing wrong, so the fuse stands
-    // (decision 84804)
+    // (decision 3781)
     [Fact]
     public void A_sound_fuse_of_solids_with_undecided_points_is_not_refused()
     {

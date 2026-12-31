@@ -10,7 +10,7 @@ using Kerf.Topology;
 
 namespace Kerf.Fillets;
 
-// What a fillet's settled ends leave unseen (lane RCF, review 1; decision 88709). Once its ends are right where faces meet smoothly, ChFi3d
+// What a fillet's settled ends leave unseen (lane RCF, review 1; decision 4069). Once its ends are right where faces meet smoothly, ChFi3d
 // finishes, and nothing has looked at the faces between: where another boss, a hole or the face's own end is within the blend's reach, its
 // contact runs off the face there and ChFi3d goes on over whatever is next, valid and wrong.
 internal static partial class FilletLimits
@@ -69,7 +69,7 @@ internal static partial class FilletLimits
     }
 
     /// <summary>How near a wall comes to the foot of a round boss, where the wall stands on the boss's flat, all round it, within the blend's reach;
-    /// else null. ChFi3d brings its ball to rest on the wall's foot there, and leaves less than the blend, valid (decision 88718).</summary>
+    /// else null. ChFi3d brings its ball to rest on the wall's foot there, and leaves less than the blend, valid (decision 4078).</summary>
     /// <param name="shape">The shape.</param>
     /// <param name="chain">Every edge blended.</param>
     /// <param name="size">The radius, or the longest length.</param>
@@ -189,7 +189,7 @@ internal static partial class FilletLimits
 
     private static double? Gap(Shape one, Shape other) => MeasureOperations.Distance(one, other).TryGetValue(out var off) ? off.Value : null;
 
-    /// <summary>The failure where something else is within the blend's reach and the blend couldn't be built there (decision 88709).</summary>
+    /// <summary>The failure where something else is within the blend's reach and the blend couldn't be built there (decision 4069).</summary>
     public static Diagnostic WithinReachFailure(Edge[] edges, double size, double gap, string what, string measure) =>
         Diagnostic.Error(FilletDiagnostics.OffRound, FormattableString.Invariant(
                 $"The {what} with a {measure} of {size:G6} on {Edges(edges)} reaches something else on a face beside {(edges.Length == 1 ? "it" : "them")}, {(gap < Tolerance ? "another edge that meets " + (edges.Length == 1 ? "it" : "them") : FormattableString.Invariant($"another edge {gap:G6} away"))}, and it couldn't be built there. ")
@@ -197,7 +197,7 @@ internal static partial class FilletLimits
             .WithShapes(edges.Select(static e => (Shape)e));
 
     /// <summary>The failure where a convex edge and a concave one are so near that their blends overlap, and couldn't be built one kind after the
-    /// other (decision 88712).</summary>
+    /// other (decision 4072).</summary>
     /// <param name="edges">The edges asked for.</param>
     /// <param name="apart">How near they come, and over what.</param>
     /// <param name="what">What was asked.</param>
@@ -209,7 +209,7 @@ internal static partial class FilletLimits
             .WithShapes(edges.Select(static e => (Shape)e));
 
     /// <summary>Whether a convex edge and a concave one meet where the faces beside them touch and go on smoothly, as at a round boss in the middle of a
-    /// bar as wide as the boss: the boss's wall touches the bar's side at a point, with no edge between (decision 88710).</summary>
+    /// bar as wide as the boss: the boss's wall touches the bar's side at a point, with no edge between (decision 4070).</summary>
     public static bool MeetAtTouch(Shape shape, IReadOnlyList<Edge> edges)
     {
         if (edges.Count < 2)

@@ -1,4 +1,4 @@
-// Faces thickened together that meet at a corner (issue 113): joined since decision 88801 (ThickenSheetTests). Where they can't be, each is
+// Faces thickened together that meet at a corner (issue 113): joined since decision 4150 (ThickenSheetTests). Where they can't be, each is
 // thickened by itself, so a wedge is missing outside the corner, and it warns, naming the corner (decision 3669).
 using static Kerf.Modeling.Operations;
 

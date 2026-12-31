@@ -9,7 +9,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// A straight wire through a ring where the ring's seam runs through the crossing (GitHub issue 224, decisions 84801 and 84804).
+/// A straight wire through a ring where the ring's seam runs through the crossing (GitHub issue 224, decisions 3778 and 3781).
 /// The loop's piece past the seam, 0.036 to 0.22 long, was missed, so the union was the sum of the two and valid, or was
 /// refused; and with a second wire elsewhere, which did cross, the check of volumes passed it. The volume in both is counted
 /// here by the length of lines along the wire inside the ring, without Kerf.

@@ -662,7 +662,7 @@ public class GeomFill_FillingTests
         Assert.Contains("Distance max", aW.ToString(), StringComparison.Ordinal);
     }
 
-    // A part blended twice, with and without a feature, fills the same corners twice (decision 86109)
+    // A part blended twice, with and without a feature, fills the same corners twice (decision 4056)
     [Fact]
     public void ConstrainedFilling_made_again_bit_for_bit_is_measured_once_while_remembered()
     {

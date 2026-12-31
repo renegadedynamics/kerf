@@ -6,7 +6,7 @@ using Kerf.Construction;
 using Kerf.Modeling;
 
 /// <summary>
-/// The outline of a face that closes on itself runs along its seam twice, once each way (decisions 73001 and 73002). Every
+/// The outline of a face that closes on itself runs along its seam twice, once each way (decisions 4058 and 4059). Every
 /// member that takes a position along it is held to a walk of its edges in order, each by its own curve and orientation, and
 /// every member that takes a point says so where the point is passed twice and the answers differ.
 /// </summary>
@@ -580,7 +580,7 @@ public class OutlinePlacementTests
                         }
     }
 
-    // The parameter as it was found before decision 73001: by projecting the point
+    // The parameter as it was found before decision 4058: by projecting the point
     private static double Projected(Wire wire, double position)
     {
         var curve = wire.AsCurve();

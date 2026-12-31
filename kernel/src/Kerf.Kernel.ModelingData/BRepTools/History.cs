@@ -314,7 +314,7 @@ internal class History : Transient
     /// <param name="history23">The next history.</param>
     /// <param name="keepsMakers">For a next history of an operation that takes away what it makes others from (a fillet, a chamfer,
     /// an offset): a shape it both removed and generated something from stays both. OCCT's merge, the default, keeps the one or
-    /// the other (decision 74001); Boolean records are as OCCT's.</param>
+    /// the other (decision 3894); Boolean records are as OCCT's.</param>
     public void Merge(History? history23, bool keepsMakers = false)
     {
         if (history23 is null)

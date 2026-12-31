@@ -9,7 +9,7 @@ using Kerf.Topology;
 namespace Kerf.Offsets;
 
 /// <summary>
-/// How near a face is to points, asked of many of them (decision 87501): the distance to a point of the face, found from the
+/// How near a face is to points, asked of many of them (decision 3995): the distance to a point of the face, found from the
 /// nearest of a grid of its points and brought nearer by Newton's steps inside the face. So never less than the distance to the face, which is
 /// what a proof that a point is too near needs; the least only where the grid's nearest leads to it.
 /// </summary>

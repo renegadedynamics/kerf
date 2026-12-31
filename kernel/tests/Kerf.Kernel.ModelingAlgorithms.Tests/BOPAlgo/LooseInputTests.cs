@@ -61,7 +61,7 @@ public class LooseInputTests
                               static d => d.Code == BooleanDiagnostics.LooseInput);
     }
 
-    // Tried again with a fuzzy value of 0.02, over a hundredth of the size, which a limit on that value refused for a while (decision 88405)
+    // Tried again with a fuzzy value of 0.02, over a hundredth of the size, which a limit on that value refused for a while (decision 3871)
     [Fact]
     public void A_small_loose_input_is_still_tried_with_ten_times_its_tolerance()
     {

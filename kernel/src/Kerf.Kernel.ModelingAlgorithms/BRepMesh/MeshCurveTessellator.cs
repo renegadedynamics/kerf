@@ -84,7 +84,7 @@ internal class MeshCurveTessellator : CurveTessellator
 
         double preciseAngDef = 0.5 * _dEdge.GetAngularDeflection();
         // Kerf: the deflection asked, not raised by the vertices' distance from the curve's ends: a coarser polyline doesn't
-        // bring the vertices nearer, and strays from the curve all along it (decision 84401)
+        // bring the vertices nearer, and strays from the curve all along it (decision 3949)
         double asked = _dEdge.AskedDeflection;
         bool raised = _parameters.LooseToAsked && asked > 0 && _dEdge.GetDeflection() > asked;
         double preciseLinDef = 0.5 * (raised ? asked : _dEdge.GetDeflection());
@@ -389,7 +389,7 @@ internal class MeshCurveTessellator : CurveTessellator
         // went 10 levels down, 44,000 points on an edge of a loft, which its other face then had to mesh for minutes. The
         // face is marked, to be refused when it's meshed, and the edge keeps the points it has (decision 2060). The surface is
         // read in the face's own frame, so its point goes through the face's placement first: without it every curved face
-        // placed further off than the reach was refused, a part of 30 mm from about 100 m (decision 83011)
+        // placed further off than the reach was refused, a part of 30 mm from about 100 m (decision 3831)
         if (midP3dFromSurf.Transformed(placement).DistanceSquaredTo(midP3d) > _squareReach)
         {
             _splitFace!.MarkEdgesOffSurface();

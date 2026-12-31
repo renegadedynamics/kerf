@@ -6,10 +6,10 @@ namespace Kerf.Engine.Topology.Adaptors;
 
 /// <summary>
 /// Whether an attempt at the Boolean being made was stopped because a curve ran away round a surface: a section's end moved
-/// more than five turns round it, or a face over more than a million of its periods (decisions 86701 and 86702). Such an
+/// more than five turns round it, or a face over more than a million of its periods (decisions 3907 and 3908). Such an
 /// attempt used to run for minutes or days, so what is given after it was never seen, and some was valid and wrong: a cut that
 /// removed nothing. From then on the Boolean's result is given only if <see cref="Kerf.Booleans.PointProof"/> proves it
-/// (decision 86705).
+/// (decision 3911).
 /// </summary>
 /// <remarks>
 /// A scope of an ambient setting, as <see cref="Kerf.Booleans.BooleanChecks"/> is: one round a Boolean and all the ways it is

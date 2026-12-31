@@ -483,7 +483,7 @@ internal sealed class Offset
             }
         }
 
-        // Kerf (decision 189301): one that is only C0 by its knots, and smooth across them, is offset as any smooth one
+        // Kerf (decision 3884): one that is only C0 by its knots, and smooth across them, is offset as any smooth one
         BrepTools.UVBounds(face, out double us, out double ue, out double vs, out double ve);
         bool smooth = s.Continuity == global::Kerf.Geometry.Continuity.C0 && (myOffset == 0 || BRepOffset.SmoothAcross(s, us, ue, vs, ve, myOffset));
         Surface theSurf = global::Kerf.Engine.Offsets.BRepOffset.Surface(s, myOffset, out _status, smooth);
@@ -847,7 +847,7 @@ internal sealed class Offset
                 double vstart, vend;
                 double f, l;
                 Curve2D C2d = Tool.CurveOnSurface(e, curFace, out f, out l)!;
-                // Kerf (decision 86401): a seam whose pcurve is a segment, or in a mitred offset any edge, as the line it is: these are carried
+                // Kerf (decision 3914): a seam whose pcurve is a segment, or in a mitred offset any edge, as the line it is: these are carried
                 // on past their ends. Round joins stop at an edge between two faces, which stays as it was
                 bool carriedOn = joinType == global::Kerf.Geometry.JoinKind.Intersection || Tool.IsClosed(e, curFace);
                 if (carriedOn)
@@ -1053,7 +1053,7 @@ internal sealed class Offset
         BrepTools.Update(_face);
     }
 
-    // Kerf (decision 86401): a bounded pcurve that is a line run at unit speed (a segment written as a Bezier or B-spline of degree 1:
+    // Kerf (decision 3914): a bounded pcurve that is a line run at unit speed (a segment written as a Bezier or B-spline of degree 1:
     // a loft's seam on its cone or cylinder, a file's), as that line at the same parameters, which goes on for ever; itself otherwise.
     // The offset edge's curve in space is made from its pcurve: from a line's, a line, which the mitred joins carry on past its ends as
     // they need; from a segment's a B-spline as long as the segment, which stopped at the face it no longer meets. Only on a plane,

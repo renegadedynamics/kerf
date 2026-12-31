@@ -15,7 +15,7 @@ public sealed partial class LocalFrame
     /// <summary>How many times its size a shape's furthest coordinate may be before it is moved to the origin to be worked on.</summary>
     internal const double FarFactor = 1024;
 
-    // The same for an operation that has failed where the shape is, tried again near the origin (decision 95852)
+    // The same for an operation that has failed where the shape is, tried again near the origin (decision 3825)
     private const double FarOnceFailed = 64;
 
     private static readonly AsyncLocal<bool> Retrying = new();
@@ -40,7 +40,7 @@ public sealed partial class LocalFrame
 
     /// <summary>
     /// <paramref name="here"/>, and where that fails on a shape more than <see cref="FarOnceFailed"/> times its size from the origin, <paramref name="near"/>
-    /// with the shift that brings it there, where that succeeds (decision 95852). Short of <see cref="FarFactor"/> an operation works where the shape is, as
+    /// with the shift that brings it there, where that succeeds (decision 3825). Short of <see cref="FarFactor"/> an operation works where the shape is, as
     /// its results there are good, but what depends on two things meeting exactly, as a round that uses a face up, can be lost to the coordinates' last
     /// digits. Asked once: an operation run on the way to another's result isn't tried again itself.
     /// </summary>

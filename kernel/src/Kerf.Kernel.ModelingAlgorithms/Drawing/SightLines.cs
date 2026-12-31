@@ -132,7 +132,7 @@ internal static class SightLines
         }
 
         // A covered line that lies on one rightly visible changes nothing drawn: where two pipes cross, the far half of the
-        // curve they meet in and the far rim lie on the near rim (decision 87614)
+        // curve they meet in and the far rim lie on the near rim (decision 3765)
         var suspect = new HashSet<int>();
         foreach (SightSample s in found)
         {

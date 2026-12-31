@@ -9,7 +9,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
-/// <summary>A chamfer that opens the part into a space behind a wall says so (decision 189607). Block 20 x 10 x 4, the edge y = 0, z = 4.</summary>
+/// <summary>A chamfer that opens the part into a space behind a wall says so (decision 3817). Block 20 x 10 x 4, the edge y = 0, z = 4.</summary>
 public class ChamferOpensTests
 {
     private static Shape Block(params (double Y, double Z)[] section)
@@ -42,20 +42,20 @@ public class ChamferOpensTests
     public void A_slit_with_its_wall_in_the_chamfers_plane_is_said_to_be_opened(double gap, double volume, bool opens) =>
         Chamfered(Block((1.5 + gap, 1.5), (4 + gap, 4), (5 + gap, 5), (7 + gap, 5), (7 + gap, 1.5)), 4, volume, opens);
 
-    // An upright slit: silent, but where the chamfer ends in its mouth, its near wall gone at the top (decision 89623)
+    // An upright slit: silent, but where the chamfer ends in its mouth, its near wall gone at the top (decision 3821)
     [Theory]
     [InlineData(1, 778, false)]
-    [InlineData(2, 749, true)] // 89623 decides (lane CRN2)
-    [InlineData(3, 702, true)] // 89623 decides (lane CRN2)
+    [InlineData(2, 749, true)] // 3821 decides (lane CRN2)
+    [InlineData(3, 702, true)] // 3821 decides (lane CRN2)
     [InlineData(3.9, 643.5, false)]
     [InlineData(4, 636, false)]
     public void A_slit_it_crosses_whole_is_not(double length, double volume, bool endsInIt) => Chamfered(Block((1, 1), (3, 1), (3, 5), (1, 5)), length, volume, endsInIt);
 
-    // A slit 1 wide leaning under the edge, its mouth crossed: the opening was there to see. At 20 degrees the chamfer ends in the mouth (decision 89623)
+    // A slit 1 wide leaning under the edge, its mouth crossed: the opening was there to see. At 20 degrees the chamfer ends in the mouth (decision 3821)
     [Theory]
     [InlineData(0, false)]
     [InlineData(1, false)]
-    [InlineData(20, true)] // 89623 decides (lane CRN2)
+    [InlineData(20, true)] // 3821 decides (lane CRN2)
     public void Nor_is_a_leaning_slit_whose_mouth_it_crosses(double degrees, bool endsInIt)
     {
         double lean = 4 * Math.Tan(degrees * Math.PI / 180), length = 3.9, taken = 0;
@@ -141,7 +141,7 @@ public class ChamferOpensTests
     public void A_space_is_opened_beside_a_chamfer_it_is_level_with(double length, double takenAlone, bool opens) =>
         BesideAChamferLevelWithIt(new Point3D(14, -1, 2), new Point3D(15, 11, 5), length, takenAlone, opens);
 
-    // The same, the slot through the bottom: the arm's share of what is taken, 0.04 and 1.44, is taken twice, valid and without an error, and so before 189607
+    // The same, the slot through the bottom: the arm's share of what is taken, 0.04 and 1.44, is taken twice, valid and without an error, and so before 3817
     [Theory(Skip = "a face made in the plane of a face of the part isn't checked for crossings (EdgeCrossings.OnInputPlane): the volume is wrong")]
     [InlineData(2, 39.96)]
     [InlineData(3, 88.56)]

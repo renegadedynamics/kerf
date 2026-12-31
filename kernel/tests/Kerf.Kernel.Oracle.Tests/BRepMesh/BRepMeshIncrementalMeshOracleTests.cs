@@ -795,7 +795,7 @@ public sealed class BRepMeshIncrementalMeshOracleTests(ITestOutputHelper output)
                 // are their properties. Measured with native's calls, and not compared
                 anOracle.NotComparing = MeshesDiffer(aPortF1, aSetting.Relative);
                 // Of wing.brep at 0.02 only the area isn't: a face native leaves 0.04764 from its surface, past its deflection of
-                // 0.0475, is split until it's within (decision 84402). Its area and centre are nearer the shape's own instead
+                // 0.0475, is split until it's within (decision 3950). Its area and centre are nearer the shape's own instead
                 bool isSplit = Path.GetFileName(aFile) == "wing.brep" && aSetting.Deflection == 0.02;
 
                 using (var aN = new N.GProp_GProps())

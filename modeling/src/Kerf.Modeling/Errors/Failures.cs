@@ -513,7 +513,7 @@ internal static class Failures
             return value;
         // The general checks, of what the outermost step gives alone
         WarningLog.CheckResult(made.ShapeHeld, log, made.AssuranceHeld);
-        // Its tags as the step leaves them (decision 77001); the outermost step's caller is warned of those lost or unknown, so
+        // Its tags as the step leaves them (decision 3968); the outermost step's caller is warned of those lost or unknown, so
         // that what a trial or a stage inside it lost is said only if the result lacks it
         made = made.TagsAfterStep(log.Tagged, WarningLog.IsCarried ? null : log.AddAtEnd);
         // What the object already carries came from the step too (a copy of an input, an object made inside it)

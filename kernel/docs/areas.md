@@ -2,7 +2,7 @@
 
 `Kerf.Kernel.ModelingAlgorithms` (about 707,000 lines) and `Kerf.Modeling` (about 85,000) are one assembly each, so the
 compiler lets any type in them use any other. To keep them from becoming one knot, each is divided into **areas** with an
-order, and a test, `AreaMapTests`, checks the compiled code against it (decision 72001).
+order, and a test, `AreaMapTests`, checks the compiled code against it (decision 4129).
 
 **The rule: an area may use itself and the areas that come before it in the order, never a later one.** The tables here and
 the map files list the lowest area first, so what an area may use is what is listed above it. A map can narrow that

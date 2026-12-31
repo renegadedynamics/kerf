@@ -293,7 +293,7 @@ internal static class OffsetLimits
 
     /// <summary>
     /// As <see cref="Remains"/>, of a result with no history, as one repaired is: the error if <paramref name="result"/>, the right
-    /// way out, still holds a face of <paramref name="input"/> moved past the centre it closes up on, or null (decision 75006).
+    /// way out, still holds a face of <paramref name="input"/> moved past the centre it closes up on, or null (decision 4001).
     /// </summary>
     /// <remarks>
     /// A point of such a face, moved, lies past the centre, nearer to the rest of the face it came from than the distance, so no

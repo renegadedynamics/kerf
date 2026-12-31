@@ -194,7 +194,7 @@ public class FilletUpstreamU4Tests
         // The law runs round the whole loop (lane VRF), so one that ends where it began
         Result<ShapeWithHistory<Shape>> made = prism.Fillet([EdgeFillet.Along(line, RadiusLaw.Spline(1, [0, 0, 0.5, 1, 1], [2, 6, 2]))]);
         Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
-        // The room is said, the loop's bends being 5. No limit is: a limit is a size that builds (lane VRF, decision 81118), and
+        // The room is said, the loop's bends being 5. No limit is: a limit is a size that builds (lane VRF, decision 4178), and
         // a tent round this loop isn't built at any scale (a radius changing at a corner)
         Assert.True(made.Error.TryGetValue("room", out double room), made.Error.Message);
         Assert.True(room is > 4.5 and < 5.0 + 1e-6, made.Error.Message);

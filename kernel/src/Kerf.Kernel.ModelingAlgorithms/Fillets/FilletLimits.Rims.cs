@@ -84,7 +84,7 @@ internal static partial class FilletLimits
         var neighbours = new Neighbours(shape);
         EdgeFillet[] rims = [.. specs.Where(s => ReadRim(neighbours, s.Edge) is not null)];
         EdgeFillet[] others = [.. specs.Where(s => !rims.Contains(s) && !IsSeam(neighbours, s.Edge))]; // a seam ChFi3d passes over
-        // Rounds that leave a strip between them too narrow to keep are the limit, one at a time as together: the second would run beside the first (decision 95854)
+        // Rounds that leave a strip between them too narrow to keep are the limit, one at a time as together: the second would run beside the first (decision 3827)
         rims = others.Length == 0 ? ToLimit(neighbours, rims) : rims;
         if (others.Length == 0 && SmallestRim(neighbours, rims) is { } smallest)
         {
@@ -170,7 +170,7 @@ internal static partial class FilletLimits
         history.Merge(done.Value.History.ToEngine(), keepsMakers: true);
         Shape result = done.Value.Shape;
 
-        // What either step said of its corners is said of the whole (decision 95101)
+        // What either step said of its corners is said of the whole (decision 3961)
         return new EngineOutcome(true, () => result, history, Valid: true, Warnings: [.. first.Warnings.IsDefault ? [] : first.Warnings, .. MixedCorners.Said(done)]);
     }
 

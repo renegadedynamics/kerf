@@ -13,7 +13,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
-/// One foot of a rib, the upright at its end and a hole's rim so near that the foot's round and the rim's overlap (decisions 95271 and 95272). Built one kind
+/// One foot of a rib, the upright at its end and a hole's rim so near that the foot's round and the rim's overlap (decisions 4084 and 4085). Built one kind
 /// after the other, the rounded upright made the rib's two feet one, and the foot nobody asked for was rounded too, without a word.
 /// </summary>
 public class RibOtherFootTests
@@ -172,7 +172,7 @@ public class RibOtherFootTests
     }
 
     // A rib as long as its plate, or shorter, with the upright, the foot and the rim of a hole of radius 3 (by 0.13.1's volumes and by the edges in pairs).
-    // Where it is as long, the corner is built in turn (decision 95102), which gives 0.04506 r³ less than the patch did; with the hole 1.5 away it is still the patch
+    // Where it is as long, the corner is built in turn (decision 3962), which gives 0.04506 r³ less than the patch did; with the hole 1.5 away it is still the patch
     [Theory]
     [InlineData(0, 3, 4.5, -6.5076)]
     [InlineData(0, 1.5, 2, -0.8456)]
@@ -204,7 +204,7 @@ public class RibOtherFootTests
         Assert.True(Inside(made.Value.Shape, new Point3D(0.15, -7, 0.15)));
     }
 
-    // The other way in (decision 88703): a bar's top edge and the foot of a boss at its end, as wide as the bar, and with them a rib's foot and upright
+    // The other way in (decision 4063): a bar's top edge and the foot of a boss at its end, as wide as the bar, and with them a rib's foot and upright
     [Fact]
     public void A_ribs_other_foot_stays_sharp_beside_a_boss_as_wide_as_its_bar()
     {
@@ -217,7 +217,7 @@ public class RibOtherFootTests
         Assert.Equal(Of(level) + Of(rib), Volume(made.Value.Shape) - Volume(bar), 1e-3);
     }
 
-    // A dimple wholly inside the round of a convex edge asked for goes with it: its edges at the bottom, concave and not asked for, are cut away, not rounded (decision 95272)
+    // A dimple wholly inside the round of a convex edge asked for goes with it: its edges at the bottom, concave and not asked for, are cut away, not rounded (decision 4085)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

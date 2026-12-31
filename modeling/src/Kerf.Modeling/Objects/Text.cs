@@ -211,7 +211,7 @@ public class Text : BaseSketchObject
         font.FamilyName.StartsWith("olf ", StringComparison.OrdinalIgnoreCase)
         || font.FamilyName.Contains("SingleLine", StringComparison.OrdinalIgnoreCase);
 
-    // A letter whose middle lies past an end of an open path is set on the path's tangent there, off it: said (decision 87611)
+    // A letter whose middle lies past an end of an open path is set on the path's tangent there, off it: said (decision 3762)
     private static void WarnOffPath(IEnumerable<Shape> glyphs, IShape1D path, double position)
     {
         if (TopoUtil.AsWire(path).IsClosed)

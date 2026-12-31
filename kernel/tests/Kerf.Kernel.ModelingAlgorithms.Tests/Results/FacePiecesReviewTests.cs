@@ -10,7 +10,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.Results;
 
 /// <summary>
-/// Two faces that share a place inside both are never proved apart (decision 88208): of any surface, weights far from each other, a high degree,
+/// Two faces that share a place inside both are never proved apart (decision 3802): of any surface, weights far from each other, a high degree,
 /// periodic, over a part of its range, mirrored, turned over, far from the origin, large or small.
 /// </summary>
 public class FacePiecesReviewTests

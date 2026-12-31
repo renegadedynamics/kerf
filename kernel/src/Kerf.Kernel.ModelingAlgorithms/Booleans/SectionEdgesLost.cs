@@ -20,7 +20,7 @@ using Kerf.Topology;
 namespace Kerf.Booleans;
 
 /// <summary>
-/// Whether a common, cut or fuse of solids, or a split or partition of them (decision 84802), kept every edge where an object's
+/// Whether a common, cut or fuse of solids, or a split or partition of them (decision 3779), kept every edge where an object's
 /// face and a tool's face cross (decision 3342). Where the boundaries of two closed solids cross transversally, inside a face of each, all four of in both,
 /// in the first only, in the second only and in neither meet along the crossing, so the result of each of the three, whatever
 /// it keeps, has its boundary there, and the section is one of its edges. Two ways it isn't prove a piece of the result
@@ -71,7 +71,7 @@ internal static class SectionEdgesLost
         bool weighed = false;
         (int Face1, int Face2, Point3D Where)? first = null, open = null;
         // An edge the result hasn't at all is missing, by the crossing alone (decision 3342). Of one that is there and divides
-        // nothing, or that only a grown tolerance would excuse, the points about the crossing say (decision 84802)
+        // nothing, or that only a grown tolerance would excuse, the points about the crossing say (decision 3779)
         void Weigh(int nF1, int nF2, double section, ReadOnlySpan<Point3D> at, bool missing)
         {
             weighed = true;
@@ -124,7 +124,7 @@ internal static class SectionEdgesLost
     }
 
     /// <summary>The error if a curve of the section <paramref name="made"/> by <paramref name="operation"/> of closed solids stops
-    /// where it can't (decision 84802): at an end no other edge has or comes near, where the two faces cross at an angle, inside
+    /// where it can't (decision 3779): at an end no other edge has or comes near, where the two faces cross at an angle, inside
     /// both or on a seam of theirs; otherwise null. There each face goes on past the end, and so does the curve they cross in.</summary>
     internal static Diagnostic? FindInSection(BooleanOperation operation, Shape made, double fuzzyValue)
     {
@@ -191,7 +191,7 @@ internal static class SectionEdgesLost
             _ => new NCollection_List<Shape>(),
         };
         private Dictionary<Shape, Held>? _resultEdges;
-        // Every edge of the result, whatever has it; whether a crossing is asked of by it alone, as before decision 84802
+        // Every edge of the result, whatever has it; whether a crossing is asked of by it alone, as before decision 3779
         private HashSet<Shape>? _anyEdges;
         private bool _byEdgeAlone;
         private List<(Shape Solid, Box Box, SolidClassifier? Classifier)>? _pieces;
@@ -213,7 +213,7 @@ internal static class SectionEdgesLost
 
         // An object's face and a tool's, or faces of any two shapes of a partition or a fuse, each of one closed solid, neither
         // internal: a union's tools cross each other too, and a ball touching a plate, fused with it and a rod through the ball at
-        // once, was lost whole where only the plate's crossings were asked about (decision 87406)
+        // once, was lost whole where only the plate's crossings were asked about (decision 4121)
         internal bool Crossable(int nF1, int nF2)
         {
             int r1 = ds.Rank(nF1), r2 = ds.Rank(nF2);
@@ -357,7 +357,7 @@ internal static class SectionEdgesLost
         // Where p is by the solid's faces alone, its edges' and vertices' tolerances cut back to the linear one: a vertex the
         // filler grew to 2.12 had every point about a crossing on the boundary, and a union of a ring and a ball 0.62 of it
         // inside, both kept whole, couldn't be told from a right one. Asked only of a point on the boundary: one is undecided for
-        // a loose edge or vertex its lines pass (decision 78003), and with those cut back one line would guess
+        // a loose edge or vertex its lines pass (decision 3804), and with those cut back one line would guess
         private Containment PastGrown(Shape solid, in Point3D p)
         {
             if (!_cutBack.TryGetValue(solid, out SolidClassifier? classifier))
@@ -426,7 +426,7 @@ internal static class SectionEdgesLost
             Edge edge = ShapeCasts.Edge(ds.Shape(nE));
             // Kept, as nearly every piece is, faces of both inputs meeting there: nothing to look at. In the result but inside a
             // face, or with one face's halves on its two sides, it bounds nothing: the loop it is part of was left open, and the
-            // faces weren't divided where they cross (decision 84802)
+            // faces weren't divided where they cross (decision 3779)
             _resultEdges ??= Edges(made);
             if (_byEdgeAlone && AnyEdge(edge))
             {
@@ -621,7 +621,7 @@ internal static class SectionEdgesLost
         }
 
         // The length a piece is excused for, being too short to tell from its ends, by tolerances that may have grown: never more
-        // than a hundredth of the smaller face (decision 84802)
+        // than a hundredth of the smaller face (decision 3779)
         private double Excused(int nF1, int nF2, double length) => _byEdgeAlone ? length :
             Math.Min(length, Math.Max(LargestShare * Math.Min(Extent(nF1), Extent(nF2)), Tolerances * 10 * Kerf.Geometry.Tolerances.Linear));
 
@@ -1521,7 +1521,7 @@ internal static class SectionEdgesLost
         private readonly int _solidsThere = operation is BooleanOperation ? 1 : operation is SplitterOperation ? 2 : 3;
 
         // Whether as many solids of the result have the edge as there are parts there, each with two faces of two surfaces
-        // meeting along it (decision 84802). One surface alone is a face not divided from its other side; both sides of both,
+        // meeting along it (decision 3779). One surface alone is a face not divided from its other side; both sides of both,
         // the two solids whole, passing through each other; and a solid too many, a piece kept that shouldn't be
         private bool BoundsFaces(Shape edge) => _resultEdges!.TryGetValue(edge, out Held held) && held.Bounds && held.Solids == _solidsThere;
 

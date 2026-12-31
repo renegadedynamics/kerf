@@ -292,7 +292,7 @@ internal partial class WireSplitter
         //
         for (;;)
         {
-            Cancellation.ThrowIfRequested(); // Kerf: a path is as long as the face has edges (decision 86704)
+            Cancellation.ThrowIfRequested(); // Kerf: a path is as long as the face has edges (decision 3910)
 
             // Do not escape through edge from which you enter
             nb = aLS.Length();

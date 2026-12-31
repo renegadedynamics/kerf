@@ -1,4 +1,4 @@
-// GitHub issues 197, 200, 203 and 204: sound sweeps round corners that were refused (kernel decisions 84601 to 84610).
+// GitHub issues 197, 200, 203 and 204: sound sweeps round corners that were refused (kernel decisions 4137 to 4146).
 // Judged by hand. Every point of a section, at the signed offset t from the path in the path's plane, runs along the path's
 // parallel at t, so a sweep's volume is the parallels' lengths added up over the section: at a mitred corner turning by a
 // the parallel loses t tan(a/2) from each leg (or gains it, outside), and at a rounded one it gains an arc of a |t| outside.
@@ -268,7 +268,7 @@ public class SweepRoundCornerTests
     }
 
     // Turns so slight that near the axis the legs lie within the cut's own allowance of each other: a sliver of up to some
-    // 1e-4 is left there uncut. Right before 0.14.0 at these places, and refused by a first form of decision 84609
+    // 1e-4 is left there uncut. Right before 0.14.0 at these places, and refused by a first form of decision 4145
     [Theory]
     [InlineData(-0.2, 26)]
     [InlineData(0.4, 11)]

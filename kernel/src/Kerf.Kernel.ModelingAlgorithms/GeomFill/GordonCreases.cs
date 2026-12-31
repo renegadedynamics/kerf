@@ -11,7 +11,7 @@ namespace Kerf.Engine.Construction.Surfaces;
 internal readonly record struct GordonCrease(double Angle, bool IsConstantU, double Line, Point3D Point);
 
 /// <summary>
-/// Kerf (decision 84103): the creases of a Gordon surface, measured in one place for the choice of surface and for the
+/// Kerf (decision 3983): the creases of a Gordon surface, measured in one place for the choice of surface and for the
 /// warning. A crease can only lie on a knot repeated as often as the degree, where the surface's row of poles is its line
 /// there and the rows either side give the slopes across, so the turn is computed from the poles, not by differences.
 /// </summary>

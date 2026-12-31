@@ -266,8 +266,8 @@ public class FilletAngledLimitTests
     {
         // A hexagon's upright edge (its faces at 120 degrees) and a top edge (at 90) at one corner: to 4.3 ChFi3d's answer is what each
         // edge's own has in common; from about 4.33 it's valid and wrong, a chamfer of 4.4 leaving more than one of 4.3 did (decision 2554's
-        // finding). The chamfer is built from its planes now, and the fillet, whose corner was a patch off the ball (decision 86505), as what its two
-        // rounds have in common (87306)
+        // finding). The chamfer is built from its planes now, and the fillet, whose corner was a patch off the ball (decision 3843), as what its two
+        // rounds have in common (3941)
         Shape hex = Prism(8, Hexagon);
         Edge[] edges = [.. AtCorner(hex, 8, Hexagon[1]).Where(e => Upright(e) || e.AllVertices().Any(v => Math.Abs(v.Point.X - Hexagon[0].X) < 1e-9 && Math.Abs(v.Point.Y - Hexagon[0].Y) < 1e-9))];
         Assert.Equal(2, edges.Length);
@@ -321,7 +321,7 @@ public class FilletAngledLimitTests
     public void A_corner_of_two_angles_is_held_to_what_every_edge_leaves_not_any_of_them()
     {
         // The same corner with a third edge across the prism, along its foot: the right answer passes and one with an edge left out doesn't. In one
-        // Boolean the second and third counted as what either has, and the right answer was refused (decision 87307)
+        // Boolean the second and third counted as what either has, and the right answer was refused (decision 3942)
         Shape hex = Prism(8, Hexagon);
         Edge top = TopEdge(hex, 8, Hexagon[0], Hexagon[1]);
         Edge upright = AtCorner(hex, 8, Hexagon[1]).Single(Upright);

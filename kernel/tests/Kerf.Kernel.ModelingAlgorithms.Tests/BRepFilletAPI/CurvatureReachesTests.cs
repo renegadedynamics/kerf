@@ -7,7 +7,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
-/// <summary>What a curvature-continuous round takes for clear by the kernel's distance (decision 195404).</summary>
+/// <summary>What a curvature-continuous round takes for clear by the kernel's distance (decision 3864).</summary>
 public class CurvatureReachesTests
 {
     /// <summary>

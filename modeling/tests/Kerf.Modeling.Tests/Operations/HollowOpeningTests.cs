@@ -1,5 +1,5 @@
-// Hollows the kernel's own way of opening a wall doesn't build, made as the solid less its room (kernel decision 89302), and faces
-// that are only C0 by their knots (189301). Each volume is worked out by hand.
+// Hollows the kernel's own way of opening a wall doesn't build, made as the solid less its room (kernel decision 3885), and faces
+// that are only C0 by their knots (3884). Each volume is worked out by hand.
 using Kerf.Offsets;
 using static Kerf.Modeling.Operations;
 
@@ -149,7 +149,7 @@ public class HollowOpeningTests
         return made.Value;
     }
 
-    // Nothing joins the pocket's lining to the walls: two solids, given with a warning (kernel decision 89307)
+    // Nothing joins the pocket's lining to the walls: two solids, given with a warning (kernel decision 3889)
     [Theory]
     [InlineData(1.5, JoinKind.Arc)]
     [InlineData(1.5, JoinKind.Intersection)]
@@ -471,7 +471,7 @@ public class HollowOpeningTests
         }
     }
 
-    // Kernel decision 89308: the strip is said first and the refusal keeps its own code, by which no repair of what was made is tried
+    // Kernel decision 3890: the strip is said first and the refusal keeps its own code, by which no repair of what was made is tried
     [Theory]
     [InlineData(false, 2)]
     [InlineData(true, 6.5)]

@@ -10,7 +10,7 @@ using Kerf.Topology;
 
 namespace Kerf.Engine.Features.Draft;
 
-// Kerf (decision 86407): sides in bands, one above the other, drafted as one. Where the two faces of an edge are one surface (a joint
+// Kerf (decision 3920): sides in bands, one above the other, drafted as one. Where the two faces of an edge are one surface (a joint
 // between bands) the new surfaces don't say where the edge goes. OCCT turns it with its face, so its height changes; the joint of the
 // side round the corner turns with its own face or not at all, and the two no longer meet (a circular one isn't made at all). A joint's
 // edges round a solid lie in one plane, a section of it: here they stay in it.

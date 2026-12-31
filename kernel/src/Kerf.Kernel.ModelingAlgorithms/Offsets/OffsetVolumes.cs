@@ -26,7 +26,7 @@ namespace Kerf.Offsets;
 public static class OffsetVolumes
 {
     /// <summary>
-    /// Which of some points are shown to be in a mitre of a wall made with mitred joins (decision 89304): within the thickness of the
+    /// Which of some points are shown to be in a mitre of a wall made with mitred joins (decision 3886): within the thickness of the
     /// surfaces, run on, of both faces of a sharp edge, and before both, though it may be further from every face. Never a point of a
     /// room, as no wall holds one. Public, as the others here are, for Kerf.Modeling's own check of a wall.
     /// </summary>
@@ -70,7 +70,7 @@ public static class OffsetVolumes
     /// <summary>The error if <paramref name="result"/> can't be an offset of <paramref name="input"/>, or null; <c>measurement.accuracy-unconfirmed</c>
     /// where a volume or centre it needs couldn't be confirmed to its precision (decision 2460); <c>offset.join-refused</c> for a
     /// join no offset builds (<see cref="JoinKind.Tangent"/>); <c>kerf.invalid-result</c> where an edge with a tolerance larger than the distance really
-    /// lies off a face it bounds, as <see cref="CheckEdges"/> asks (decision 189901).</summary>
+    /// lies off a face it bounds, as <see cref="CheckEdges"/> asks (decision 3777).</summary>
     /// <param name="input">The shape.</param>
     /// <param name="distance">How far: outwards when positive.</param>
     /// <param name="join">The join, which says how far a corner can go.</param>
@@ -78,7 +78,7 @@ public static class OffsetVolumes
     /// <param name="operationName">What to call it.</param>
     /// <param name="isWall">A hollow solid: it holds less than a whole offset, so outwards there is no lower limit; inwards it must hold less than its input.</param>
     public static Diagnostic? Check(Shape input, double distance, JoinKind join, Shape result, string operationName, bool isWall = false) =>
-        // Decision 189901: asked of what a repair made, whose edges' tolerances can hide a gap
+        // Decision 3777: asked of what a repair made, whose edges' tolerances can hide a gap
         CheckEdges(input, distance, result, operationName)
         ?? Check(input, distance, join, result, operationName, isWall, openings: null);
 
@@ -100,7 +100,7 @@ public static class OffsetVolumes
     }
 
     /// <summary>Whether an edge of <paramref name="result"/>, an offset or a wall of <paramref name="input"/>, really lies off a face it bounds: the error
-    /// <c>kerf.invalid-result</c>, with how far off and the edge's tolerance as its values <c>gap</c> and <c>tolerance</c>, or null (decision 189901).</summary>
+    /// <c>kerf.invalid-result</c>, with how far off and the edge's tolerance as its values <c>gap</c> and <c>tolerance</c>, or null (decision 3777).</summary>
     /// <remarks>
     /// <para>The validity check holds an edge to its own tolerance, and a repair can raise that to hide a gap. An edge with a tolerance larger than the
     /// distance, and than any edge's or corner's of the input, is measured against each face it bounds, and is wrong where it lies more than a twentieth
@@ -140,7 +140,7 @@ public static class OffsetVolumes
     /// behind the face inside it. A side is found from a ray's crossings out past the result's box, and confirmed by the solid
     /// classifier before anything is called wrong.</para>
     /// <para><b>A gap along an edge.</b> An edge of the result with a tolerance larger than the distance, and than the input's own, is measured
-    /// against its faces, and is wrong where it really lies off one (decision 189901): <c>kerf.invalid-result</c>. Asked first, and of every result.</para>
+    /// against its faces, and is wrong where it really lies off one (decision 3777): <c>kerf.invalid-result</c>. Asked first, and of every result.</para>
     /// <para><b>What it can't see.</b> Only those points are tried, so a pass is no proof: a feature smaller than the spacing of
     /// the grid, a face whose grid points all fall outside it, a point whose side is uncertain (a ray through an edge or
     /// tangent to a face), material missing near a freeform face or within the distance of a face, and material kept further
@@ -175,7 +175,7 @@ public static class OffsetVolumes
         FacesChecked(input, distance, join, result, openings, operationName, rooms: true, cancellationToken);
 
     /// <summary>As the public one, without looking for a lost room where <paramref name="rooms"/> is false: of a void on the way to a wall, which is
-    /// asked itself once it is made (decision 89303).</summary>
+    /// asked itself once it is made (decision 4088).</summary>
     internal static Diagnostic? FacesChecked(Shape input, double distance, JoinKind join, Shape result, IReadOnlyCollection<Face> openings, string operationName, bool rooms,
                                            CancellationToken cancellationToken)
     {
@@ -186,13 +186,13 @@ public static class OffsetVolumes
         }
         // An expected failure on the way is the verdict, an error (decision 3008)
         return ExpectedFailures.Verdict((input, distance, join, result, openings, operationName, rooms, cancellationToken), static a =>
-            // Decision 189901: a repair can close a gap by an edge's tolerance alone
+            // Decision 3777: a repair can close a gap by an edge's tolerance alone
             OffsetSeams.Parted(a.input, a.result, a.distance, a.operationName, a.cancellationToken) ??
             // Decision 3741: a repair can shut an opening again
             OffsetLids.Check(a.result, a.input, a.openings, a.distance, a.join, a.operationName) ??
-            // Decision 75006: a repair can make a solid of one with a face turned inside out, and has no history to find it by
+            // Decision 4001: a repair can make a solid of one with a face turned inside out, and has no history to find it by
             OffsetLimits.TurnedOver(a.input, a.openings, a.distance, a.result, a.operationName) ??
-            // Decision 87501: a repair keeps no record of whose offset a face is, so every face is asked
+            // Decision 3995: a repair keeps no record of whose offset a face is, so every face is asked
             (a.openings.Count == 0 ? OffsetFolds.Check(new OffsetFolds.Known(a.input, a.distance, a.openings, a.cancellationToken), OffsetOptions.Default.Tolerance, a.result, null, a.operationName) : null) ??
             OffsetOpenings.Covered(a.result, a.input, a.openings, a.distance, a.join, a.operationName) ??
             Measured(a.input, a.distance, a.join, a.result, a.openings, a.operationName, a.rooms, a.cancellationToken));
@@ -200,12 +200,12 @@ public static class OffsetVolumes
         static Diagnostic? Measured(Shape input, double distance, JoinKind join, Shape result, IReadOnlyCollection<Face> openings, string what, bool rooms, CancellationToken cancellationToken)
         {
             Diagnostic? reach = OffsetReach.Check(input, distance, join, result, openings, openings.Count > 0 ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset, what, cancellationToken, boundWall: true);
-            // Decision 87904: a repair closes the gaps an engine left by widening the edges beside them
+            // Decision 3901: a repair closes the gaps an engine left by widening the edges beside them
             if (reach is { IsError: true } || (reach = OffsetDepths.Check(input, openings, distance, join, result, what) ?? reach) is { IsError: true } || !rooms)
             {
                 return reach;
             }
-            // Decision 89303: nor does a repair put back a room. Two warnings of what couldn't be checked are said as one
+            // Decision 4088: nor does a repair put back a room. Two warnings of what couldn't be checked are said as one
             Diagnostic? lost = OffsetOperations.Lost(input, [.. openings], distance, join, [], result, openings.Count > 0, what, cancellationToken, remade: true);
             return lost is { IsError: false } && reach is not null ? reach with { Message = reach.Message + " " + lost.Message } : lost ?? reach;
         }
@@ -218,7 +218,7 @@ public static class OffsetVolumes
     [ThreadStatic]
     private static WeakReference<Volumes>? s_holding;
 
-    /// <summary>The error that a solid moved inwards came to nothing, or one of those it fell into (decision 89310), or null. Asked before a search for lost
+    /// <summary>The error that a solid moved inwards came to nothing, or one of those it fell into (decision 4186), or null. Asked before a search for lost
     /// rooms: of faces laid on each other the side of a point takes a second to tell. <c>Check</c> asks it of what comes without that search, and doesn't
     /// measure again what is asked here.</summary>
     internal static Diagnostic? HoldsNothing(Shape input, Shape result, string what)
@@ -301,7 +301,7 @@ public static class OffsetVolumes
             return Wrong(what, FormattableString.Invariant($"its volume is {after:G4}"));
         }
 
-        // Nothing is left of it, or of one of its solids, and what was made is faces laid on each other (decision 89310)
+        // Nothing is left of it, or of one of its solids, and what was made is faces laid on each other (decision 4186)
         if (distance < 0 && !isWall && known is null && HoldsNothing(result, after, margin) is { } nothing)
         {
             return Wrong(what, nothing);
@@ -400,7 +400,7 @@ public static class OffsetVolumes
             return null;
         }
         double held = result.IntegrateVolumeOrThrow(Measured);
-        // Valid, but inside out: a cylinder cut askew came back as itself, turned (decision 88807)
+        // Valid, but inside out: a cylinder cut askew came back as itself, turned (decision 4156)
         return held < 0
             ? Wrong(what, string.Create(CultureInfo.InvariantCulture, $"it is inside out, of volume {held:G6}"))
             : TooMuchForItsFaces(input, thickness, result, isWall: true, 0, held, MarginOfVolume * Math.Abs(held), what);

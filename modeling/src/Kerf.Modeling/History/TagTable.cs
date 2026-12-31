@@ -8,7 +8,7 @@ namespace Kerf.Modeling;
 /// it (the same topology), mapping its keys by the difference of placements, as an object's history is mapped; a copy of
 /// the object around new geometry holds a table it no longer answers from, so tags are never carried by accident through
 /// the many ways an object is copied. An operation's result has a table of its own, made from its inputs' by the operation's
-/// record (<see cref="Carried"/>, decision 77001). Immutable, and safe to share between threads.
+/// record (<see cref="Carried"/>, decision 3968). Immutable, and safe to share between threads.
 /// </summary>
 internal sealed partial class TagTable
 {
@@ -73,7 +73,7 @@ internal sealed partial class TagTable
 
     /// <summary>
     /// Each tag of which something, or everything, can't be told, with why: an operation's record didn't say what became of
-    /// it. What is known of it is in <see cref="Placed"/> still, and asking for it fails (decision 77002).
+    /// it. What is known of it is in <see cref="Placed"/> still, and asking for it fails (decision 3969).
     /// </summary>
     internal ImmutableSortedDictionary<string, string> Unknown { get; }
 
@@ -162,7 +162,7 @@ internal sealed partial class TagTable
     /// <summary>
     /// The same tags on a copy of <paramref name="here"/> with its geometry moved by <paramref name="moved"/>, rooted at
     /// <paramref name="copy"/>, which has the same vertices, edges and faces one for one (<paramref name="images"/>): a mirror,
-    /// a scale or a turn of the geometry (decisions 3659 and 77001). What a sub-shape without an image had can't be told.
+    /// a scale or a turn of the geometry (decisions 3659 and 3968). What a sub-shape without an image had can't be told.
     /// </summary>
     internal TagTable Copied(Shape here, IReadOnlyDictionary<Shape, Shape> images, Shape copy, in Transform3D moved)
     {

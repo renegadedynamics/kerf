@@ -87,7 +87,7 @@ internal static class ShapeBoxes
     internal static ShapeBox Compute(Shape shape, bool optimal, bool useTriangulation)
     {
         ShapeBox here = InPlace(shape, optimal, useTriangulation);
-        // Kerf (decision 83015): far from the origin the box is worked out again near it, moved back and rounded outward. A box
+        // Kerf (decision 3835): far from the origin the box is worked out again near it, moved back and rounded outward. A box
         // is searched for by halving a face's parameters until its points stop moving, and where they are only known to 1.5e-8
         // (100 km off) the search stopped early: boxes up to 7 mm too large on parts of 30 mm. Told by the box just worked out,
         // so a shape near the origin costs nothing more; the figure in place is kept where the shape can't be moved or the

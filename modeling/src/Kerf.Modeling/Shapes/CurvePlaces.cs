@@ -11,7 +11,7 @@ namespace Kerf.Modeling;
 internal readonly record struct CurvePlace(int Edge, double Share, double Position);
 
 /// <summary>
-/// The places where an edge or a wire passes a point (decision 73002): one nearly always, but more on the seam of a face that
+/// The places where an edge or a wire passes a point (decision 4059): one nearly always, but more on the seam of a face that
 /// closes on itself, which its outline runs along twice, and where a curve crosses or touches itself. A corner is one place,
 /// though two edges meet there, and so is a closed curve's start, which is its end too.
 /// </summary>

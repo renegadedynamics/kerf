@@ -677,7 +677,7 @@ internal sealed partial class ImpImpIntersection
             {
                 if ((jj & 63) == 0)
                 {
-                    Cancellation.ThrowIfRequested(); // Kerf: as in GLine.ComputeVertexParameters (decision 88405)
+                    Cancellation.ThrowIfRequested(); // Kerf: as in GLine.ComputeVertexParameters (decision 3871)
                 }
                 intpt = VertexOf(slinValueii, theType, jj);
                 if (intpt.IsMultiple
@@ -825,7 +825,7 @@ internal sealed partial class ImpImpIntersection
         {
             if ((jj & 63) == 0)
             {
-                Cancellation.ThrowIfRequested(); // Kerf: as in GLine.ComputeVertexParameters (decision 88405)
+                Cancellation.ThrowIfRequested(); // Kerf: as in GLine.ComputeVertexParameters (decision 3871)
             }
             intpt = VertexOf(lin, theType, jj);
             if (!intpt.IsOnDomS2)

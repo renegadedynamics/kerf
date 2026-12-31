@@ -20,7 +20,7 @@ using EngineCommon = Kerf.Engine.Booleans.Api.Common;
 
 namespace Kerf.Fillets;
 
-// Features the round or chamfer reaches (lane PIN; decisions 86101 and 86102; GitHub issue 219). A feature is what stands on a face
+// Features the round or chamfer reaches (lane PIN; decisions 4048 and 4049; GitHub issue 219). A feature is what stands on a face
 // or is sunk in it inside its outline: the faces that hang on one or more inner wires of the shape's other faces, a pin, a boss, a
 // pocket, a hole from face to face. ChFi3d's reconstruction drops an inner wire that lies where the blend took its face away, and with it
 // everything that hangs on the wire (BOPReconstruction.SplitFace and KeptWholeFaces, as OCCT's builder does): a pin on a top whose
@@ -48,7 +48,7 @@ internal static partial class FilletLimits
     {
         private IReadOnlyList<(Edge Edge, double Reach)>? _reaches;
 
-        // Whether it was made one kind of edge after the other (decision 88712), each of them asked what it took from the shape it was made on
+        // Whether it was made one kind of edge after the other (decision 4072), each of them asked what it took from the shape it was made on
         public bool InTurn { get; init; }
 
         // Whether the region of its arcs was looked for first, and isn't the answer (ArcsFirst)
@@ -61,7 +61,7 @@ internal static partial class FilletLimits
         public IReadOnlyList<(Edge Edge, double Reach)> Reaches => _reaches ??= ReachesOf.Reaches();
     }
 
-    /// <summary>How strictly what a blend lost is judged (decisions 81116 and 88401).</summary>
+    /// <summary>How strictly what a blend lost is judged (decisions 4176 and 3867).</summary>
     internal enum Judged
     {
         /// <summary>A constant radius, or a chamfer: refused where it took what isn't a blend's, or the whole of a thing past its edge's end.</summary>
@@ -218,7 +218,7 @@ internal static partial class FilletLimits
 
         private readonly Dictionary<Shape, Face[]> _left = new(ShapeHasher.Instance);
 
-        // The same where a feature was put back with its surfaces made again: a face through the same points, some of it in the face as it was (decision 88406)
+        // The same where a feature was put back with its surfaces made again: a face through the same points, some of it in the face as it was (decision 3872)
         private IEnumerable<Face> Remade(Face face)
         {
             FaceSurfaceAdaptor surface = SurfaceOf(face);
@@ -307,7 +307,7 @@ internal static partial class FilletLimits
 
     /// <summary>
     /// The result of a fillet or chamfer with the features beside its edges it reached held to the part's blend without them (decisions
-    /// 86101 and 86102): as it is where it's right or nothing was reached, at the cost of looking up the faces with inner wires; the answer
+    /// 4048 and 4049): as it is where it's right or nothing was reached, at the cost of looking up the faces with inner wires; the answer
     /// built from the part's blend where that is known and it differs, or the algorithm failed; else a failure naming the feature.
     /// </summary>
     // cut: the result is the blend's own region cut from the shape (RoundCut and its like), which goes with whatever is beside the edge:
@@ -325,7 +325,7 @@ internal static partial class FilletLimits
         Result<ShapeWithHistory<Shape>>? passed = null;
         try
         {
-            // What keeps two rounds whole that overlap is no result (decision 87102)
+            // What keeps two rounds whole that overlap is no result (decision 3851)
             if (done.IsSuccess && KeptTwice(shape, done.Value.Shape, blend.Edges) is { } crossed)
             {
                 done = Result<ShapeWithHistory<Shape>>.Failure(Twice(blend, crossed));
@@ -361,7 +361,7 @@ internal static partial class FilletLimits
                 return given;
             }
 
-            // The rim's own region cut in its place, where cuts alone end the arc (decision 95502)
+            // The rim's own region cut in its place, where cuts alone end the arc (decision 3751)
             return (blend.ArcsTried ? null : InItsPlace(shape, given.Value, blend)) ?? Result<ShapeWithHistory<Shape>>.Success(given.Value, [.. given.Diagnostics, leaves]);
         }
         catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
@@ -404,7 +404,7 @@ internal static partial class FilletLimits
 
         // Beside a round that goes with this one whichever is made first, as two bosses' feet, the answer is the union of the two, always: the
         // ball can roll on up the other round instead, for a while, and what it makes is less off the union than the checks here allow where
-        // they only just overlap, so there it has to be the union to the tolerance (decision 87103)
+        // they only just overlap, so there it has to be the union to the tolerance (decision 3852)
         int way = Ways(neighbours, blend);
         if (SaysScale(done) && way != 0 && features.TrueForAll(f => f.Volume > 0 != way > 0))
         {
@@ -464,7 +464,7 @@ internal static partial class FilletLimits
         if (blended is null)
         {
             // No blend of the part without them: a failure is the blend's own; a result stands while it still has the features, but for a ball gone
-            // on up another round, as the union can't be made (decision 87103)
+            // on up another round, as the union can't be made (decision 3852)
             if (rounds && done.IsSuccess && !AllButUnion())
             {
                 return Result<ShapeWithHistory<Shape>>.Failure(Reaches(shape, features, blend, overlaps: true));
@@ -509,7 +509,7 @@ internal static partial class FilletLimits
         }
         else if (done.IsSuccess && blend.What == "fillet" && partly is { } rest && Kept(features, done.Value.Shape))
         {
-            // A chamfer has no ball to come to rest: one that ran up a foot's round left most of its own cut undone (decision 86105)
+            // A chamfer has no ball to come to rest: one that ran up a foot's round left most of its own cut undone (decision 4052)
 
             // Material standing beside a convex edge, or a pocket beside a concave one, that the algorithm's ball came to rest against:
             // its blend against it stands, as before (decision 3186), while no more is off the part's blend than the edge's
@@ -521,7 +521,7 @@ internal static partial class FilletLimits
             double off = Math.Abs(Apart(done.Value.Shape, rest) - blocked.Sum(static f => f.Volume));
             if (Meets(shape, done.Value.Shape, blend) && off <= change * wide / length + Near(blocked, change))
             {
-                // Right, but not what rounding first and then cutting the hollow gives (decision 95007). One it only grazes makes no difference that shows
+                // Right, but not what rounding first and then cutting the hollow gives (decision 3881). One it only grazes makes no difference that shows
                 if (off > Near(blocked, change) && blocked.Find(static f => !f.Stands) is { } hollow)
                 {
                     rests.Add(RestsOnRim(blend, hollow));
@@ -572,11 +572,11 @@ internal static partial class FilletLimits
 
     /// <summary>
     /// A failure where a face that isn't beside an edge blended itself is gone from the result, and not by the blend: what the features
-    /// on inner wires don't cover, as a pin or a hole whose foot crosses a cylinder's seam, or a step (decision 86102). Three ways it can't be
+    /// on inner wires don't cover, as a pin or a hole whose foot crosses a cylinder's seam, or a step (decision 4049). Three ways it can't be
     /// the blend's doing: the face is inside the result with no concave edge blended in reach, whose fill would bury it; it's outside the
     /// result with no convex one in reach; or it stood on a face beside the edges, as material standing on a face is never in what a
     /// round takes from under that face; or on any other face, as the end of a chain, with a part of it outside the corner each edge blended takes
-    /// (<see cref="StandsOut"/>, decision 81116). Null where nothing was removed, at the cost of a lookup a face.
+    /// (<see cref="StandsOut"/>, decision 4176). Null where nothing was removed, at the cost of a lookup a face.
     /// </summary>
     private static Diagnostic? StoodAndGone(Shape shape, ShapeWithHistory<Shape> result, Made made, Neighbours neighbours, Asked blend, bool rebuilt)
     {
@@ -682,7 +682,7 @@ internal static partial class FilletLimits
 
     /// <summary>
     /// A failure where a chamfer took part of the foot of something standing on a face beside its edges, which is still there: the foot is
-    /// rounded or slopes, and the chamfer ran up it, leaving most of its own cut undone (decision 86105). For what isn't a feature
+    /// rounded or slopes, and the chamfer ran up it, leaving most of its own cut undone (decision 4052). For what isn't a feature
     /// that can be taken off, with an edge of its own asked or a foot across a seam; the rest were held to the part's blend.
     /// </summary>
     private static Diagnostic? Climbed(Shape shape, Shape result, Asked blend)
@@ -818,7 +818,7 @@ internal static partial class FilletLimits
             {
                 return null;
             }
-            // Two rounds that overlap, each kept whole: valid, and wrong (decision 87102)
+            // Two rounds that overlap, each kept whole: valid, and wrong (decision 3851)
             // Or joined along an edge that is only roughly where they cross: a chord of it, 0.014 off, on a hole beside a square one
             if (KeptTwice(part, made.Shape, edges) is not null || (round > 0 && Roughly([result, .. solids], made.Shape, round)))
             {
@@ -849,7 +849,7 @@ internal static partial class FilletLimits
 
     // Whether the feature goes on the blended part as it went on the part: its feet's own faces, the pieces of the supports inside them,
     // wholly on what the blend left of the supports; or, where edges of both kinds are blended (either), no more than taken away by it
-    // under a hollow, which the cut then goes on through, and no more than buried under what stands (decision 86104)
+    // under a hollow, which the cut then goes on through, and no more than buried under what stands (decision 4051)
     private static bool Clear(Shape blended, Feature feature, bool either)
     {
         foreach ((Face support, Wire foot) in feature.Feet)
@@ -894,7 +894,7 @@ internal static partial class FilletLimits
     // Whether a blend took or buried nothing of a mixed feature that it may not: each edge of its feet that turns the other way from the edges
     // blended, or isn't known to turn, is in the result as the same edge, on what is left of the same two surfaces, or is no nearer to an edge
     // blended than the contact, to the linear tolerance, where it touches that and was made again in pieces. The rest of its feet are the mouths of
-    // holes beside a convex edge, or the feet of what stands beside a concave one, and the blend and those go through each other (decision 189608)
+    // holes beside a convex edge, or the feet of what stands beside a concave one, and the blend and those go through each other (decision 3818)
     private static bool OnlyItsOwn(Shape made, Neighbours neighbours, Feature feature, int way, Asked blend)
     {
         if (way == 0)
@@ -1021,7 +1021,7 @@ internal static partial class FilletLimits
     }
 
     // Every point of its faces, but of one a ball can come to rest on only half: how much the ball took is the volume's to say. A feature
-    // with no point to look for isn't known to be there (decision 86104)
+    // with no point to look for isn't known to be there (decision 4051)
     private static bool Whole(Feature feature, Made made) => feature.Spots is { Count: > 0 } spots
         && spots.GroupBy(static s => s.Face, ShapeHasher.Instance).All(own => feature.Leaning.Contains(own.Key)
             ? 2 * own.Count(s => made.State(s) == Containment.On) >= own.Count()
@@ -1425,7 +1425,7 @@ internal static partial class FilletLimits
                 }
             }
         }
-        // Of what is part hole and part boss, the part that is in the way, and where (decision 189608)
+        // Of what is part hole and part boss, the part that is in the way, and where (decision 3818)
         (Edge Edge, Point3D At)? met = nearest.Mixed ? Met(nearest) : null;
         bool stands = met is { } part ? Turn(neighbours, part.Edge) != -1 : nearest.Stands;
         Point3D at = met?.At ?? Tool.Pnt(nearest.Feet[0].Foot.AllVertices()[0]);
@@ -1434,7 +1434,7 @@ internal static partial class FilletLimits
             : met is not null && !stands ? $"runs into what stands there, and the {blend.What} couldn't be made with the two of them"
             : "would be left with part or all of its foot gone");
         bool known = limit is { } l && double.IsFinite(l) && l > Tolerance;
-        // Above it a round can still build, its ball resting against the foot of what stands there (decisions 3186 and 86105)
+        // Above it a round can still build, its ball resting against the foot of what stands there (decisions 3186 and 4052)
         said += !known ? $".{(limit is not <= Tolerance ? KeepsClear(blend, at) : "")}"
             : overlaps ? $". A {size} under {limit:G6} keeps clear of it."
             : blend.What == "fillet" && stands ? $". A {size} under {limit:G6} keeps clear of it; one above that may still build where the round can rest against its foot."

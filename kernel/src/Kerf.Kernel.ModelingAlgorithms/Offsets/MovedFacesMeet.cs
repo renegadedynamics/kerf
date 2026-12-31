@@ -524,7 +524,7 @@ internal static class MovedFacesMeet
     // By the Booleans' self-interference check, on a compound of the faces, so that what they share is known to it
     private static Meeting Interfering(Face[] faces) => Interfering(faces, amongMany: false, out _);
 
-    /// <summary>How any two faces of a whole shape meet, at worst, and the sub-shapes that do (decision 88806): as for two, but
+    /// <summary>How any two faces of a whole shape meet, at worst, and the sub-shapes that do (decision 4155): as for two, but
     /// each pair found is judged by its own two faces.</summary>
     internal static Meeting Among(Face[] faces, out Shape[] where) => Interfering(faces, amongMany: true, out where);
 

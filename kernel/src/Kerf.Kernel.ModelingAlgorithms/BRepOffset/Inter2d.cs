@@ -1679,7 +1679,7 @@ internal static class Inter2d
                         vmin = ShapeCasts.Vertex(it1LV1.Value());
                     }
                 }
-                // Kerf (decision 87902): every other is removed. OCCT's loop steps over the one after each it removes, so where the
+                // Kerf (decision 3899): every other is removed. OCCT's loop steps over the one after each it removes, so where the
                 // edges cross more than twice (circles carried on straight past their ends) a far crossing is kept, and the edge
                 // is trimmed there
                 it1LV1.Initialize(lv1);

@@ -458,13 +458,13 @@ internal class Gordon
     }
 
     /// <summary>
-    /// Kerf (decision 84101): the law that brings curves crossing at parameters of their own to shared ones: OCCT's,
+    /// Kerf (decision 3981): the law that brings curves crossing at parameters of their own to shared ones: OCCT's,
     /// linear between crossings, by default, which creases the surface at each; or a smooth one, for a surface OCCT's
     /// creases, where it takes no more poles than <see cref="GordonSmoothing.MostTimesLinear"/> allows.
     /// </summary>
     public GordonLaw Law { get; set; } = GordonLaw.Linear;
 
-    /// <summary>Which surface was made, and why (decision 84101).</summary>
+    /// <summary>Which surface was made, and why (decision 3981).</summary>
     public GordonForm Form { get; private set; }
 
     /// <summary>
@@ -478,7 +478,7 @@ internal class Gordon
     public bool MeasuresCreases { get; init; }
 
     /// <summary>The largest crease of <see cref="GordonSmoothing.LeastCrease"/> or more that was left, but for the corners of
-    /// the curves given, and why (decision 84103); null where there is none.</summary>
+    /// the curves given, and why (decision 3983); null where there is none.</summary>
     public (GordonCreaseReason Reason, GordonCrease Crease)? Left { get; private set; }
 
     /// <summary>The surface as made, and what was measured of it.</summary>
@@ -486,7 +486,7 @@ internal class Gordon
                                    (GordonCreaseReason Reason, GordonCrease Crease)? Left);
 
     /// <summary>
-    /// Where a smooth surface was kept, the creased one it took the place of (decision 84110): for a caller with checks of its
+    /// Where a smooth surface was kept, the creased one it took the place of (decision 3990): for a caller with checks of its
     /// own that the smooth one fails. Its crease is measured only when it is asked for. Null where none was replaced.
     /// </summary>
     public Func<Outcome>? Replaced { get; private set; }

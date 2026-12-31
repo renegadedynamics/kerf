@@ -11,7 +11,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
-/// <summary>What the review of decisions 95001 and 95002 found: a new overlap of two bodies let through, and a refusal that no longer says why.</summary>
+/// <summary>What the review of decisions 3876 and 3877 found: a new overlap of two bodies let through, and a refusal that no longer says why.</summary>
 public class WrongBlendsLetThroughTests
 {
     private static Shape Box(double x0, double y0, double z0, double x1, double y1, double z1) => Solid.Box(new Point3D(x0, y0, z0), new Point3D(x1, y1, z1)).Value.Shape;
@@ -117,7 +117,7 @@ public class WrongBlendsLetThroughTests
     }
 
     // One foot of a rib, the upright at its end and the rim of a hole nearer the foot than the two rounds reach. The foot and the upright and then the rim
-    // take 0.4 together; in one call the part gained 1.8, without a word, as the rib's other foot was rounded too (decision 95271)
+    // take 0.4 together; in one call the part gained 1.8, without a word, as the rib's other foot was rounded too (decision 4084)
     [Fact]
     public void A_ribs_foot_its_upright_and_a_near_holes_rim_are_rounded_or_refused()
     {

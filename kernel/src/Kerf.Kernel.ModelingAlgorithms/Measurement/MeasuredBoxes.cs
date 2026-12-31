@@ -196,7 +196,7 @@ internal static class MeasuredBoxes
         Result<ShapeMesh> meshed = face.Mesh(new MeshOptions { LinearDeflection = deflection, MaxTriangles = MaxTriangles, LooseFacesToAsked = false });
         // Any warning but points unshared along an edge (which doesn't move a point) leaves the mesh unconfirmed:
         // deflection-exceeded, faces-not-meshed, an approximation past its tolerance. But a face whose loose edges hold its
-        // mesh off its surface is measured, where the mesh is proved within twice its tolerance (decision 84401)
+        // mesh off its surface is measured, where the mesh is proved within twice its tolerance (decision 3949)
         if (!meshed.IsSuccess)
         {
             return null;

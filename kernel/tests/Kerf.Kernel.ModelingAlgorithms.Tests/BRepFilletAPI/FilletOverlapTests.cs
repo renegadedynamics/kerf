@@ -14,7 +14,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
-/// The rounds at the feet of two bosses, or at the mouths of two holes, that overlap (lane FOF, decisions 87101 to 87104): their union, whichever is made
+/// The rounds at the feet of two bosses, or at the mouths of two holes, that overlap (lane FOF, decisions 3850 to 3853): their union, whichever is made
 /// first and in one call or two, or a failure that says they overlap. Never the two whole, with what they share in the volume twice, and never the ball
 /// of the later one rolled on up the other. The union is worked out here without Kerf's fillets of the pair, by columns.
 /// </summary>
@@ -195,7 +195,7 @@ public class FilletOverlapTests
     private static double Near(Pair pair, double shared) => (pair.Scale == 1 ? 1e-5 : 4e-5) + 1e-3 * shared;
 
     /// <summary>Every order gives the union. In two calls with the larger round first it was the ball of the smaller rolled on up the larger one's, by
-    /// up to 1.5 more; and the first six were joined right and refused, when points told a join that had failed (decisions 87101 and 87102).</summary>
+    /// up to 1.5 more; and the first six were joined right and refused, when points told a join that had failed (decisions 3850 and 3851).</summary>
     [Theory]
     [InlineData("hole;s,2.52,0,0,0.04,2;o,5.87,10.4323,3.8389,0,0.5;1")]
     [InlineData("hole;s,2.98,0,0,1.4,2;o,4.34,5.9782,8.4884,0,1;1")]
@@ -228,7 +228,7 @@ public class FilletOverlapTests
     }
 
     /// <summary>The Boolean keeps both rounds whole where they cross at a small angle, or joins them along a chord of where they cross: valid, and what they
-    /// share is in the volume twice. Refused, and the message says why, or right: never that (decision 87102).</summary>
+    /// share is in the volume twice. Refused, and the message says why, or right: never that (decision 3851).</summary>
     [Theory]
     [InlineData("boss;c,3.83,0,0,0.183,3;o,5.68,3.291,14.6137,0,3;1")]
     [InlineData("boss;c,7.26,0,0,0.343,0.5;o,6.43,14.416,-1.8642,0,0.5;1")]
@@ -264,7 +264,7 @@ public class FilletOverlapTests
     }
 
     /// <summary>One boss moved away from another by steps, from its foot touching the other's round to the two clear: the part never jumps from one shape
-    /// to another, and the order makes no difference. It switched from the union to the ball at a gap of 2.55 (decision 87103).</summary>
+    /// to another, and the order makes no difference. It switched from the union to the ball at a gap of 2.55 (decision 3852).</summary>
     [Theory]
     [InlineData(6, 2, 3, 1)]
     [InlineData(5, 2, 5, 1.5)]
@@ -285,7 +285,7 @@ public class FilletOverlapTests
     }
 
     /// <summary>Bosses with bores in them, through the plate or into it, get the feet the solid ones do. A bored one was neither a solid to join nor a
-    /// hollow to cut, so the larger first gave the ball and the smaller first was refused (decision 87103).</summary>
+    /// hollow to cut, so the larger first gave the ball and the smaller first was refused (decision 3852).</summary>
     [Theory]
     [InlineData(2.1, -5)]
     [InlineData(2.5, -5)]

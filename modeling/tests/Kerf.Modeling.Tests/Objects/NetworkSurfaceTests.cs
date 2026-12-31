@@ -690,7 +690,7 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         output.WriteLine(FormattableString.Invariant($"of which the kernel's fold and crossing proof: {watch.Elapsed.TotalMilliseconds / runs:F1} ms"));
         foreach (var p in Grid(first))
             Assert.True(Math.Abs(p.Z - 2 * Math.Sin(p.X / 3) * Math.Cos(p.Y / 4)) < 0.05, $"{p}");
-        // Smooth, at twice the splines' degree (kernel decision 84101): 60 x 60 poles of degree 6. Before 0.14, creased by
+        // Smooth, at twice the splines' degree (kernel decision 3981): 60 x 60 poles of degree 6. Before 0.14, creased by
         // 0.112 degrees, at the splines' degree (3526): 48 x 48 poles of degree 3. Before that, rational of degree 9,
         // 270 x 270 (72,900), 1.12 to 1.29 s a network and 0.32 s of it the fold proof, against 0.14 to 0.16 s and 0.03 to
         // 0.045 s for that of degree 3 (Release, least of three, measured one after the other on the same machine)

@@ -9,7 +9,7 @@ namespace Kerf.Modeling.Tests.Issues;
 
 /// <summary>
 /// Booleans of curved parts whose crossing ran by a seam or a pole, or whose tools lost a crossing given together: refused, or
-/// wrong with nothing said, and right made again with the seams moved, or the tools in turn (decisions 87401 to 87403 and 87407). What two
+/// wrong with nothing said, and right made again with the seams moved, or the tools in turn (decisions 4116 to 4118 and 4122). What two
 /// parts share is worked out from the shapes' formulas, with no Kerf in it.
 /// </summary>
 public class SeamsMovedBooleanTests
@@ -54,7 +54,7 @@ public class SeamsMovedBooleanTests
         AllRight(new Torus(20, 5), At(new Sphere(5), new Point3D(20, 0.5, 0), new Direction3D(0.1, 0, 1), new Direction3D(1, 0, 0)), 523.57879, 0.0005);
     }
 
-    /// <summary>A ball by a round bar's seam, whose sections are fitted to 4.2e-5: right, and once refused for that (decision 87401).</summary>
+    /// <summary>A ball by a round bar's seam, whose sections are fitted to 4.2e-5: right, and once refused for that (decision 4116).</summary>
     [Fact]
     public void A_ball_by_a_round_bar_s_seam()
     {
@@ -103,7 +103,7 @@ public class SeamsMovedBooleanTests
         Right(22809.335, 0.05, box.Add([.. new[] { (15, 0), (0, 15), (-15, 0), (0, -15) }.Select(p => (Part)(Placement.Translation(p.Item1, p.Item2, 0) * new Sphere(5)))]));
     }
 
-    /// <summary>The history of a union whose tools were taken one after another knows each input's faces (decision 87402).</summary>
+    /// <summary>The history of a union whose tools were taken one after another knows each input's faces (decision 4117).</summary>
     [Fact]
     public void The_history_runs_through_the_tools_taken_in_turn()
     {
@@ -125,7 +125,7 @@ public class SeamsMovedBooleanTests
 
     /// <summary>
     /// A cut that passed the check with nothing said: a ball whose pole is 5e-5 from a tube's seam, cut along an edge of tolerance
-    /// 0.39 (0.0163 of 0.1854 left in; decision 87403).
+    /// 0.39 (0.0163 of 0.1854 left in; decision 4118).
     /// </summary>
     [Fact]
     public void A_result_too_loose_to_check_is_made_again()
@@ -137,7 +137,7 @@ public class SeamsMovedBooleanTests
 
     /// <summary>
     /// And one that nothing makes right: a cone whose tip is on a ring's side, whose cut took nothing off under a vertex of 1.98
-    /// (0.0741 is shared). It is refused, not given (decision 87403).
+    /// (0.0741 is shared). It is refused, not given (decision 4118).
     /// </summary>
     [Fact]
     public void A_result_too_loose_that_points_say_is_wrong_is_refused()
@@ -151,7 +151,7 @@ public class SeamsMovedBooleanTests
 
     /// <summary>
     /// The same ball cut from bodies 20 to 600 times its size, where the edge that hid up to 60% of what it takes was under a
-    /// thousandth of the body's size, and so not looked at (decision 87407).
+    /// thousandth of the body's size, and so not looked at (decision 4122).
     /// </summary>
     [Theory]
     [InlineData(27, 0)]
@@ -167,7 +167,7 @@ public class SeamsMovedBooleanTests
                           new Direction3D(0.009999500037496877, 0, 0.9999500037496877)), 0.18537, 0.0005);
     }
 
-    /// <summary>And the cone's tip on the side of a ring that stands on a plate of 1500, refused as on the ring alone (decision 87407).</summary>
+    /// <summary>And the cone's tip on the side of a ring that stands on a plate of 1500, refused as on the ring alone (decision 4122).</summary>
     [Fact]
     public void A_cone_s_tip_on_a_ring_on_a_large_plate_is_refused()
     {
@@ -179,7 +179,7 @@ public class SeamsMovedBooleanTests
         Assert.False(body.Add(cone).IsSuccess);
     }
 
-    /// <summary>A result that is loose and right is given as made: the points are asked before anything is made again (decision 87407).</summary>
+    /// <summary>A result that is loose and right is given as made: the points are asked before anything is made again (decision 4122).</summary>
     [Fact]
     public void A_loose_result_that_is_right_is_kept_as_made()
     {
@@ -190,7 +190,7 @@ public class SeamsMovedBooleanTests
         Assert.Empty(cut.Diagnostics);
     }
 
-    /// <summary>One wrong, or perhaps wrong, by far less than what the operation changes is given, and says by how much (decision 87407).</summary>
+    /// <summary>One wrong, or perhaps wrong, by far less than what the operation changes is given, and says by how much (decision 4122).</summary>
     [Fact]
     public void A_loose_result_that_is_wrong_by_very_little_says_so()
     {
@@ -203,7 +203,7 @@ public class SeamsMovedBooleanTests
 
     /// <summary>
     /// A ball whose pole is 3e-6 from a round bar's side: an attempt meets a curve that runs away, and what is proved is spoilt by
-    /// the clean, but made again and proved again it is right (decision 87407). Shared: lenses summed along the bar.
+    /// the clean, but made again and proved again it is right (decision 4122). Shared: lenses summed along the bar.
     /// </summary>
     [Fact]
     public void A_ball_whose_pole_is_by_a_bar_s_side_is_made_again_after_its_clean()
@@ -214,7 +214,7 @@ public class SeamsMovedBooleanTests
 
     /// <summary>
     /// Four balls that share 0.0019 each with a cone's tip, a curve running away on the way: refused where the proof asked only at
-    /// points spread over the boxes, as none of 512 hit what they share, and proved by points under the faces (decision 87401).
+    /// points spread over the boxes, as none of 512 hit what they share, and proved by points under the faces (decision 4116).
     /// </summary>
     [Fact]
     public void Four_balls_that_share_a_sliver_with_a_cone_s_tip()

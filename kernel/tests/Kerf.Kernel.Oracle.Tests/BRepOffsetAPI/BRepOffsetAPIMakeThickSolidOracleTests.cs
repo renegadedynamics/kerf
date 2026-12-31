@@ -57,7 +57,7 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         public readonly List<string> HistoryDifferences = [];
         public readonly List<string> Attributed = [];
 
-        // decision 2763's kept walls, and decision 74003's edges and corners, each with every line of the histories that differs,
+        // decision 2763's kept walls, and decision 3896's edges and corners, each with every line of the histories that differs,
         // checked exactly (decision 2994)
         public readonly List<string> KeptWalls = [];
     }
@@ -733,7 +733,7 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         // '31:G[62]M[27r]'; line 26: '33:G[64r]M[]' / '33:G[64r]M[30]'
         ["17CDF5B7541585AD"] = KeptWallsCause,
         // box 10x20x30 offset arc -1.497 [OffsetShape Arc inter=False thick=False]: canonically the edges and corners a round
-        // offset moved named (decision 74003), kept walls with them: line 2: '5:G[]M[]D' /
+        // offset moved named (decision 3896), kept walls with them: line 2: '5:G[]M[]D' /
         // '5:G[778E8784059A5726811D7A33E38A868B]M[]'; line 3: '6:G[]M[]D' /
         // '6:G[V3FF7F254DE2B5E5A3FF7F254DE2B5E5A403C80DAB21D4A20]M[]'; line 4: '7:G[]M[]D' /
         // '7:G[V3FF7F254DE2B5E5A3FF7F254DE2B5E5A3FF7F254DE2B5E5A]M[]'; line 5: '8:G[]M[]D' /
@@ -751,9 +751,9 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         // '22:G[EA1F49243CA46EDDD6F9D430CAC28D05r]M[]'; line 20: '25:G[]M[]D' / '25:G[5E480B9940FFCE4EA50ACAE253B0ECCA]M[]';
         // line 21: '26:G[]M[]D' / '26:G[E1D22C9A14C3A3763C2461E29731AF14r]M[]'; line 23: '29:G[]M[]D' /
         // '29:G[F3E1465593B88906DB82084D2D10F513r]M[]'; line 24: '30:G[]M[]D' / '30:G[0025CC63891C57A0EC9CC51C66DFE25A]M[]'
-        ["76B8C52533BF8149"] = OffsetRecordTruth.Cause,
+        ["AB070F468C99C4F4"] = OffsetRecordTruth.Cause,
         // box 10x20x30 hollow arc -1.497 [ThickSolid Arc inter=True thick=False]: the edges and corners a round offset moved
-        // named (decision 74003), kept walls with them: line 2: '5:G[41]M[]' / '5:G[41]M[19]'; line 3: '6:G[42r]M[]' /
+        // named (decision 3896), kept walls with them: line 2: '5:G[41]M[]' / '5:G[41]M[19]'; line 3: '6:G[42r]M[]' /
         // '6:G[42r]M[18r]'; line 4: '7:G[40r]M[]' / '7:G[40r]M[16]'; line 5: '8:G[43r]M[]' / '8:G[43r]M[32]'; line 6:
         // '9:G[38]M[]' / '9:G[38]M[25r]'; line 7: '10:G[36]M[]' / '10:G[36]M[26r]'; line 8: '11:G[37]M[]' / '11:G[37]M[23r]';
         // line 9: '12:G[39r]M[]' / '12:G[39r]M[29r]'; line 11: '15:G[]M[]' / '15:G[48r]M[]'; line 12: '16:G[]M[]' /
@@ -763,9 +763,9 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         // '26:G[]M[]' / '26:G[46]M[17r]'; line 22: '27:G[56r]M[]' / '27:G[56r]M[20]'; line 23: '29:G[]M[]' /
         // '29:G[60]M[22r]'; line 24: '30:G[]M[]' / '30:G[55]M[24]'; line 25: '31:G[61]M[]' / '31:G[61]M[27r]'; line 26:
         // '33:G[51r]M[]' / '33:G[51r]M[30]'
-        ["849E2B39C4FED85D"] = OffsetRecordTruth.Cause,
+        ["CACEE1B70A0F9958"] = OffsetRecordTruth.Cause,
         // box 10x20x30 hollow2 arc -1.497 [ThickSolid Arc inter=True thick=False]: the edges and corners a round offset moved
-        // named (decision 74003), kept walls with them: line 2: '5:G[46]M[]' / '5:G[46]M[26]'; line 3: '6:G[47r]M[]' /
+        // named (decision 3896), kept walls with them: line 2: '5:G[46]M[]' / '5:G[46]M[26]'; line 3: '6:G[47r]M[]' /
         // '6:G[47r]M[25r]'; line 4: '7:G[45r]M[]' / '7:G[45r]M[16]'; line 5: '8:G[56r]M[]' / '8:G[56r]M[29]'; line 6:
         // '9:G[54]M[]' / '9:G[54]M[11r]'; line 7: '10:G[52]M[]' / '10:G[52]M[12r]'; line 8: '11:G[53]M[]' / '11:G[53]M[7r]';
         // line 9: '12:G[55r]M[]' / '12:G[55r]M[15r]'; line 11: '15:G[39r]M[]' / '15:G[39r]M[22r]'; line 12: '16:G[40]M[]' /
@@ -775,9 +775,9 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         // '25:G[]M[]' / '25:G[44r]M[19]'; line 21: '26:G[]M[]' / '26:G[48]M[24r]'; line 22: '27:G[60r]M[]' / '27:G[60r]M[3]';
         // line 23: '29:G[]M[]' / '29:G[62]M[5r]'; line 24: '30:G[]M[]' / '30:G[59]M[10]'; line 25: '31:G[63]M[]' /
         // '31:G[63]M[13r]'; line 26: '33:G[57r]M[]' / '33:G[57r]M[27]'
-        ["1334F4ADAD21DDEA"] = OffsetRecordTruth.Cause,
+        ["BDD086087CFF55CF"] = OffsetRecordTruth.Cause,
         // box 10x20x30 thick arc no inter -1.497 [ThickSolid Arc inter=False thick=False]: the edges and corners a round
-        // offset moved named (decision 74003), kept walls with them: line 2: '5:G[]M[]' / '5:G[48r]M[]'; line 3: '6:G[]M[]' /
+        // offset moved named (decision 3896), kept walls with them: line 2: '5:G[]M[]' / '5:G[48r]M[]'; line 3: '6:G[]M[]' /
         // '6:G[49r]M[]'; line 4: '7:G[]M[]' / '7:G[47r]M[]'; line 5: '8:G[]M[]' / '8:G[55]M[]'; line 6: '9:G[]M[]' /
         // '9:G[54]M[]'; line 7: '10:G[]M[]' / '10:G[60]M[]'; line 8: '11:G[]M[]' / '11:G[59]M[]'; line 9: '12:G[]M[]' /
         // '12:G[63r]M[]'; line 11: '15:G[41r]M[]' / '15:G[41r]M[17r]'; line 12: '16:G[42]M[]' / '16:G[42]M[18]'; line 13:
@@ -787,9 +787,9 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         // '25:G[46r]M[15]'; line 21: '26:G[]M[]' / '26:G[50]M[19r]'; line 22: '27:G[56r]M[]' / '27:G[56r]M[20]'; line 23:
         // '29:G[]M[]' / '29:G[58]M[22r]'; line 24: '30:G[]M[]' / '30:G[53r]M[26]'; line 25: '31:G[61]M[]' / '31:G[61]M[27r]';
         // line 26: '33:G[51r]M[]' / '33:G[51r]M[30]'
-        ["0EB79C17900AAC14"] = OffsetRecordTruth.Cause,
+        ["E339CA79B4300533"] = OffsetRecordTruth.Cause,
         // cube 10 offset arc -0.6928 [OffsetShape Arc inter=False thick=False]: canonically the edges and corners a round
-        // offset moved named (decision 74003), kept walls with them: line 2: '5:G[]M[]D' /
+        // offset moved named (decision 3896), kept walls with them: line 2: '5:G[]M[]D' /
         // '5:G[1320F3788E106A653730E5DD6878DCFB]M[]'; line 3: '6:G[]M[]D' /
         // '6:G[V3FE62B958E1D73153FE62B958E1D731540229D46A71E28CD]M[]'; line 4: '7:G[]M[]D' /
         // '7:G[V3FE62B958E1D73153FE62B958E1D73153FE62B958E1D7315]M[]'; line 5: '8:G[]M[]D' /
@@ -807,9 +807,9 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         // '22:G[28E657AA1EA791AE58D3B4360A2E411Er]M[]'; line 20: '25:G[]M[]D' / '25:G[454810FEA63D6A121704A0D49CAC178A]M[]';
         // line 21: '26:G[]M[]D' / '26:G[570671F53ECFD3C33673501A0D67557Br]M[]'; line 23: '29:G[]M[]D' /
         // '29:G[4C2D20560C58C22FA32BE497E72450FAr]M[]'; line 24: '30:G[]M[]D' / '30:G[E3D022546195EAC1DAFD1C7F508BFE1B]M[]'
-        ["090640E6D76DBFA1"] = OffsetRecordTruth.Cause,
+        ["251C4A82CD9D4677"] = OffsetRecordTruth.Cause,
         // cube 10 hollow arc -0.6928 [ThickSolid Arc inter=True thick=False]: the edges and corners a round offset moved
-        // named (decision 74003), kept walls with them: line 2: '5:G[41]M[]' / '5:G[41]M[19]'; line 3: '6:G[42r]M[]' /
+        // named (decision 3896), kept walls with them: line 2: '5:G[41]M[]' / '5:G[41]M[19]'; line 3: '6:G[42r]M[]' /
         // '6:G[42r]M[18r]'; line 4: '7:G[40r]M[]' / '7:G[40r]M[16]'; line 5: '8:G[43r]M[]' / '8:G[43r]M[32]'; line 6:
         // '9:G[38]M[]' / '9:G[38]M[25r]'; line 7: '10:G[36]M[]' / '10:G[36]M[26r]'; line 8: '11:G[37]M[]' / '11:G[37]M[23r]';
         // line 9: '12:G[39r]M[]' / '12:G[39r]M[29r]'; line 11: '15:G[]M[]' / '15:G[48r]M[]'; line 12: '16:G[]M[]' /
@@ -819,9 +819,9 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         // '26:G[]M[]' / '26:G[46]M[17r]'; line 22: '27:G[56r]M[]' / '27:G[56r]M[20]'; line 23: '29:G[]M[]' /
         // '29:G[60]M[22r]'; line 24: '30:G[]M[]' / '30:G[55]M[24]'; line 25: '31:G[61]M[]' / '31:G[61]M[27r]'; line 26:
         // '33:G[51r]M[]' / '33:G[51r]M[30]'
-        ["76E93469741DB1FC"] = OffsetRecordTruth.Cause,
+        ["B15BE6B3DEA854EC"] = OffsetRecordTruth.Cause,
         // cube 10 hollow2 arc -0.6928 [ThickSolid Arc inter=True thick=False]: the edges and corners a round offset moved
-        // named (decision 74003), kept walls with them: line 2: '5:G[46]M[]' / '5:G[46]M[26]'; line 3: '6:G[47r]M[]' /
+        // named (decision 3896), kept walls with them: line 2: '5:G[46]M[]' / '5:G[46]M[26]'; line 3: '6:G[47r]M[]' /
         // '6:G[47r]M[25r]'; line 4: '7:G[45r]M[]' / '7:G[45r]M[16]'; line 5: '8:G[56r]M[]' / '8:G[56r]M[29]'; line 6:
         // '9:G[54]M[]' / '9:G[54]M[11r]'; line 7: '10:G[52]M[]' / '10:G[52]M[12r]'; line 8: '11:G[53]M[]' / '11:G[53]M[7r]';
         // line 9: '12:G[55r]M[]' / '12:G[55r]M[15r]'; line 11: '15:G[39r]M[]' / '15:G[39r]M[22r]'; line 12: '16:G[40]M[]' /
@@ -831,9 +831,9 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         // '25:G[]M[]' / '25:G[44r]M[19]'; line 21: '26:G[]M[]' / '26:G[48]M[24r]'; line 22: '27:G[60r]M[]' / '27:G[60r]M[3]';
         // line 23: '29:G[]M[]' / '29:G[62]M[5r]'; line 24: '30:G[]M[]' / '30:G[59]M[10]'; line 25: '31:G[63]M[]' /
         // '31:G[63]M[13r]'; line 26: '33:G[57r]M[]' / '33:G[57r]M[27]'
-        ["49B51A73A2FE0130"] = OffsetRecordTruth.Cause,
+        ["94CEE8787E83CDCD"] = OffsetRecordTruth.Cause,
         // cube 10 thick arc no inter -0.6928 [ThickSolid Arc inter=False thick=False]: the edges and corners a round offset
-        // moved named (decision 74003), kept walls with them: line 2: '5:G[]M[]' / '5:G[48r]M[]'; line 3: '6:G[]M[]' /
+        // moved named (decision 3896), kept walls with them: line 2: '5:G[]M[]' / '5:G[48r]M[]'; line 3: '6:G[]M[]' /
         // '6:G[49r]M[]'; line 4: '7:G[]M[]' / '7:G[47r]M[]'; line 5: '8:G[]M[]' / '8:G[55]M[]'; line 6: '9:G[]M[]' /
         // '9:G[54]M[]'; line 7: '10:G[]M[]' / '10:G[60]M[]'; line 8: '11:G[]M[]' / '11:G[59]M[]'; line 9: '12:G[]M[]' /
         // '12:G[63r]M[]'; line 11: '15:G[41r]M[]' / '15:G[41r]M[17r]'; line 12: '16:G[42]M[]' / '16:G[42]M[18]'; line 13:
@@ -843,7 +843,7 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         // '25:G[46r]M[15]'; line 21: '26:G[]M[]' / '26:G[50]M[19r]'; line 22: '27:G[56r]M[]' / '27:G[56r]M[20]'; line 23:
         // '29:G[]M[]' / '29:G[58]M[22r]'; line 24: '30:G[]M[]' / '30:G[53r]M[26]'; line 25: '31:G[61]M[]' / '31:G[61]M[27r]';
         // line 26: '33:G[51r]M[]' / '33:G[51r]M[30]'
-        ["503400F5D258365D"] = OffsetRecordTruth.Cause,
+        ["F601B77A40FFE8B7"] = OffsetRecordTruth.Cause,
     };
 
     private static readonly Dictionary<string, string> s_keptWallsOfSheets = new(StringComparer.Ordinal)
@@ -1101,13 +1101,13 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         // '10:G[26r]M[]' / '10:G[26r]M[12r]'
         ["C520020E0BA1114E"] = KeptWallsCause,
         // open shell of 3 offset face -1.497 [MakeOffset Arc inter=False thick=False]: canonically the edges and corners a
-        // round offset moved named (decision 74003), kept walls with them: line 2: '4:G[]M[]D' /
+        // round offset moved named (decision 3896), kept walls with them: line 2: '4:G[]M[]D' /
         // '4:G[5852A8E3C4AF241D39F9675D29499B88]M[]'; line 4: '6:G[]M[]D' /
         // '6:G[V3FF7F254DE2B5E5A3FF7F254DE2B5E5A3FF7F254DE2B5E5A]M[]'; line 9: '11:G[]M[]D' /
         // '11:G[6FFBACA14A39007F7F69317890AEF4B0]M[]'; line 11: '14:G[]M[]D' / '14:G[8D1FF0269C7FECAC471A6FC844745962]M[]'
-        ["7A2C3BB484781FE0"] = OffsetRecordTruth.Cause,
+        ["C92D3462AD25E9E2"] = OffsetRecordTruth.Cause,
         // open shell of 3 thicken arc -1.497 [MakeOffset Arc inter=False thick=True]: canonically the edges and corners a
-        // round offset moved named (decision 74003), kept walls with them: line 1:
+        // round offset moved named (decision 3896), kept walls with them: line 1:
         // '2:G[F51CFC7198FB107D7926EEC2608EFC44r]M[]' /
         // '2:G[F51CFC7198FB107D7926EEC2608EFC44r]M[4E1A8E350A15C7A445BF73DAA507D45Dr]'; line 2: '4:G[]M[]' /
         // '4:G[5852A8E3C4AF241D39F9675D29499B88r]M[DC0F7E7C2B61485E706E86C169DE4651]'; line 3:
@@ -1143,15 +1143,15 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         // '22:G[V402400000000000040340000000000003FF7F254DE2B5E5Ar]M[V402400000000000040340000000000000000000000000000r]';
         // line 19: '23:G[1C326E3FD2B213C750EE9B15A5710D5F]M[]' /
         // '23:G[1C326E3FD2B213C750EE9B15A5710D5F]M[6E37992896F96C1ACE99ACC5427AFD6Cr]'
-        ["28345D5DF7E29373"] = OffsetRecordTruth.Cause,
+        ["E2F9D09285523B90"] = OffsetRecordTruth.Cause,
         // open shell of 3 offset shape arc -1.497 [OffsetShape Arc inter=False thick=False]: canonically the edges and
-        // corners a round offset moved named (decision 74003), kept walls with them: line 2: '4:G[]M[]D' /
+        // corners a round offset moved named (decision 3896), kept walls with them: line 2: '4:G[]M[]D' /
         // '4:G[5852A8E3C4AF241D39F9675D29499B88]M[]'; line 4: '6:G[]M[]D' /
         // '6:G[V3FF7F254DE2B5E5A3FF7F254DE2B5E5A3FF7F254DE2B5E5A]M[]'; line 9: '11:G[]M[]D' /
         // '11:G[6FFBACA14A39007F7F69317890AEF4B0]M[]'; line 11: '14:G[]M[]D' / '14:G[8D1FF0269C7FECAC471A6FC844745962]M[]'
-        ["345C9999EF060C0A"] = OffsetRecordTruth.Cause,
+        ["104C09BB61247DE0"] = OffsetRecordTruth.Cause,
         // open shell of 5 offset face -1.497 [MakeOffset Arc inter=False thick=False]: canonically the edges and corners a
-        // round offset moved named (decision 74003), kept walls with them: line 2: '4:G[]M[]D' /
+        // round offset moved named (decision 3896), kept walls with them: line 2: '4:G[]M[]D' /
         // '4:G[5852A8E3C4AF241D39F9675D29499B88]M[]'; line 4: '6:G[]M[]D' /
         // '6:G[V3FF7F254DE2B5E5A3FF7F254DE2B5E5A3FF7F254DE2B5E5A]M[]'; line 7: '9:G[]M[]D' /
         // '9:G[D50240F4775CD164B29F99971A0BAC90r]M[]'; line 8: '10:G[]M[]D' /
@@ -1162,9 +1162,9 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         // '20:G[V402101B5643A9435403280DAB21D4A203FF7F254DE2B5E5Ar]M[]'; line 18: '21:G[]M[]D' /
         // '21:G[EA1F49243CA46EDDD6F9D430CAC28D05r]M[]'; line 20: '24:G[]M[]D' / '24:G[5E480B9940FFCE4EA50ACAE253B0ECCA]M[]';
         // line 23: '28:G[]M[]D' / '28:G[F3E1465593B88906DB82084D2D10F513r]M[]'
-        ["7950E7E9B079A4DF"] = OffsetRecordTruth.Cause,
+        ["9828F8783866B7C8"] = OffsetRecordTruth.Cause,
         // open shell of 5 thicken arc -1.497 [MakeOffset Arc inter=False thick=True]: canonically the edges and corners a
-        // round offset moved named (decision 74003), kept walls with them: line 1:
+        // round offset moved named (decision 3896), kept walls with them: line 1:
         // '2:G[21426DAB9AB9314FECA8AB3C53E2B0ADr]M[]' /
         // '2:G[21426DAB9AB9314FECA8AB3C53E2B0ADr]M[4E1A8E350A15C7A445BF73DAA507D45Dr]'; line 2: '4:G[]M[]' /
         // '4:G[5852A8E3C4AF241D39F9675D29499B88r]M[DC0F7E7C2B61485E706E86C169DE4651]'; line 3:
@@ -1206,9 +1206,9 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         // '29:G[C247F3CBF3FFCEC984750DE1D9FB8F5D]M[3A135F69344ED998A83DDD10C363F860]'; line 25:
         // '30:G[BDA60444DC95E7BCB3824E5DA12253FDr]M[]' /
         // '30:G[BDA60444DC95E7BCB3824E5DA12253FDr]M[0A18C227DDADB72B1F8EAE84E7EBE3EEr]'
-        ["8798386E42F396B9"] = OffsetRecordTruth.Cause,
+        ["991FD173BDE78F61"] = OffsetRecordTruth.Cause,
         // open shell of 5 offset shape arc -1.497 [OffsetShape Arc inter=False thick=False]: canonically the edges and
-        // corners a round offset moved named (decision 74003), kept walls with them: line 2: '4:G[]M[]D' /
+        // corners a round offset moved named (decision 3896), kept walls with them: line 2: '4:G[]M[]D' /
         // '4:G[5852A8E3C4AF241D39F9675D29499B88]M[]'; line 4: '6:G[]M[]D' /
         // '6:G[V3FF7F254DE2B5E5A3FF7F254DE2B5E5A3FF7F254DE2B5E5A]M[]'; line 7: '9:G[]M[]D' /
         // '9:G[D50240F4775CD164B29F99971A0BAC90r]M[]'; line 8: '10:G[]M[]D' /
@@ -1219,7 +1219,7 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         // '20:G[V402101B5643A9435403280DAB21D4A203FF7F254DE2B5E5Ar]M[]'; line 18: '21:G[]M[]D' /
         // '21:G[EA1F49243CA46EDDD6F9D430CAC28D05r]M[]'; line 20: '24:G[]M[]D' / '24:G[5E480B9940FFCE4EA50ACAE253B0ECCA]M[]';
         // line 23: '28:G[]M[]D' / '28:G[F3E1465593B88906DB82084D2D10F513r]M[]'
-        ["70D5CE997232F43E"] = OffsetRecordTruth.Cause,
+        ["1ACE51CEBB179002"] = OffsetRecordTruth.Cause,
     };
 
     // Decision 2763 (feature/history-records, 24 November 2026; recorded as known on Windows, decision 2994): the offset

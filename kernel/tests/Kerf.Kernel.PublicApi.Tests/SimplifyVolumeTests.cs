@@ -10,7 +10,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// Simplifying a solid keeps its volume (decisions 86901 to 86904): merging the faces of a drilled ring lost its seams or
+/// Simplifying a solid keeps its volume (decisions 4099 to 4102): merging the faces of a drilled ring lost its seams or
 /// turned it inside out, a success of volume -834.02 for 809.27.
 /// </summary>
 public class SimplifyVolumeTests

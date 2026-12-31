@@ -323,7 +323,7 @@ internal static partial class FilletLimits
                 if (high - low > turn - 1e-9)
                 {
                     // A whole circle, iso in v, whose one vertex is the seam's alone, or the seam's and other faces' besides (a round of that
-                    // rim starts there too): that one keeps its vertex, and is cut in two at the new seam (decision 95003)
+                    // rim starts there too): that one keeps its vertex, and is cut in two at the new seam (decision 3875)
                     Exploration.Vertices(edge, out Vertex a, out Vertex b);
                     Edge[] others = [.. neighbours.Edges(a).Where(e => !e.IsSame(edge) && !IsSeam(e))];
                     if (!a.IsSame(b) || !RoundTheAxis(curve) || closed.Any(c => c.IsSame(edge))

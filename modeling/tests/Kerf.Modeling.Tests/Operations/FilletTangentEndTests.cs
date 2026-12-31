@@ -7,7 +7,7 @@ namespace Kerf.Modeling.Tests.Operations;
 
 /// <summary>
 /// Lane RCF: a bar with a round boss as wide as the bar, whose sides run tangent into the boss (cause F1 of the rig: 32 fillets SolidCore builds and
-/// Kerf refused). Kernel decisions 88701 to 88706. Every volume is worked out by slices of the round, apart from the kernel.
+/// Kerf refused). Kernel decisions 4061 to 4066. Every volume is worked out by slices of the round, apart from the kernel.
 /// </summary>
 public class FilletTangentEndTests
 {
@@ -187,7 +187,7 @@ public class FilletTangentEndTests
         }
     }
 
-    // Past the end of a flat, or over a hole, nearer the wall than the radius: ChFi3d's was valid and 2.276 and 0.540 short (kernel decision 88709)
+    // Past the end of a flat, or over a hole, nearer the wall than the radius: ChFi3d's was valid and 2.276 and 0.540 short (kernel decision 4069)
     [Theory]
     [InlineData(0.5, 2.0, false)]
     [InlineData(4.0, 5.0, false)]
@@ -238,7 +238,7 @@ public class FilletTangentEndTests
     }
 
     // A boss in the middle, every level edge at once: 14544.537 for 14506.828 chamfered 2, valid and silent, and 14693.163 for 14683.125 rounded 2,
-    // with corner patches where the boss's wall touches the bar's sides (kernel decision 88710)
+    // with corner patches where the boss's wall touches the bar's sides (kernel decision 4070)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -256,7 +256,7 @@ public class FilletTangentEndTests
     // A bar 100 x 30 x 10 with a boss of 20 at its end, its foot rounded 2: the bar's top edge ends on that round, tangent to where it ends on the
     // bar's side, and the round of the edge runs on along it to the boss's wall. By hand: the highest a ball can reach at each place on the
     // bar, its centre the radius inside the side and under the top and the foot's round; past the wall the boss stands whole
-    // (SolidCore: 49712.428168 and 49780.532198). In one piece, as read from a file, the upright line there was refused (kernel decision 88706)
+    // (SolidCore: 49712.428168 and 49780.532198). In one piece, as read from a file, the upright line there was refused (kernel decision 4066)
     [Theory]
     [InlineData(2.0, false, 49712.428155)]
     [InlineData(2.0, true, 49712.428155)]

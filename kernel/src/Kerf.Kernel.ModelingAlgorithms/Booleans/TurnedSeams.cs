@@ -821,7 +821,7 @@ internal static partial class TurnedSeams
         if (way != AwayFromFaces)
         {
             // Asked for by a Boolean made again: wherever the old seam was, the other side's boundary at any angle to it kept
-            // away from (decision 87401)
+            // away from (decision 4116)
             double away = Farthest(Enumerable.Range(0, Grid).Select(k => period * (k + Uneven) / Grid)
                                         .Where(w => !order.Any(m => Math.Min(Math.Abs(m - w), period - Math.Abs(m - w)) < clear)), period, way,
                                    w => others.Distance(Sampled(inU ? placed.UIsoCurve(seamAt + w) : placed.VIsoCurve(seamAt + w), acrossLow, acrossHigh)));
@@ -955,7 +955,7 @@ internal static partial class TurnedSeams
             }
 
             Exploration.Vertices(edge, out Vertex start, out Vertex end);
-            // A vertex another face's seam ends at stays, the edge in two there (decision 87401)
+            // A vertex another face's seam ends at stays, the edge in two there (decision 4116)
             if (at.Count == 1 && start.IsSame(end) && Wraps(edge, last - first) && !(keepShared && UsedElsewhere(input, start, edge, seams)))
             {
                 // A closed edge the seam crosses once, its curves periodic: one edge again, from the new seam round to it, and its

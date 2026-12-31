@@ -1,6 +1,6 @@
 ### Added: every operation checks its result, and says what it checked (lane CHK, GitHub issue 214)
 
-- **What the outermost operation gives is checked for faults that suit any shape** (kernel decisions 88201 to 88206; the guide, "How sure is a
+- **What the outermost operation gives is checked for faults that suit any shape** (kernel decisions 3795 to 3800; the guide, "How sure is a
   result"), in every operation that makes a sketch or a part. A face whose outline doesn't close is refused, `kerf.outline-open`,
   with the shape attached. So are two faces of one solid that pass through each other, `kerf.faces-cross`: in a sheet that bounds no solid they are a warning, and so is
   `kerf.crossing-undecided`, where it can't be told. Edges or corners much looser than those of what it was made from are a warning,

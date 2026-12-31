@@ -6,7 +6,7 @@ namespace Kerf.Tests.Shared;
 
 /// <summary>
 /// The areas an assembly's source is divided into and their order, read from a text file, and the check that its types use
-/// each other only as the order allows (decision 72001; kernel/docs/areas.md explains it and how to change the map).
+/// each other only as the order allows (decision 4129; kernel/docs/areas.md explains it and how to change the map).
 /// </summary>
 /// <remarks>
 /// The map: <c>area Name</c> starts an area, lowest first; an area may use itself and the areas above it in the file. The

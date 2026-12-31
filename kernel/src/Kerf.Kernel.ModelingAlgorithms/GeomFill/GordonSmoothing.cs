@@ -17,7 +17,7 @@ internal enum GordonLaw
     Cubic,
 }
 
-/// <summary>Which surface a Gordon network was given (decision 84101): smooth, or why it was left as OCCT makes it.</summary>
+/// <summary>Which surface a Gordon network was given (decision 3981): smooth, or why it was left as OCCT makes it.</summary>
 internal enum GordonForm
 {
     /// <summary>OCCT's, with no crease a smooth law would take out: none, or one of its curves' own.</summary>
@@ -32,7 +32,7 @@ internal enum GordonForm
     CreasedFairer,
 }
 
-/// <summary>Why a Gordon surface was left with a crease (decision 84103), as the warnings' value <c>reason</c>.</summary>
+/// <summary>Why a Gordon surface was left with a crease (decision 3983), as the warnings' value <c>reason</c>.</summary>
 internal enum GordonCreaseReason
 {
     /// <summary>The smooth surface would take over four times the poles.</summary>
@@ -50,7 +50,7 @@ internal enum GordonCreaseReason
 }
 
 /// <summary>
-/// Kerf (decision 84101): brings the curves of one family of a Gordon network to shared crossing parameters by a law
+/// Kerf (decision 3981): brings the curves of one family of a Gordon network to shared crossing parameters by a law
 /// that is smooth, where OCCT's (<see cref="GordonUtilities.RebuildCurve"/>) is linear between crossings.
 /// </summary>
 /// <remarks>
@@ -65,13 +65,13 @@ internal sealed class GordonSmoothing
 {
     /// <summary>
     /// The law <see cref="Kerf.Construction.Surfaces.Gordon"/> uses, for the calling flow, where a test asks for one;
-    /// null for the default, quadratic (decision 84101).
+    /// null for the default, quadratic (decision 3981).
     /// </summary>
     internal static readonly AsyncLocal<GordonLaw?> Asked = new();
 
     /// <summary>
     /// The turn of the normal (radians) from which a crease counts: 0.003 degrees, where a fillet beside one first loses
-    /// size (measured, decision 84101). A surface creased less is left as OCCT's law makes it, to the bit.
+    /// size (measured, decision 3981). A surface creased less is left as OCCT's law makes it, to the bit.
     /// </summary>
     internal const double LeastCrease = 0.003 * Math.PI / 180;
 

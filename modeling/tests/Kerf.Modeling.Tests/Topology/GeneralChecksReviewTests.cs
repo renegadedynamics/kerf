@@ -1,4 +1,4 @@
-// What a review of the general checks found (kernel decisions 88201 to 88207): right results they refuse, faults of an input they lay to
+// What a review of the general checks found (kernel decisions 3795 to 3801): right results they refuse, faults of an input they lay to
 // the operation, and checks said to be passed, or not needed, that weren't so.
 using Kerf.Construction;
 using Kerf.Healing;
@@ -53,7 +53,7 @@ public class GeneralChecksReviewTests
     }
 
     // The input is asked with a mesh as coarse as its own size, so what is too shallow to see there is laid to the operation that
-    // cuts a small piece out of it (88203: a fault an input already had is never the operation's failure)
+    // cuts a small piece out of it (3797: a fault an input already had is never the operation's failure)
     [Fact]
     public void A_fault_of_a_big_input_seen_only_in_a_small_piece_isnt_the_operations()
     {
@@ -74,7 +74,7 @@ public class GeneralChecksReviewTests
         Assert.False(check.Outcome == CheckOutcome.Passed && check.Basis == FigureBasis.Proved);
     }
 
-    // The argument for a skip holds from 1e-3 to 1e5 (88207), which a scale can leave; an extrusion of the scaled profile is asked
+    // The argument for a skip holds from 1e-3 to 1e5 (3801), which a scale can leave; an extrusion of the scaled profile is asked
     [Theory]
     [InlineData(1e-7)]
     [InlineData(1e8)]

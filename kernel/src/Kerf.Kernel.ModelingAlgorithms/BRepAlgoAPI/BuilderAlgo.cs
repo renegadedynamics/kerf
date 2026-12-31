@@ -154,7 +154,7 @@ internal class BuilderAlgo : Algo
     /// <param name="angularTol">Angular criteria for tangency of edges and faces (Precision::Angular() by default).</param>
     public void SimplifyResult(bool unifyEdges, bool unifyFaces, double angularTol) => SimplifyResult(unifyEdges, unifyFaces, angularTol, null);
 
-    // kept: edges of the result to leave between their faces, and vertices to leave between their edges (Kerf, decision 88717)
+    // kept: edges of the result to leave between their faces, and vertices to leave between their edges (Kerf, decision 4077)
     internal void SimplifyResult(bool unifyEdges, bool unifyFaces, double angularTol, HashSet<Shape>? kept)
     {
         if (HasErrors)
@@ -167,7 +167,7 @@ internal class BuilderAlgo : Algo
             return;
         }
 
-        // Simplification tool. Kerf (decision 86907): the faces whose merging moves the result's boundary or spoils a face are left
+        // Simplification tool. Kerf (decision 4103): the faces whose merging moves the result's boundary or spoils a face are left
         // as they are, and whether the rest kept it is told
         (UnifySameDomain unifier, KeptBySimplifying, IsPartlySimplified) = Kerf.Booleans.Unified.Unify(_shape, Unifier, InputsTolerance);
         // Overwrite result with simplified shape

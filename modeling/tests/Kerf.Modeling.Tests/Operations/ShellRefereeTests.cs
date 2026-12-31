@@ -35,7 +35,7 @@ public class ShellRefereeTests
         }
     }
 
-    // The walls of an opening that go straight in from its rounded edge (kernel decision 75003) aren't measured, being thinner at
+    // The walls of an opening that go straight in from its rounded edge (kernel decision 3998) aren't measured, being thinner at
     // the edge than the thickness; everything else of the shell is, and so are they past a round tighter than the wall
     [Theory]
     [InlineData(3, 2, 2, 3, true)]

@@ -21,7 +21,7 @@ internal static partial class FilletLimits
     private static readonly double[] Places = [0.07, 0.29, 0.53, 0.71, 0.93];
 
     /// <summary>
-    /// The first of the edges asked for that the result still has, as sharp as it was and all along, or null (decision 95851). A Boolean can miss what a
+    /// The first of the edges asked for that the result still has, as sharp as it was and all along, or null (decision 3824). A Boolean can miss what a
     /// tool should take off or add: the result is a valid solid, and what a second Boolean says was taken misses the same, so the two agree. That the edge
     /// is still there doesn't depend on either. At each of the places asked an edge of the result has to pass within tolerance, between faces that face the
     /// way the first two did, to a tenth of the angle between them: the lines a blend ends on are smooth, or turn by less. One that is left in part isn't

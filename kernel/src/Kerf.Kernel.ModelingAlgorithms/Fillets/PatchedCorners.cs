@@ -11,7 +11,7 @@ namespace Kerf.Fillets;
 
 /// <summary>
 /// What a fillet says of the corners ChFi3d filled with a patch that isn't what the rolling ball leaves there (lane MEC; decisions
-/// 87301 and 87302): a warning for each where the fillet is built, at corners of more than three edges, and the reason where it's refused.
+/// 3936 and 3937): a warning for each where the fillet is built, at corners of more than three edges, and the reason where it's refused.
 /// </summary>
 internal static class PatchedCorners
 {
@@ -19,7 +19,7 @@ internal static class PatchedCorners
     public static ImmutableArray<Diagnostic> Warnings(MakeFillet fillet, EdgeFillet[] specs) =>
         [.. fillet.InternalBuilder().PatchesOffTheBall.Where(static c => !c.Refused).Select(c => Warning(c, specs))];
 
-    /// <summary>The reasons ChFi3d's fillet was refused for a corner, or none; those near enough to have been kept but for the others last (decision 95903).</summary>
+    /// <summary>The reasons ChFi3d's fillet was refused for a corner, or none; those near enough to have been kept but for the others last (decision 4082).</summary>
     public static ImmutableArray<Diagnostic> Reasons(MakeFillet fillet, Shape shape, EdgeFillet[] specs) =>
         [.. fillet.InternalBuilder().PatchesOffTheBall.Where(static c => c.Refused).OrderBy(static c => c.Near).Select(c => Reason(c, shape, specs))];
 
@@ -27,7 +27,7 @@ internal static class PatchedCorners
     public static Vertex[] Refused(MakeFillet fillet) =>
         [.. fillet.InternalBuilder().PatchesOffTheBall.Where(static c => c.Refused && c.Rounds == 2).Select(static c => c.Corner)];
 
-    /// <summary>The corners a fillet or chamfer failed at though what runs along its edges was made, each with its reason (decision 195902); none
+    /// <summary>The corners a fillet or chamfer failed at though what runs along its edges was made, each with its reason (decision 4081); none
     /// where it failed elsewhere.</summary>
     /// <param name="builder">What failed.</param>
     /// <param name="specs">Each edge asked for, with its radius or length.</param>

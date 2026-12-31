@@ -473,7 +473,7 @@ internal static class ConstrainedSolvers
     private static bool Touches(GccArg arg, TangentContact2D contact, Vector2D way) =>
         AlongAt(arg, contact) is not { } along || Math.Abs(along.Cross(way)) <= 1e-2 * way.Magnitude;
 
-    // The tangent at the point where the two touch each other (decision 87608): there are no two contacts to end it at, so it
+    // The tangent at the point where the two touch each other (decision 3759): there are no two contacts to end it at, so it
     // is centred on the one, as long as the smaller of the two is across. Null where they cross there instead
     private static Edge? TangentWhereTheyTouch(Tangent one, Tangent two, GccArg a1, GccArg a2, IReadOnlyList<TangentContact2D> contacts)
     {

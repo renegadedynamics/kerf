@@ -189,7 +189,7 @@ internal static class OffsetReach
         }
         var edges = kind == Kind.Offset ? EdgesBetweenFaces(input) : [];
         // Inwards the material the distance from every face must be kept, but with mitred joins near a concave edge, where the
-        // mitre takes more away (decision 87905)
+        // mitre takes more away (decision 3902)
         bool keeps = kind == Kind.Offset && distance < 0;
         var judge = new Judge(kind, distance, start, length, margin, tolerance, result, input, keeps,
                               kind == Kind.Thickening ? null : new OffsetWalls(input, [.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)))], openings, distance, join));
@@ -570,7 +570,7 @@ internal static class OffsetReach
             fault = Fault.Crossed;
             // Inwards, the point a little past the distance must be kept where it's shown to be that far from every face
             bool unsure = false, keep = face is { } sampled && _reach is not null && FarFromEveryFace(line, sampled, out unsure);
-            // A wall ends at its thickness, so a little past it nothing may be left (decision 87907)
+            // A wall ends at its thickness, so a little past it nothing may be left (decision 3904)
             bool ends = face is not null && _walls is not null && _reach is null && length >= _length;
             double reach = keep || ends ? _keptAt : length;
             // The start is outside the result if it's outside the result's box. Otherwise its side is that of the nearest crossing
@@ -649,7 +649,7 @@ internal static class OffsetReach
                 return Verdict.Right;
             }
             if (atKept == Side.Out && line.Origin.Translated(new Vector3D(line.Direction) * _keptAt) is var missing && (!unsure || Deep(missing))
-                // A mitre at a concave edge takes more away, where the walls of its faces both reach (decision 87905)
+                // A mitre at a concave edge takes more away, where the walls of its faces both reach (decision 3902)
                 && _walls!.Beyond(missing, _margin) is not null
                 && Confirmed(missing, Side.Out))
             {
@@ -660,7 +660,7 @@ internal static class OffsetReach
             return Verdict.Right;
         }
 
-        // Whether the point is further than the distance from every face of the input, measured (decision 87908)
+        // Whether the point is further than the distance from every face of the input, measured (decision 3905)
         private bool Deep(Point3D p) => (_measured ??= new FaceDistances(_input.AllFaces())).To(p) > Math.Abs(_distance) + _margin;
 
         // A depth along the segment, or 0 where it's behind the start and too small to measure

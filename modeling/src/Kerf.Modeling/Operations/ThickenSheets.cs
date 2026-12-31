@@ -5,7 +5,7 @@ using Kerf.Offsets;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// Faces thickened together that meet at bends, thickened as one sheet (decision 88801): one offset of them all, mitred where they
+/// Faces thickened together that meet at bends, thickened as one sheet (decision 4150): one offset of them all, mitred where they
 /// bend, closed along the sheet's free edges.
 /// </summary>
 internal static class ThickenSheets
@@ -84,7 +84,7 @@ internal static class ThickenSheets
 
     /// <summary>
     /// The corners where two faces that share an edge are thickened to opposite sides of the sheet they make, as their normals
-    /// disagree there (decision 88808).
+    /// disagree there (decision 4157).
     /// </summary>
     internal static List<ThickenCorners.Corner> Opposed(IReadOnlyList<Face> faces, IReadOnlyList<double> way, double tolerance) =>
         [.. ThickenCorners.Meeting(faces)
@@ -94,7 +94,7 @@ internal static class ThickenSheets
 
     /// <summary>
     /// The faces, those of them that lie edge to edge at a corner but don't share the edge sewn, each turned as it was given, with
-    /// the sewing's record; null where that joins none of <paramref name="touching"/> or loses a face (decision 88804).
+    /// the sewing's record; null where that joins none of <paramref name="touching"/> or loses a face (decision 4153).
     /// </summary>
     internal static (IReadOnlyList<Face> Faces, ModelHistory Record)? Sewn(IReadOnlyList<Face> faces, IReadOnlyList<ThickenCorners.Corner> touching, double reach)
     {
@@ -125,7 +125,7 @@ internal static class ThickenSheets
     /// <summary>
     /// The sheet thickened as one by <paramref name="amount"/>, to the side its faces' ways say and, where
     /// <paramref name="both"/>, the other too: the solid, or null, with <see cref="Sheet.Why"/>. Mitred where it bends; where that
-    /// can't be built, round, and said (decision 88803). Given only where it is shown good (<see cref="Unproved"/>).
+    /// can't be built, round, and said (decision 4152). Given only where it is shown good (<see cref="Unproved"/>).
     /// </summary>
     /// <param name="sheet">The sheet.</param>
     /// <param name="faces">The faces thickened, those that only touched sewn.</param>
@@ -144,7 +144,7 @@ internal static class ThickenSheets
         if (sheet.Why is not null)
             return null;
         // As few as can be are turned over: where most would be, the others are, and the thickness is given the other sign. Turned
-        // over, a sheet can take the kernel ten times as long (decision 88811)
+        // over, a sheet can take the kernel ten times as long (decision 4160)
         bool against = 2 * sheet.Faces.Count(i => sheet.Turned[i]) > sheet.Faces.Count;
         var turned = sheet.Faces.Select(i => sheet.Turned[i] != against ? (Face)faces[i].Reversed() : faces[i]).ToList();
         var shared = ThickenCorners.Meeting(turned);
@@ -238,7 +238,7 @@ internal static class ThickenSheets
 
     /// <summary>
     /// Whether no mitre can be built at some corner of the sheet, told before the offset is tried, which would cost more than the slabs
-    /// do (decision 88810): where four flat faces or more meet, as in a bumpy triangulated sheet, their far sides mostly have no one
+    /// do (decision 4159): where four flat faces or more meet, as in a bumpy triangulated sheet, their far sides mostly have no one
     /// point in common. Null where there is no such corner; true where a round join may still do, as every bend at each such corner is
     /// open; false where nothing can.
     /// </summary>
@@ -269,7 +269,7 @@ internal static class ThickenSheets
     }
 
     // Whether three faces or more meet, outside a bend, at a corner on the sheet's own edge, as an open fan's do: the kernel's offset
-    // has been seen to close no such corner, mitred or round, so it isn't tried (decision 88810)
+    // has been seen to close no such corner, mitred or round, so it isn't tried (decision 4159)
     private static bool FannedOut(Sheet sheet, List<Face> turned, List<Edge> shared)
     {
         List<Vertex> bent = [.. sheet.Corners.Where(c => c.Gap > 0).SelectMany(c => c.Edge.SubShapes<Vertex>()).Distinct(ShapeComparer<Vertex>.Same)];
@@ -298,11 +298,11 @@ internal static class ThickenSheets
         return Math.Abs(most) > 1e-9 && normals.Exists(n => Math.Abs(n.Dot(point) - thickness) > tolerance);
     }
 
-    // The share of the thickness an edge or a vertex of a sheet may be open by: the slabs' edges are tight (decision 88806)
+    // The share of the thickness an edge or a vertex of a sheet may be open by: the slabs' edges are tight (decision 4155)
     private const double Loosest = 0.05;
 
     /// <summary>
-    /// The one test a sheet thickened as one must pass to be given in place of its slabs (decision 88806): why it isn't shown good,
+    /// The one test a sheet thickened as one must pass to be given in place of its slabs (decision 4155): why it isn't shown good,
     /// as a clause, or null where it is one solid the right way out, tight, and of a volume its faces and bends can hold. That it doesn't
     /// run through itself is asked last (<see cref="Faulty"/>), of what is given and of each of its two sides, if it has two.
     /// </summary>
@@ -331,7 +331,7 @@ internal static class ThickenSheets
     }
 
     // Why a solid can't be given by what the general checks find of it, as a clause, or null where they find no fault and no two of its
-    // faces cross: made here, where another solid can still be given instead, and not again of the one that is (decision 88806)
+    // faces cross: made here, where another solid can still be given instead, and not again of the one that is (decision 4155)
     private static string? Faulty(Sheet sheet, Shape made)
     {
         var checks = ResultChecks.CheckResult(made, [], cancellationToken: Cancellation.Current);
@@ -354,7 +354,7 @@ internal static class ThickenSheets
 
     /// <summary>
     /// A sheet thickened to one side and to the other, made one solid by a fuse, which holds what each holds less what they share
-    /// besides the sheet, as the sides of a sheet whose turns are close do; null where it doesn't, or can't be made (decision 88805).
+    /// besides the sheet, as the sides of a sheet whose turns are close do; null where it doesn't, or can't be made (decision 4154).
     /// </summary>
     private static Shape? OfBothSides(Shape one, Shape other, double thickness)
     {
@@ -386,7 +386,7 @@ internal static class ThickenSheets
 
     /// <summary>
     /// Whether slabs of the sheet's faces, fused, are the sheet thickened as one: they have its volume, within what the thickening's
-    /// tolerance can hold along the bends (decision 88801); null where they do only within what its own edges are open by.
+    /// tolerance can hold along the bends (decision 4150); null where they do only within what its own edges are open by.
     /// </summary>
     internal static bool? Agree(Sheet sheet, Shape slabs, Shape joined, double amount, double tolerance)
     {

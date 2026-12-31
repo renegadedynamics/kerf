@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Kerf.Modeling.Tests;
 
-/// <summary><see cref="RationalCoons"/>: the exact Coons patch of sides that are arcs (issue 137, decision 84301).</summary>
+/// <summary><see cref="RationalCoons"/>: the exact Coons patch of sides that are arcs (issue 137, decision 4003).</summary>
 public class RationalCoonsTests
 {
     // The farthest a side's points are from the edge it generated (projected onto that edge's curve)

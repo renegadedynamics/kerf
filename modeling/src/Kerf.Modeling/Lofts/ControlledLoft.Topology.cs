@@ -732,7 +732,7 @@ internal static partial class ControlledLoft
         var modified = new Dictionary<Shape, List<Shape>>(ShapeComparer.Same);
         var generated = new Dictionary<Shape, List<Shape>>(ShapeComparer.Same);
         // Its edges where the faces run on smoothly are marked so, as an extrusion's, Sweeps.Loft's and a STEP file's are
-        // (decision 86406): a draft or a fillet goes on over such an edge, and a drawing shows it as smooth
+        // (decision 3919): a draft or a fillet goes on over such an edge, and a drawing shows it as smooth
         var marked = Failures.Get(result.MarkSmoothEdges(), () => "marking a loft's smooth edges");
         result = marked.Shape;
         void Add(Dictionary<Shape, List<Shape>> map, Shape from, Shape to)

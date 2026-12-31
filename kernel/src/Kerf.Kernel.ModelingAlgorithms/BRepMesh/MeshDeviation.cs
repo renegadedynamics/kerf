@@ -320,7 +320,7 @@ internal static class MeshDeviation
     }
 
     /// <summary>
-    /// Kerf (decision 84402): one triangle at a time measured as <see cref="Of(FaceSurfaceAdaptor, Triangulation, double)"/> measures a mesh's, for
+    /// Kerf (decision 3950): one triangle at a time measured as <see cref="Of(FaceSurfaceAdaptor, Triangulation, double)"/> measures a mesh's, for
     /// <see cref="MeshRefinement"/>, which splits those that aren't within a limit.
     /// </summary>
     internal sealed class Checker
@@ -1197,7 +1197,7 @@ internal static class MeshDeviation
 /// <param name="Kind">What <paramref name="Footed"/> is: the surface's distance itself, at least it, or a foot's only.</param>
 internal readonly record struct MeshMeasure(double Bound, double Limit, double Footed, double Unfooted, bool Proven, FootKind Kind)
 {
-    /// <summary>The furthest a node of the face's edges is from the surface: the mesh shares it with the face beside (decision 84401).</summary>
+    /// <summary>The furthest a node of the face's edges is from the surface: the mesh shares it with the face beside (decision 3949).</summary>
     public double Edges { get; init; }
 
     /// <summary>The deflection the mesh was made to where the edges' tolerances raise it over the limit; 0 where they don't.</summary>

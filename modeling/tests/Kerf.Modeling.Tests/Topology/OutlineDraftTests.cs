@@ -1,4 +1,4 @@
-// A draft of an outline's whole side with free-form faces (decision 88303), each against the volume of its outline moved in or out: at
+// A draft of an outline's whole side with free-form faces (decision 3925), each against the volume of its outline moved in or out: at
 // a distance d in from a smooth outline without hollows, an area A round a length L leaves A - L d + pi d^2
 using Kerf.Geometry;
 using static Kerf.Modeling.Operations;

@@ -11,7 +11,7 @@ using Xunit;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
-// Round 5 (27 Dec): what the fourth review found. What a blend may take is asked of what the result lost (decision 81116)
+// Round 5 (27 Dec): what the fourth review found. What a blend may take is asked of what the result lost (decision 4176)
 public partial class VariableFilletTests
 {
     private static readonly string[] EveryWay = ["one radius", "linear", "smooth", "spline", "taper", "width", "two radii", "chamfer"];

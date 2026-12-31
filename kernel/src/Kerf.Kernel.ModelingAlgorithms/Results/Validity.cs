@@ -18,11 +18,11 @@ namespace Kerf.Engine.Foundation;
 internal static class Validity
 {
     /// <summary>
-    /// Kerf (decision 83014): <paramref name="shape"/> as it was drawn, without its own placement, which is what is checked:
+    /// Kerf (decision 3834): <paramref name="shape"/> as it was drawn, without its own placement, which is what is checked:
     /// moving a part doesn't make it invalid, but the check compares coordinates against tolerances near 1e-7, and 100 km
     /// from the origin a coordinate is only known to 1.5e-8. A mirrored or scaled placement is kept, as it isn't a move.
     /// A compound's shapes are often what is placed, as a part's solids are: where they are far off, all of them are
-    /// checked in their local frame (decision 87706).
+    /// checked in their local frame (decision 3859).
     /// </summary>
     internal static DrawnShape Drawn(in Shape shape)
     {
@@ -51,7 +51,7 @@ internal static class Validity
 
     private static bool IsMove(in Transform3D t) => !t.IsNegative && Math.Abs(t.ScaleFactor - 1.0) <= Placement.ScalePrec();
 
-    // The loosest edge or corner a result may have, as a share of its size and against its inputs' loosest (decision 88202): on
+    // The loosest edge or corner a result may have, as a share of its size and against its inputs' loosest (decision 3796): on
     // the right results tried none came near either, and the faults it is for were 20 to 1,000 times past both
     private const double LooseShare = 1e-3;
     private const double LooseGrowth = 10;

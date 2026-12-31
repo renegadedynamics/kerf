@@ -5,7 +5,7 @@ namespace Kerf.Modeling;
 /// <summary>
 /// A taper that ends in a point: a profile every side of which is as far from one point of it (a square, a triangle, a
 /// disc), tapered over just the length that brings them there. Its far end has no outline to be drafted or lofted to, so it
-/// was refused, though a hair less was made (decision 87607): it is the pyramid or the cone.
+/// was refused, though a hair less was made (decision 3758): it is the pyramid or the cone.
 /// </summary>
 internal static class TaperTip
 {

@@ -1,6 +1,6 @@
 // Swarf's issue 224: a straight wire through a ring where the ring's seam runs through the crossing. The union and the cut took
 // nothing off, valid, or were refused, and with a second wire on the far side, which was joined, the first was left whole
-// silently (kernel decisions 84801, 84804 and 84805)
+// silently (kernel decisions 3778, 3781 and 3782)
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests.Issues;

@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace Kerf.Modeling;
 
-// Ribs and webs (decision 81206): a wall along a line, run from it to whatever of the part stands in its way. The wall is first made
+// Ribs and webs (decision 4026): a wall along a line, run from it to whatever of the part stands in its way. The wall is first made
 // too long, reaching past all of the part; the part is cut out of it; and the pieces that still hold the line are the rib. A piece that
 // also reaches the far end is one the part didn't stop, somewhere across its width, and is refused.
 public static partial class Operations
@@ -107,7 +107,7 @@ public static partial class Operations
     {
         var added = new List<Shape>();
         var loose = new List<(string Which, Shape Line, Shape Piece)>();
-        // Given as one shape, not face by face: faces of a scaled solid given apart make the kernel's Boolean fail (decision 81218)
+        // Given as one shape, not face by face: faces of a scaled solid given apart make the kernel's Boolean fail (decision 4038)
         var skin = Skin(part);
         bool Joins(Shape piece) => Area(TopoUtil.BoolOp([Skin(piece)], [skin], BooleanKind.Common)) > 1e-9 * thickness * thickness;
         for (int i = 0; i < lines.Count; i++)
@@ -229,7 +229,7 @@ public static partial class Operations
         var full = strip;
         if (options.ExtendEnds)
             wall = Wall(whole, out full);
-        // Of what the part leaves of the wall, what its way reaches from the line with nothing between (decision 81206)
+        // Of what the part leaves of the wall, what its way reaches from the line with nothing between (decision 4026)
         var flow = new Flow.Along(along, 2 * (length + reach));
         List<Solid> pieces;
         try

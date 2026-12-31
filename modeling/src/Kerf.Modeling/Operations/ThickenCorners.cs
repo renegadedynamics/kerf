@@ -5,7 +5,7 @@ namespace Kerf.Modeling;
 /// <summary>
 /// Where two of the faces thickened meet at an edge in a corner, and what slabs of the two, each thickened by itself, leave there
 /// (decision 3669): outside the corner a gap, as each slab ends square to its own face, and inside one sharper than 90° the slabs'
-/// ends sticking out through each other's face. <see cref="ThickenSheets"/> joins such corners (decision 88801); one it can't is
+/// ends sticking out through each other's face. <see cref="ThickenSheets"/> joins such corners (decision 4150); one it can't is
 /// said here.
 /// </summary>
 internal static class ThickenCorners
@@ -77,14 +77,14 @@ internal static class ThickenCorners
 
     /// <summary>
     /// The corners between faces that lie edge to edge, within <paramref name="reach"/>, but share no edge there: found where an
-    /// edge that only one face has lies along another such, at two or more of the places tried along it (decision 88804).
+    /// edge that only one face has lies along another such, at two or more of the places tried along it (decision 4153).
     /// </summary>
     /// <param name="faces">The faces thickened.</param>
     /// <param name="ways">Each face's thickness along its normal, as <see cref="Of"/> takes them.</param>
     /// <param name="tolerance">The thickening's coincidence tolerance.</param>
     /// <param name="reach">How far apart two edges may lie and still touch.</param>
     /// <param name="opposed">Given the edges where two of the faces, and no third, lie so but are thickened to opposite sides of the
-    /// sheet they make, as their normals disagree there (decision 88808); null where that isn't asked.</param>
+    /// sheet they make, as their normals disagree there (decision 4157); null where that isn't asked.</param>
     public static List<Corner> Touching(IReadOnlyList<Face> faces, IReadOnlyList<double[]> ways, double tolerance, double reach,
                                         List<(int First, int Second, Edge Edge)>? opposed = null)
     {
@@ -221,7 +221,7 @@ internal static class ThickenCorners
     /// <summary>
     /// Whether slabs of the faces, fused, are sure to be right at <paramref name="corner"/>, inside which they lap: both faces are flat,
     /// the bend straight, no third face is at its ends, and each face's edges there leave it square and all its others are further
-    /// off than the thickness, so that each slab's end lies whole within the other (decision 88801).
+    /// off than the thickness, so that each slab's end lies whole within the other (decision 4150).
     /// </summary>
     internal static bool Square(Corner corner, IReadOnlyList<Face> faces, double amount)
     {
@@ -255,7 +255,7 @@ internal static class ThickenCorners
     }
 
     /// <summary>Warns (<see cref="ModelingDiagnostics.ThickenCornerNotJoined"/>) of the corners between faces thickened to opposite
-    /// sides of the sheet they make, as their normals disagree (decision 88808).</summary>
+    /// sides of the sheet they make, as their normals disagree (decision 4157).</summary>
     public static void WarnOpposed(IReadOnlyList<Edge> edges)
     {
         if (edges.Count == 0)

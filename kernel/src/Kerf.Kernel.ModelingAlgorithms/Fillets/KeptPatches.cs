@@ -6,7 +6,7 @@ using Kerf.Topology;
 
 namespace Kerf.Fillets;
 
-/// <summary>A fillet refused for nothing but patches near enough to be kept where nothing else builds it, to be made again with them (decision 95903).</summary>
+/// <summary>A fillet refused for nothing but patches near enough to be kept where nothing else builds it, to be made again with them (decision 4082).</summary>
 /// <param name="solid">What it is of.</param>
 /// <param name="specs">Its edges and radii, as settled.</param>
 /// <param name="refused">What ChFi3d built and refused; null where it reported something as it was built (<see cref="InexactFits"/>, <see cref="BoxFallbacks"/>,

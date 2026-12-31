@@ -4,7 +4,7 @@ namespace Kerf.Engine.Meshing.Tools;
 
 /// <summary>
 /// Counts the work of an attempt at a shape's mesh, all its faces' together, and ends it when that comes to more than it may
-/// (decision 84406). A count, not a clock, so that the same shape gets the same mesh whatever the machine and however many
+/// (decision 3954). A count, not a clock, so that the same shape gets the same mesh whatever the machine and however many
 /// threads mesh its faces: the faces' counts are added up, and whether the sum passes the limit doesn't depend on their order.
 /// </summary>
 /// <remarks>
@@ -142,7 +142,7 @@ internal sealed class MeshWork
 }
 
 /// <summary>
-/// A second attempt at a mesh has taken all the work it may, and the first mesh stands (decision 84406). Not a failure of the
+/// A second attempt at a mesh has taken all the work it may, and the first mesh stands (decision 3954). Not a failure of the
 /// engine's kind: a face's algorithm treats those as that face failing and carries on, and this ends the whole attempt.
 /// </summary>
 internal sealed class MeshAttemptOverException() : Exception("The second attempt at the mesh took more work than it may.");

@@ -8,7 +8,7 @@ namespace Kerf.Engine.Intersection.Tools;
 /// <summary>
 /// The crossings of pairs of faces walked by a Boolean (<c>FaceFace.Perform</c>), kept while a scope is open (<see cref="Keep"/>):
 /// a Boolean made again of the same inputs, with its crossings held apart up to four ways, mostly walks the same pairs from the
-/// same start points, and reads them here instead (decision 89213).
+/// same start points, and reads them here instead (decision 4094).
 /// </summary>
 /// <remarks>
 /// What is read is what a fresh walk gives, bit for bit: the walk is a function of the two faces (their frozen <c>TShape</c>s,

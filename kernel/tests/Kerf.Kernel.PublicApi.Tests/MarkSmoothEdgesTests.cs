@@ -9,7 +9,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.PublicApi.Tests;
 
-/// <summary><see cref="HealingOperations.MarkSmoothEdges{TShape}"/> (lane LCN of 0.14.0, decision 86406).</summary>
+/// <summary><see cref="HealingOperations.MarkSmoothEdges{TShape}"/> (lane LCN of 0.14.0, decision 3919).</summary>
 public class MarkSmoothEdgesTests
 {
     // Two walls in one plane and a third square to them, sharing the uprights at x = 1 and x = 2, unmarked

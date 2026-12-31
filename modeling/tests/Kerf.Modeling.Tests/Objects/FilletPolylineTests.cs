@@ -8,7 +8,7 @@ using Kerf.Modeling;
 
 /// <summary>
 /// A <see cref="FilletPolyline"/> whose rounds meet joins them with no line between, and one whose rounds overlap is refused,
-/// naming the side and the largest radius that fits (decision 86905, issue 252): radii from just past half a side to the
+/// naming the side and the largest radius that fits (decision 4104, issue 252): radii from just past half a side to the
 /// whole of it gave a path that turned straight back on itself, and exactly half was refused.
 /// </summary>
 public class FilletPolylineTests
@@ -197,7 +197,7 @@ public class FilletPolylineTests
         }
     }
 
-    // The kin (decision 86906): a rectangle's corners rounded or cut on a wire and on a sketch meet at half its width and are
+    // The kin (decision 4105): a rectangle's corners rounded or cut on a wire and on a sketch meet at half its width and are
     // refused past it, and its offset by half its width, a line there and back that passed for a closed curve, closes up
     [Fact]
     public void TheKinDoNotDoubleBack()

@@ -19,7 +19,7 @@ internal static partial class FilletLimits
 
     /// <summary>
     /// A blend of convex arcs that end at cuts, as a shaft's rim at a flat, cut as the region the whole circle's blend takes: what blending the rim before
-    /// making the cuts gives (decision 95502). ChFi3d leaves such an arc in a straight line, or caps its end where the contact doesn't reach the cut's face
+    /// making the cuts gives (decision 3751). ChFi3d leaves such an arc in a straight line, or caps its end where the contact doesn't reach the cut's face
     /// at all, and leaves material. Null where an arc ends at anything but cuts, where part of its circle isn't blended, or where the cut doesn't check out:
     /// it takes something outside the corner, as from a part that isn't round there, or opens a wall.
     /// </summary>

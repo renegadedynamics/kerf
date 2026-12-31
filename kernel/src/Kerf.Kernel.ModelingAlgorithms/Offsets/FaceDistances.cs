@@ -10,7 +10,7 @@ using Kerf.Topology;
 namespace Kerf.Offsets;
 
 /// <summary>
-/// How far points are from a set of faces, asked of many points of the same faces (decision 75004's and 75003's checks): the same
+/// How far points are from a set of faces, asked of many points of the same faces (decision 3999's and 3998's checks): the same
 /// answer as <c>Distance</c>, which starts again for every point, and costs most where a face is far away.
 /// </summary>
 internal sealed class FaceDistances(IEnumerable<Face> faces)

@@ -142,7 +142,7 @@ public class EdgeCrossingsTests
     }
 
     // A ring of a flange holds its holes, its hub and its bore in its box, and none is near a round of it: settled by the boxes of its pieces, with
-    // no face asked of the intersector nor measured, which took 45 ms an edge (decision 88711)
+    // no face asked of the intersector nor measured, which took 45 ms an edge (decision 4071)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

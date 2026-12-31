@@ -15,7 +15,7 @@ using Kerf.Topology;
 namespace Kerf.Engine.Fillets;
 
 /// <summary>
-/// The distances from many points to a few faces, as <see cref="DistanceShapeShape"/> gives each (Kerf, decision 95903). A corner's patch is measured with
+/// The distances from many points to a few faces, as <see cref="DistanceShapeShape"/> gives each (Kerf, decision 4082). A corner's patch is measured with
 /// about 1,600 of them, and each made afresh boxes every edge of the face (of a slab with many posts, all the posts' feet) and searches the whole of a
 /// spline. So a face is loaded once; one that is flat is asked where the point stands over it, which is its nearest point where that lies inside its edges;
 /// and of the rest a search follows the foot from the last one, inside the face or along its edges, and asks where it ends whether the foot stands.

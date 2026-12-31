@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
-/// Fillets and chamfers that were built right before decisions 88711, 88712 and 88401 and were refused after: the smallest shapes found for each of
+/// Fillets and chamfers that were built right before decisions 4071, 4072 and 3867 and were refused after: the smallest shapes found for each of
 /// the reasons. Volumes are by hand but for the nut's, which follows from smaller radii.
 /// </summary>
 public class RightBlendsRefusedTests

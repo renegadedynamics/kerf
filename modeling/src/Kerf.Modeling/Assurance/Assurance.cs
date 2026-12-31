@@ -89,7 +89,7 @@ public enum NotCheckedKind
     NotNeeded = 3,
 }
 
-/// <summary>A general check a result didn't pass by being made, and why (<see cref="ShapeAssurance.NotChecked"/>, kernel decision 88204).</summary>
+/// <summary>A general check a result didn't pass by being made, and why (<see cref="ShapeAssurance.NotChecked"/>, kernel decision 3798).</summary>
 /// <param name="Code">The check, as the code of what it says when it fails (<c>kerf.faces-cross</c>).</param>
 /// <param name="Kind">Not run, undecided, or not needed.</param>
 /// <param name="Reason">Why, in words that follow "because".</param>
@@ -187,7 +187,7 @@ public sealed class ShapeAssurance
     public ImmutableArray<AssuranceCheck> Checks { get; private init; }
 
     /// <summary>
-    /// The general checks not among <see cref="Checks"/>, each with why (kernel decision 88204): not run, made and undecided, or not
+    /// The general checks not among <see cref="Checks"/>, each with why (kernel decision 3798): not run, made and undecided, or not
     /// needed, as how the shape was made can't give the fault. So a check in neither list, and not warned of, is one this
     /// version of Kerf doesn't have. An object an operation only made on the way to its result isn't checked; what the
     /// operation gives is.
@@ -309,7 +309,7 @@ public sealed class ShapeAssurance
 
     /// <summary>
     /// The assurance of an object made round shapes as they are (<c>new Part(solids)</c>, an assembly's children): the only
-    /// source's, or a node above several, whose class is the least sure of theirs (decision 84502). Null where what they came from
+    /// source's, or a node above several, whose class is the least sure of theirs (decision 3770). Null where what they came from
     /// isn't known (<see cref="SourcesOf"/>), which reads <see cref="Unstated"/>.
     /// </summary>
     /// <remarks>Null inside a step too: an operation says itself how sure what it makes is, and a wrapper it makes on the way
@@ -475,7 +475,7 @@ internal sealed class AssuranceStatements
 
     internal List<AppliedTolerance> Tolerances { get; } = [];
 
-    /// <summary>Why the general checks aren't needed of what the step makes (kernel decision 88207); null where they are.</summary>
+    /// <summary>Why the general checks aren't needed of what the step makes (kernel decision 3801); null where they are.</summary>
     internal GeneralChecks.Plain? ByConstruction { get; set; }
 
     /// <summary>Why no two faces of what the step makes can cross, so that they needn't be looked for; null where they must be.</summary>
@@ -650,7 +650,7 @@ internal static class Assured
 
     /// <summary>
     /// Faces whose edges are the curves given, but not exact by representation (<see cref="OutlineAssurance"/>, decision
-    /// 84501): Unverified until <see cref="ModelShape.Verify"/> audits their edges, as an import is.
+    /// 3769): Unverified until <see cref="ModelShape.Verify"/> audits their edges, as an import is.
     /// </summary>
     internal static void FromCurves(string reason) => WarningLog.State(s => s.State(AssuranceClass.Unverified, reason, settledByEdges: true));
 

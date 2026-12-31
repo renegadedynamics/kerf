@@ -77,19 +77,19 @@ internal class MakePipeShell : MakeSweep
         set => _pipe.StatesAsOcct = value;
     }
 
-    /// <summary>Kerf (decision 84607): a corner whose legs were cut along a sliver only, in words; null for none.</summary>
+    /// <summary>Kerf (decision 4143): a corner whose legs were cut along a sliver only, in words; null for none.</summary>
     internal string? CutLost => _pipe.CutLost;
 
-    /// <summary>Kerf (decision 84609): a corner filled on the inside of its turn, in words; null for none.</summary>
+    /// <summary>Kerf (decision 4145): a corner filled on the inside of its turn, in words; null for none.</summary>
     internal string? InsideFilled => _pipe.InsideFilled;
 
-    /// <summary>Kerf (decision 84610): the faces that round the path's corners.</summary>
+    /// <summary>Kerf (decision 4146): the faces that round the path's corners.</summary>
     internal IReadOnlyList<(Face Face, int Corner)> CornerFaces => _pipe.CornerFaces;
 
-    /// <summary>Kerf (decision 84610): the path's corners, rounded or mitred.</summary>
+    /// <summary>Kerf (decision 4146): the path's corners, rounded or mitred.</summary>
     internal IReadOnlyList<Sweep.Corner> Corners => _pipe.Corners;
 
-    /// <summary>Kerf (decision 84609): the widest sliver filled on the inside of a rounded corner.</summary>
+    /// <summary>Kerf (decision 4145): the widest sliver filled on the inside of a rounded corner.</summary>
     internal double InsideLoose => _pipe.InsideLoose;
 
     internal void SetMode(TrihedronLaw law)

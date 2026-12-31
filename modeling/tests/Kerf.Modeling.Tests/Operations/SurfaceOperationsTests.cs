@@ -7,8 +7,8 @@ using static Kerf.Modeling.Operations;
 namespace Kerf.Modeling.Tests.Operations;
 
 /// <summary>
-/// Faces split by curves and by other shapes' faces, a sheet extended past an edge, a face's holes filled (kernel decisions 189501 to
-/// 189505): volumes, areas and counts against closed forms, what is refused, tags, and all of it far from the origin.
+/// Faces split by curves and by other shapes' faces, a sheet extended past an edge, a face's holes filled (kernel decisions 4132 to
+/// 4136): volumes, areas and counts against closed forms, what is refused, tags, and all of it far from the origin.
 /// </summary>
 public class SurfaceOperationsTests
 {
@@ -724,7 +724,7 @@ public class SurfaceOperationsTests
         Assert.Equal(cut(whole).Faces().Count, both.Faces().Count);
     }
 
-    // All the pieces of a round face drafted at once are drafted as one face (decision 88309: faces of one surface that go to one surface move as
+    // All the pieces of a round face drafted at once are drafted as one face (decision 3931: faces of one surface that go to one surface move as
     // one): the solid is the drafted whole's, and the split is gone (faces not drafted keep theirs); dividing it again gives the pieces
     [Theory]
     [InlineData("rod levelled")]

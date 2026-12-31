@@ -14,7 +14,7 @@ namespace Kerf.Offsets;
 
 /// <summary>
 /// Whether an offset still holds a part that folded over itself: a face moved further than the radius of a bend that is hollow on
-/// the side it moves to (decision 87501). The moved surface turns back on itself there, in a swallow's tail whose points are
+/// the side it moves to (decision 3995). The moved surface turns back on itself there, in a swallow's tail whose points are
 /// nearer the face than the distance, and the engine's offset kept it, valid, without a word.
 /// </summary>
 /// <remarks>

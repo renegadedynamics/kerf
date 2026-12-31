@@ -222,7 +222,7 @@ public sealed class STEPCAFControlNativeTests(ITestOutputHelper output)
         // The healing at poles and seams as OCCT 8.0.1 has it, so that the native recordings replay (Kerf decisions 2424, 2425,
         // 3639 to 3642). So this doesn't test what a read does with a seam or a vertex loop: Modeling's StepCutBallsTests do
         using IDisposable aNativeHealing = global::Kerf.Engine.Healing.Analysis.NativeHealingAtPoles.Scope();
-        // And large coordinates in the 13 digits OCCT writes (decision 83019)
+        // And large coordinates in the 13 digits OCCT writes (decision 3838)
         using IDisposable aNativeDigits = global::Kerf.Engine.Exchange.Step.Data.NativeRealDigits.Scope();
         string aDir = Path.Combine(StepRoundTripTests.Metadata("OcctSourceDir"), "data", "occ");
         if (!Directory.Exists(aDir))

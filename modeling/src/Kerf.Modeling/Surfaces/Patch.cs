@@ -196,7 +196,7 @@ public enum PatchConstruction
 
     /// <summary>The Coons patch of four sides: its boundary is the loop's curves exactly, and its inside the Coons patch of
     /// them where arcs are among them, but where that folds or passes through itself, when it is a blend of their control
-    /// points (decision 84301).</summary>
+    /// points (decision 4003).</summary>
     Coons,
 
     /// <summary>A plate surface, approximated through the boundary, tangent to faces or through points as asked.</summary>

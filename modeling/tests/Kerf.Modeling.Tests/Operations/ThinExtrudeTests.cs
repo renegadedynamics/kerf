@@ -1,4 +1,4 @@
-// Thin extrusions (lane PFA, decisions 81201 and 81202): walls along open and closed profiles, against areas worked by hand. A curve's
+// Thin extrusions (lane PFA, decisions 4021 and 4022): walls along open and closed profiles, against areas worked by hand. A curve's
 // parallel band at t on one side has area t L - t^2 (turning) / 2 on the side it turns to, + on the other, with sharp corners' own terms
 using static Kerf.Modeling.Operations;
 using static Kerf.Modeling.Tests.Operations.PartFeatureWorlds;

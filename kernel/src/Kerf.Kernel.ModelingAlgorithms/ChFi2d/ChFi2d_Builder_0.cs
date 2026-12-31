@@ -443,7 +443,7 @@ internal sealed partial class PlanarBuilder
                 //  syntaxe invalide sur NT
                 //      const occ::handle<Geom_Curve>& curve =
                 //	BRep_Tool::Curve(E1, loc, first, last);
-                Curve3D? curve = Tool.Curve(e1, out first, out last); // placed (decision 83012)
+                Curve3D? curve = Tool.Curve(e1, out first, out last); // placed (decision 3832)
                 makeEdge.Init(curve!, commonVertex, lastVertex);
                 newEdge1 = makeEdge.InternalEdge();
                 newEdge1.Orient(basisEdge1.Orientation);
@@ -453,7 +453,7 @@ internal sealed partial class PlanarBuilder
                 //  syntaxe invalide sur NT
                 //      const occ::handle<Geom_Curve>& curve =
                 //	BRep_Tool::Curve(E1, loc, first, last);
-                Curve3D? curve = Tool.Curve(e1, out first, out last); // placed (decision 83012)
+                Curve3D? curve = Tool.Curve(e1, out first, out last); // placed (decision 3832)
                 makeEdge.Init(curve!, firstVertex, commonVertex);
                 newEdge1 = makeEdge.InternalEdge();
                 newEdge1.Orient(basisEdge1.Orientation);
@@ -485,7 +485,7 @@ internal sealed partial class PlanarBuilder
                 //  syntaxe invalide sur NT
                 //      const occ::handle<Geom_Curve>& curve =
                 //	BRep_Tool::Curve(E2, loc, first, last);
-                Curve3D? curve = Tool.Curve(e2, out first, out last); // placed (decision 83012)
+                Curve3D? curve = Tool.Curve(e2, out first, out last); // placed (decision 3832)
                 makeEdge.Init(curve!, commonVertex, lastVertex);
                 newEdge2 = makeEdge.InternalEdge();
                 newEdge2.Orient(basisEdge2.Orientation);
@@ -495,7 +495,7 @@ internal sealed partial class PlanarBuilder
                 //  syntaxe invalide sur NT
                 //      const occ::handle<Geom_Curve>& curve =
                 //	BRep_Tool::Curve(E2, loc, first, last);
-                Curve3D? curve = Tool.Curve(e2, out first, out last); // placed (decision 83012)
+                Curve3D? curve = Tool.Curve(e2, out first, out last); // placed (decision 3832)
                 makeEdge.Init(curve!, firstVertex, commonVertex);
                 newEdge2 = makeEdge.InternalEdge();
                 newEdge2.Orient(basisEdge2.Orientation);

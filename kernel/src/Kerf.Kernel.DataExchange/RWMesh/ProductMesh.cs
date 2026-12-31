@@ -131,7 +131,7 @@ internal sealed class ProductMesh
         }
     }
 
-    /// <summary>What the part is made of (Kerf, decision 83018): its solids, the shells in none of them, and the faces in
+    /// <summary>What the part is made of (Kerf, decision 3837): its solids, the shells in none of them, and the faces in
     /// neither, all the last together.</summary>
     public static List<IReadOnlyList<Shape>> Pieces(DocumentProduct part)
     {

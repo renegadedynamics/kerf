@@ -10,7 +10,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
-/// <summary>A blend that runs on over a sharp join into edges nobody asked for says so (decision 95006), and changes nothing.</summary>
+/// <summary>A blend that runs on over a sharp join into edges nobody asked for says so (decision 3880), and changes nothing.</summary>
 public class RunsOnTests
 {
     // A plate 10 thick whose front runs from x = 0 to 20 and on, turned by some degrees at x = 20 and again at 40, to x = 60
@@ -141,7 +141,7 @@ public class RunsOnTests
         return pieces;
     }
 
-    // Past the notch the blend takes the rest of the edge too, which wasn't asked for (decision 95008): over four times what the edge's own takes
+    // Past the notch the blend takes the rest of the edge too, which wasn't asked for (decision 3882): over four times what the edge's own takes
     [Theory]
     [InlineData(false, "upright", 1.8)]
     [InlineData(false, "upright", 3)]
@@ -237,7 +237,7 @@ public class RunsOnTests
     private static Edge[] Rim(Shape shaft) => [.. shaft.AllEdges().Where(static e => new EdgeCurveAdaptor(e) is var c && Enumerable.Range(0, 5)
         .Select(i => c.Value(c.FirstParameter() + (c.LastParameter() - c.FirstParameter()) * i / 4)).All(static p => Math.Abs(p.Z - 30) + Math.Abs(Math.Sqrt(p.X * p.X + p.Y * p.Y) - 10) < 1e-6))];
 
-    // The rim is asked for on both sides of the keyway, so what is taken of its walls and floor is not past an end (decision 95009): the same as blending the whole
+    // The rim is asked for on both sides of the keyway, so what is taken of its walls and floor is not past an end (decision 3883): the same as blending the whole
     // rim and cutting the keyway afterwards
     [Theory]
     [InlineData(false, 3.5, false, 3)]

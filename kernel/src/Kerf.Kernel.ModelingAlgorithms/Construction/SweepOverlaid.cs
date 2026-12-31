@@ -15,7 +15,7 @@ using Kerf.Topology;
 namespace Kerf.Construction;
 
 /// <summary>
-/// Kerf (decision 84610): whether a sweep's path runs back along an earlier stretch of itself, so that two of its legs lie in
+/// Kerf (decision 4146): whether a sweep's path runs back along an earlier stretch of itself, so that two of its legs lie in
 /// one another with their sides together. <see cref="SweepCrossing"/> and <see cref="SweepParts"/> intersect the legs' faces,
 /// and faces that lie on each other cross nowhere. So it is looked for along the path: where one leg's point has its foot
 /// inside another leg, the two running the same way or against each other, the two sections there are compared as figures.

@@ -19,7 +19,7 @@ internal static class ShapeBuilders
     // smallest is 10,000 of it, and at the largest a coordinate's rounding is 1e-11
     private const double LeastSize = 1e-3, MostSize = 1e5;
 
-    /// <summary>Whether every size given is one a plain shape is right by construction at (kernel decision 88207).</summary>
+    /// <summary>Whether every size given is one a plain shape is right by construction at (kernel decision 3801).</summary>
     internal static bool OrdinarySizes(params ReadOnlySpan<double> sizes)
     {
         foreach (double size in sizes)
@@ -242,7 +242,7 @@ internal static class ShapeBuilders
     // Before D3, the public Edge.MakeHelix
     /// <summary>
     /// A helix of a given pitch, height and radius, on a cylinder or, with a <paramref name="coneAngle"/>, on a cone. The pitch
-    /// is measured along the axis, as the height is, on a cone too (decision 87602).
+    /// is measured along the axis, as the height is, on a cone too (decision 3753).
     /// </summary>
     internal static Edge HelixEdge(double pitch, double height, double radius, Point3D? center = null, Vector3D? normal = null,
                                  Angle coneAngle = default, bool leftHanded = false)

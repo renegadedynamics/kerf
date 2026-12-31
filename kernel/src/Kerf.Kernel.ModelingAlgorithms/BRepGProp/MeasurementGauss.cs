@@ -72,7 +72,7 @@ internal sealed partial class MeasurementGauss
     private const int SUBS_POWER = 32;
     private static readonly int Sm = SUBS_POWER * Gpm + 1;
 
-    // Kerf (decision 89216): the most splits of an arc past its own intervals, if it has fewer, and of a line, across
+    // Kerf (decision 4097): the most splits of an arc past its own intervals, if it has fewer, and of a line, across
     private const int SplitsAcross = 32;
 
     // And how many lines may miss for all that before the face is integrated along
@@ -92,7 +92,7 @@ internal sealed partial class MeasurementGauss
     [ThreadStatic]
     internal static long s_arcIntervals;
 
-    // For the tests (decision 89216), on this thread: the passes integrated across the face, and whether none is to be
+    // For the tests (decision 4097), on this thread: the passes integrated across the face, and whether none is to be
     [ThreadStatic]
     internal static int s_across;
 
@@ -751,7 +751,7 @@ internal sealed partial class MeasurementGauss
         // Kerf: the surface's spans, an offset's, extrusion's or revolution's basis's too (decision 2455)
         double[] uSpans = surface.IntegrationUKnots(), vSpans = surface.IntegrationVKnots();
 
-        // Kerf (decision 89216): a long face's inner integral runs across it, not along it
+        // Kerf (decision 4097): a long face's inner integral runs across it, not along it
         if (mayCross && isVerifyComputation && !s_neverAcross && !surface.Across && !isNaturalRestriction && surface.RunsAcross(domain, uSpans, vSpans, epsilon))
         {
             surface.Across = true;
@@ -769,7 +769,7 @@ internal sealed partial class MeasurementGauss
 
         Span<Inertia> local = stackalloc Inertia[2];
 
-        // Kerf (decision 89216): across, what is stated and stopped at is the sum of every interval's error, along the boundary and
+        // Kerf (decision 4097): across, what is stated and stopped at is the sum of every interval's error, along the boundary and
         // within the lines across it. OCCT's is the largest interval's, its lines' own error overwritten with nought: of many
         // spans, each may miss by the whole precision
         // So that their sum meets the precision, each arc is held to its share of it, and the lines to a tenth, against the largest
@@ -850,7 +850,7 @@ internal sealed partial class MeasurementGauss
             // Kerf (decision 3152): as narrowU, from the L spans
             double narrowL = IntegrationSpans.ApartKeeping(lKnots.AsSpan());
 
-            // Kerf (decision 89217): an arc of very many spans (an intersection's fitted curve) is taken in runs of them
+            // Kerf (decision 4098): an arc of very many spans (an intersection's fitted curve) is taken in runs of them
             if (isVerifyComputation && !isNaturalRestriction
                 && TryCrowdedArc(surface, lKnots, l1, l2, uSpans, vSpans, narrowU, nbUGaussP[0], surface.LIntOrder(epsilon), share, location, epsilon, Eps, coeff, isByPoint,
                                  out Inertia crowded, out double crowdedError))

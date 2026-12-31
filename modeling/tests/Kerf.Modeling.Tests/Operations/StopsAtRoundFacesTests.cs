@@ -1,4 +1,4 @@
-// The second review's findings on where an extrusion, a revolution and a rib stop (lane PFA, decisions 81216 to 81219): round targets carried on to the side
+// The second review's findings on where an extrusion, a revolution and a rib stop (lane PFA, decisions 4036 to 4039): round targets carried on to the side
 // that is met, obstacles that only touch the profile, strips too narrow for points spread over a face, records, and ribs of scaled parts
 using static Kerf.Modeling.Operations;
 using static Kerf.Modeling.Tests.Operations.PartFeatureWorlds;

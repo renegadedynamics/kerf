@@ -26,7 +26,7 @@ internal enum CrossingFrom
 }
 
 /// <summary>
-/// Whether a crossing of two faces of a result was already in what the result was made from (decision 88203): the place is what is compared, not
+/// Whether a crossing of two faces of a result was already in what the result was made from (decision 3797): the place is what is compared, not
 /// whether an input crosses anywhere, so that one an operation made isn't excused by another an input had.
 /// </summary>
 /// <remarks>

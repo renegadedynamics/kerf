@@ -383,7 +383,7 @@ internal static class BernsteinForm
         {
             int vw = Vector<double>.Count;
             var vr = new Vector<double>(r);
-            // Four vectors side by side (decision 84207): each waits on its own last step alone, so the four take little
+            // Four vectors side by side (decision 4112): each waits on its own last step alone, so the four take little
             // longer than one, and each value's arithmetic is the same as by itself, so its bits are
             for (; c <= width - 4 * vw; c += 4 * vw)
             {

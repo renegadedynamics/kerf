@@ -23,7 +23,7 @@ namespace Kerf.Geometry;
 /// </summary>
 public static partial class GeometryOperations
 {
-    // The projectors of the last 8 surfaces projected onto, in 32 MiB together (decision 84202)
+    // The projectors of the last 8 surfaces projected onto, in 32 MiB together (decision 4107)
     private static readonly LentTools<Surface, ProjectPointOnSurface> Projectors = new(8, 32L << 20);
 
     // --- Arcs and segments (GC_MakeArcOf…, GC_MakeSegment)
@@ -472,7 +472,7 @@ public static partial class GeometryOperations
             KernelArgumentNullException.ThrowIfNull(surface);
             try
             {
-                // A frozen spline's projector is kept for the next point (decision 84202): the grid of the surface's points it
+                // A frozen spline's projector is kept for the next point (decision 4107): the grid of the surface's points it
                 // starts from, most of a point's cost, depends only on the surface
                 bool keeps = surface is BSplineSurface or BezierSurface && surface.IsFrozen && WorkingOverlay.Current is null;
                 ProjectPointOnSurface? projection = keeps ? Projectors.Take(surface) : null;

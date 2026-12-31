@@ -40,17 +40,17 @@ internal class CurveShapeIntersector
     private readonly NCollection_Sequence<Shape> _faces = new();
     private NCollection_HArray1<Box>? _faceBoxes;
 
-    // Kerf (decision 84203): each face's polyhedra kept for the next line, where the intersector is itself kept
+    // Kerf (decision 4108): each face's polyhedra kept for the next line, where the intersector is itself kept
     private Dictionary<(int NbU, int NbV, double U1, double V1, double U2, double V2), ThePolyhedronOfHInter>?[]? _polyhedra;
 
     /// <summary>
-    /// Kerf (decision 84203): keeps the faces' polyhedra from one line to the next, until <see cref="Load"/>. The shape must
+    /// Kerf (decision 4108): keeps the faces' polyhedra from one line to the next, until <see cref="Load"/>. The shape must
     /// not change meanwhile.
     /// </summary>
     internal bool KeepsPolyhedra { get; init; }
 
     /// <summary>
-    /// Kerf (decision 84203): about the bytes the intersector holds for the next line: 200 for a face and its box; 250 for a
+    /// Kerf (decision 4108): about the bytes the intersector holds for the next line: 200 for a face and its box; 250 for a
     /// polyhedron's point: its place, parameters and flag 41, its two triangles' boxes 112 and their places in the sort.
     /// </summary>
     internal long BytesKept =>

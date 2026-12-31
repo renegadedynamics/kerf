@@ -1,4 +1,4 @@
-// Faces that meet at bends, thickened as one sheet (decisions 88801 to 88804), against volumes worked out by hand: each was thickened by
+// Faces that meet at bends, thickened as one sheet (decisions 4150 to 4153), against volumes worked out by hand: each was thickened by
 // itself, so a wedge was missing outside a bend, and inside one the slabs' ends could stick out.
 using Kerf.Construction;
 using Kerf.Modeling.Tests.Topology;

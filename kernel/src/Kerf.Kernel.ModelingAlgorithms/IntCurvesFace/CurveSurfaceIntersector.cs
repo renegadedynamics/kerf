@@ -326,7 +326,7 @@ internal class CurveSurfaceIntersector : Transient
                         {
                             Edge e = ShapeCasts.Edge(exp.Current());
                             // OCCT gives an edge without a 3D curve (a degenerated edge) to the projection as null, which throws
-                            // (occt-issues.md). Kerf measures to its pole (decision 88809)
+                            // (occt-issues.md). Kerf measures to its pole (decision 4158)
                             if (Tool.Curve(e, out double f, out double l) is not { } pc)
                             {
                                 if (Tool.Degenerated(e) && Exploration.FirstVertex(e) is { IsDefault: false } pole
@@ -695,7 +695,7 @@ internal class CurveSurfaceIntersector : Transient
     /// <summary>The face.</summary>
     public Face Face() => (_face);
 
-    // Kerf (decision 98105): whether crossings off the face are asked after the gap in its outline, that gap (below 0, not measured yet),
+    // Kerf (decision 3810): whether crossings off the face are asked after the gap in its outline, that gap (below 0, not measured yet),
     // and how near the last line's start one was dropped within it
     private bool _minding;
     private double _gap = -1;
@@ -708,13 +708,13 @@ internal class CurveSurfaceIntersector : Transient
     }
 
     /// <summary>
-    /// Kerf (decision 98105): the least distance along the last line, from its start, of a crossing left out as off the face though
+    /// Kerf (decision 3810): the least distance along the last line, from its start, of a crossing left out as off the face though
     /// <see cref="ByGap"/>, or infinity.
     /// </summary>
     internal double NearGap { get; private set; } = double.PositiveInfinity;
 
     /// <summary>
-    /// Kerf (decision 98105): whether a point off the face in its parameters is no further from its outline than the widest gap there from
+    /// Kerf (decision 3810): whether a point off the face in its parameters is no further from its outline than the widest gap there from
     /// one edge's curve to the next's: the outline's polygon, which tells inside from outside, leaves each curve's first point out as a
     /// copy of the last one's end, so at a gap it cuts across, off the curve all along a straight side.
     /// </summary>

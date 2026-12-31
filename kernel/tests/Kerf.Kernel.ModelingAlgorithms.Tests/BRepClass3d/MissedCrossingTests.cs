@@ -15,8 +15,8 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepClass3d;
 
 /// <summary>
 /// Points a solid's classifier read on the wrong side, unsaid: past a crossing its intersector missed on a surface of
-/// revolution (decision 78002), by one inside a loose edge's tolerance (decision 78003), and by one on an edge just
-/// behind the point (decision 78004). Judged by the solids' own formulas. The solids stand for the corpus's bug32424, and trj8_b1-ec-214, trj9_io1-id-214 and trj3_s1-al-214.
+/// revolution (decision 3803), by one inside a loose edge's tolerance (decision 3804), and by one on an edge just
+/// behind the point (decision 3805). Judged by the solids' own formulas. The solids stand for the corpus's bug32424, and trj8_b1-ec-214, trj9_io1-id-214 and trj3_s1-al-214.
 /// </summary>
 public class MissedCrossingTests
 {

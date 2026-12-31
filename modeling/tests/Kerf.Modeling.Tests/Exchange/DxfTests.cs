@@ -39,7 +39,7 @@ public class DxfTests
         ["ellipse_arc_flipped"] = () => global::Kerf.Construction.ShapeFactory.Arc(new Ellipse3D(Flipped, 6, 3), Angle.FromDegrees(30), Angle.FromDegrees(200)).Value,
         ["ellipse_sketch_rotated"] = () => Placement.Rotation(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(40)) * new Ellipse(8, 3),
         ["spline"] = () => Spline(),
-        ["spline_periodic"] = () => KernelSpline.Closed(new(0, 0, 0), new(5, 3, 0), new(9, -1, 0), new(4, -4, 0)),   // build123d's closed spline is OCCT's: Kerf's Spline is its own (decision 84507)
+        ["spline_periodic"] = () => KernelSpline.Closed(new(0, 0, 0), new(5, 3, 0), new(9, -1, 0), new(4, -4, 0)),   // build123d's closed spline is OCCT's: Kerf's Spline is its own (decision 3775)
         ["spline_trimmed"] = () => Spline().Trim(0.2, 0.7),
         ["bezier"] = () => new Bezier(new(0, 0, 0), new(3, 6, 0), new(8, -2, 0), new(10, 3, 0)).Edge,
         ["polyline"] = () => new Polyline(new(0, 0, 0), new(4, 0, 0), new(6, 3, 0), new(2, 5, 0)),

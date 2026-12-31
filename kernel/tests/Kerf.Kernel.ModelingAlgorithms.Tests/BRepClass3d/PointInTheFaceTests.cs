@@ -17,7 +17,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
 /// The point the solid classifier looks for in a face, to aim a line at, is the one OCCT's order of questions finds, to the
-/// bit, though the 2D classifier is asked first and the solid's edges only of a point it finds in (decision 95451).
+/// bit, though the 2D classifier is asked first and the solid's edges only of a point it finds in (decision 4114).
 /// </summary>
 public class PointInTheFaceTests(ITestOutputHelper output)
 {
@@ -130,7 +130,7 @@ public class PointInTheFaceTests(ITestOutputHelper output)
     }
 
     // Half a rectangle of 1001 by 1001 turns of a torus, so that half the grid is outside it and the 2D classifier, which would
-    // try those points a million periods round, refuses them (decision 86702)
+    // try those points a million periods round, refuses them (decision 3908)
     private static Face Runaway()
     {
         var world = new CoordinateSystem(new Point3D(), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0));

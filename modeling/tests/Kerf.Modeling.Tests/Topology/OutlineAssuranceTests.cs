@@ -1,4 +1,4 @@
-// How sure faces made from curves are (decision 84501), a wrapper's class (84502) and Verify saying what is missing (84503):
+// How sure faces made from curves are (decision 3769), a wrapper's class (3770) and Verify saying what is missing (3771):
 // issue 195, and the near misses that must not read Exact.
 using Kerf.Construction;
 using Xunit.Abstractions;

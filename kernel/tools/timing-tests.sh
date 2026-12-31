@@ -1,7 +1,7 @@
 #!/bin/bash
 # timing-tests.sh [--no-build] [<out folder>]
 # The tests that only time things ([TimingFact] or [TimingTheory], with [Trait("Category", "Timing")]), which every other
-# run skips (decision 71003): on a quiet machine, before a release, one after another, in Release. Prints their figures
+# run skips (decision 4127): on a quiet machine, before a release, one after another, in Release. Prints their figures
 # and keeps each project's log in the out folder ($KERF_WORK/timings-<date> by default; tools/merge/README.md). Exits 1
 # if one fails, or if the number of test methods run isn't the number marked in the source. About 3 minutes with the build.
 S="$(cd "$(dirname "$0")" && pwd)"

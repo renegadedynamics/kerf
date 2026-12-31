@@ -6,7 +6,7 @@ namespace Kerf.Engine.Meshing;
 
 /// <summary>
 /// Kerf: numbers mixed so that a set's exclusive sum is zero only where each is there an even number of times, but for one
-/// chance in 2 to the 64th: whether every side of a mesh is two triangles', without a table of them (decision 84406).
+/// chance in 2 to the 64th: whether every side of a mesh is two triangles', without a table of them (decision 3954).
 /// </summary>
 internal static class Mixed
 {

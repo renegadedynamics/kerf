@@ -9,7 +9,7 @@ using Kerf.Topology;
 
 namespace Kerf.Booleans;
 
-// Two solids told apart by formula, without sampling (decision 84804): a pin in its hole, on its axis, off it or leaning, or a
+// Two solids told apart by formula, without sampling (decision 3781): a pin in its hole, on its axis, off it or leaning, or a
 // countersunk screw. A line is taken in slabs, between the ends of the faces about it. If in each slab one solid's faces are all
 // within a radius of the line and the other's all beyond it, the radius the same or widening evenly, no face of the one meets a
 // face of the other there. The first solid is then all within the radius, and that space is all in the second or all out of it,

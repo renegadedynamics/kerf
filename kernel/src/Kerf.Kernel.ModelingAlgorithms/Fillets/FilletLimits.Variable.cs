@@ -16,7 +16,7 @@ namespace Kerf.Fillets;
 // which is then the same fillet as a radius given
 internal static partial class FilletLimits
 {
-    /// <summary>A shape with its placements taken into its geometry; null where that can't be done (decision 81110).</summary>
+    /// <summary>A shape with its placements taken into its geometry; null where that can't be done (decision 4170).</summary>
     internal static Shape? WithoutPlacements(Shape shape)
     {
         var remover = new Kerf.Engine.Healing.Upgrade.RemoveLocations();
@@ -74,7 +74,7 @@ internal static partial class FilletLimits
     /// it (its other edges must have the same law); one that closes on a closed chain; a width's radii found from the faces; a
     /// radius that tapers, tapered where it doesn't fit; and any other refused where it doesn't fit, with how much of it does, and where.
     /// </summary>
-    // builds: Whether the specs given build, asked of a law scaled to fit before it is said to (review 3's M1; decision 81118); null
+    // builds: Whether the specs given build, asked of a law scaled to fit before it is said to (review 3's M1; decision 4178); null
     // where nothing is to be asked, as while such a law is itself being built.
     public static Resolved ResolveLaws(Shape solid, EdgeFillet[] specs, FilletOptions options, Func<EdgeFillet[], MakeFillet> contours,
                                        Func<EdgeFillet[], Diagnostic?>? builds = null)
@@ -287,7 +287,7 @@ internal static partial class FilletLimits
                 : null;
         }
 
-        // The share of a law that is said to fit, which is one that builds (review 3's M1; decision 81118): the share the room gives
+        // The share of a law that is said to fit, which is one that builds (review 3's M1; decision 4178): the share the room gives
         // where the law scaled by it builds, and where it doesn't, the largest that does of those that clear the room by the fit's
         // tolerance and by 4, 16, 64 and 512 times it; nothing where none does. The room is exact, but the round's edge on a face is a
         // fitted curve, within the fit's tolerance of the contact it stands for: beside a straight wall that the contact runs
@@ -691,19 +691,19 @@ internal static partial class FilletLimits
         /// <summary>Whether <see cref="FilletLimits.AtTangentEnds"/> built it, a concave edge's ball then rolling on over the convex edges' rounds.</summary>
         public bool AtTangentEnds { get; set; }
 
-        /// <summary>Whether it was built one kind after the other because the rounds overlap (decision 88712).</summary>
+        /// <summary>Whether it was built one kind after the other because the rounds overlap (decision 4072).</summary>
         public bool OneByOne { get; set; }
 
-        // Whether that was for a corner of both kinds with an edge left sharp (decision 95102)
+        // Whether that was for a corner of both kinds with an edge left sharp (decision 3962)
         public bool MixedInTurn { get; set; }
 
-        // Refused only for patches near enough to be kept, with a warning, where nothing else builds (decision 95903)
+        // Refused only for patches near enough to be kept, with a warning, where nothing else builds (decision 4082)
         public KeptPatches? NearPatches { get; set; }
 
-        // Built flush with an opening, on nothing past it (decision 88715)
+        // Built flush with an opening, on nothing past it (decision 4075)
         public bool Flush { get; set; }
 
-        // At a boss's foot: whether the whole circle's round is asked for, and otherwise whether ChFi3d's own was kept (decision 87809)
+        // At a boss's foot: whether the whole circle's round is asked for, and otherwise whether ChFi3d's own was kept (decision 3791)
         public bool WholeFoot { get; init; }
 
         public bool OwnFoot { get; set; }
@@ -729,7 +729,7 @@ internal static partial class FilletLimits
         }
         var neighbours = new Neighbours(solid);
         // Where it rolls on over another edge's round, its ball rests on more than the faces beside its own edge, which is all the figure knows:
-        // not measured, nor stated (decision 88703)
+        // not measured, nor stated (decision 4063)
         bool rolledOver = options.MeasuresConvexOnly || (settled.AtTangentEnds && Enumerable.Range(1, fillet.ContourCount).Any(c => !IsConcave(neighbours, fillet.Edge(c, 1))));
         for (int ic = 1; ic <= fillet.ContourCount; ic++)
         {

@@ -1,4 +1,4 @@
-// The general checks of what an operation gives (kernel decisions 88201 to 88204): each fault made by hand, as a step of the
+// The general checks of what an operation gives (kernel decisions 3795 to 3798): each fault made by hand, as a step of the
 // layer would give it, and what a result says of the checks it passed and those not made.
 using Kerf.Construction;
 using Kerf.Healing;
@@ -943,7 +943,7 @@ public class GeneralChecksTests
         Assert.Contains(loose.Diagnostics, d => d.Code == DiagnosticCode.ToleranceGrown);
     }
 
-    // A step that asks of the solid it chooses whether its faces cross isn't asked again of that one, but is of any other (kernel decision 88806)
+    // A step that asks of the solid it chooses whether its faces cross isn't asked again of that one, but is of any other (kernel decision 4155)
     [Fact]
     public void A_crossing_the_step_asked_of_itself_isnt_asked_again_of_the_same_solid()
     {

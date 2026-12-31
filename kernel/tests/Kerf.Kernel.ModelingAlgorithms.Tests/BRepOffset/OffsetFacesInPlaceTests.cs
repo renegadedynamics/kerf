@@ -14,9 +14,9 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepOffset;
 
 /// <summary>
-/// Faces moved where the solid keeps its faces and edges (decision 86601): what the move doesn't reach is the solid's own, not made
+/// Faces moved where the solid keeps its faces and edges (decision 3991): what the move doesn't reach is the solid's own, not made
 /// again (issue 231), and what is beside a moved face runs on along its own surface; and faces moved level with the next, which
-/// become one (decision 86602). Each against the part drawn afresh or a volume worked out here.
+/// become one (decision 3992). Each against the part drawn afresh or a volume worked out here.
 /// </summary>
 public class OffsetFacesInPlaceTests(ITestOutputHelper output)
 {
@@ -148,7 +148,7 @@ public class OffsetFacesInPlaceTests(ITestOutputHelper output)
     {
         Shape Part(double r) => Cut(Box(-30, -20, 0, 30, 20, 12), Level(0, 5, -50, 50, 2), Upright(4, -3, 5, 20, r));
         Shape part = Part(3.5);
-        // (from 1.5 on by what the wall passes through: decision 88301)
+        // (from 1.5 on by what the wall passes through: decision 3923)
         Result<ShapeWithHistory<Shape>> made = part.OffsetFaces([Wall(part, 3.5, 4, -3)], -by);
         output.WriteLine(made.IsSuccess ? $"{Volume(made.Value.Shape):R} for {Volume(Part(3.5 + by)):R}" : made.Error!.Message);
         Assert.True(made.IsSuccess, made.Error?.Message);

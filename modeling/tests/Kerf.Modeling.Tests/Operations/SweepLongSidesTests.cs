@@ -1,4 +1,4 @@
-// Lane FHM (kernel decision 84701): the check of a sweep's result took gigabytes, or all the memory there was, where a long
+// Lane FHM (kernel decision 3847): the check of a sweep's result took gigabytes, or all the memory there was, where a long
 // flat side lay beside a small rounded corner. Judged by hand: every point of a section, at the signed offset t from the path in
 // the path's plane, runs along the path's parallel at t, so the volume is the parallels' lengths added up over the section.
 using Kerf.Construction;
@@ -14,7 +14,7 @@ public class SweepLongSidesTests
 
     private static Angle Deg(double degrees) => Angle.FromDegrees(degrees);
 
-    // Kernel decision 84703: a loft whose search stopped at a limit isn't said to fold
+    // Kernel decision 3849: a loft whose search stopped at a limit isn't said to fold
     [Fact]
     public void An_unfinished_search_is_told_from_a_fold()
     {

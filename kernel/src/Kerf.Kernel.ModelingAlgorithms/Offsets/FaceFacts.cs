@@ -13,7 +13,7 @@ namespace Kerf.Offsets;
 
 /// <summary>
 /// What the general checks of a result need to know of one face where it is, each worked out once it is asked for. Those of a frozen face are kept with it:
-/// most faces of a result came as they are from an input, whose own checks worked them out already (decision 88208).
+/// most faces of a result came as they are from an input, whose own checks worked them out already (decision 3802).
 /// </summary>
 /// <remarks>
 /// A frozen <c>TShape</c>, its children and their geometry never change, so nothing here does either. One place of a face is kept, the last asked; nothing is

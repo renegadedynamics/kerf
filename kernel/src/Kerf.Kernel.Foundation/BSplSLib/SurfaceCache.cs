@@ -62,7 +62,7 @@ internal class SurfaceCache : Transient
     // exact one, in units of s (along the larger degree, then across), added to s before the Bernstein parameter
     private double _maxShift, _minShift;
     private bool _bezier;
-    // Kerf (decision 84208): the rows along the larger degree at one parameter there, kept once a second evaluation in a row
+    // Kerf (decision 4113): the rows along the larger degree at one parameter there, kept once a second evaluation in a row
     // asks at it (an integration runs along the smaller one with the larger fixed). A row depends on the patch, the
     // parameter and the block alone
     private KeptRows? _keptRows;
@@ -692,7 +692,7 @@ internal class SurfaceCache : Transient
 
     //=================================================================================================
 
-    // Kerf (decision 84208): the row of a block at the parameter along the larger degree, from the rows kept there if it is
+    // Kerf (decision 4113): the row of a block at the parameter along the larger degree, from the rows kept there if it is
     // among them
     private void Row(KeptRows? kept, int block, double t, double q, int degree, ReadOnlySpan<double> source, Span<double> row)
     {

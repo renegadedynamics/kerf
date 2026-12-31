@@ -128,7 +128,7 @@ public static partial class Operations
             }
             if (margin is not null)
             {
-                // The box is exact, and as near the shape as the box it was measured from (decision 81211)
+                // The box is exact, and as near the shape as the box it was measured from (decision 4031)
                 Assured.Exact("a bounding box moved out by a margin: a box");
                 if (measured > 0)
                     Assured.Figure(Figure.Measured(measured, boxes.OfType<BoundingBox>().SelectMany(b => new[] { b.Minimum, b.Maximum }).Max(Reach)));
@@ -666,7 +666,7 @@ public static partial class Operations
     /// </summary>
     /// <remarks>
     /// Faces that cross one another are refused where a crossing is found, also one that lies wholly inside both faces. A narrow
-    /// one can be missed (decision 95359), and one no deeper than the faces' own edges and corners state is warned of. Faces
+    /// one can be missed (decision 4019), and one no deeper than the faces' own edges and corners state is warned of. Faces
     /// that had to be sewn a second time, with edges fitted closer, are enclosed only where they are proved not to cross.
     /// </remarks>
     /// <param name="surfaces">The faces, or shapes holding them.</param>
@@ -751,7 +751,7 @@ public static partial class Operations
             solid = solid.Reversed();
             volume = -volume;
         }
-        // The solid's own box is worked out only for a volume its faces' boxes don't settle (decision 84204)
+        // The solid's own box is worked out only for a volume its faces' boxes don't settle (decision 4109)
         if (!(volume > 1e-6 * LargestBox(boxes)))
         {
             var box = Failures.Get(solid.Bounds(), () => "enclose");
@@ -816,7 +816,7 @@ public static partial class Operations
                 }
                 // The kernel's section can fail with the faces in one order and not in the other: asked the other way round, a crossing it
                 // finds counts as any, but that it finds none counts only with the proof that there is none, for these two faces here and for
-                // the whole solid below (decision 95358)
+                // the whole solid below (decision 4018)
                 bool turned = !section.IsSuccess;
                 var failed = section;
                 if (turned)
@@ -855,7 +855,7 @@ public static partial class Operations
                         $"The faces cross one another: two of them meet at {Formatting.Point(at)}, away from the edges they share, so the solid would pass through itself (the validity check passes it, but its volume is wrong). Patch or trim the faces so that they meet only at their edges."))
                         .WithShapes([faces[i], faces[j]])]);
                 // The section can miss a crossing and still say that it succeeded, so it is looked for on the faces themselves: one past what
-                // the two faces state is refused, one past the tolerance asked and within that is said (decision 95359). Two planes meet in a line
+                // the two faces state is refused, one past the tolerance asked and within that is said (decision 4019). Two planes meet in a line
                 if (!(faces[i].GeometryKind == GeometryKind.Plane && faces[j].GeometryKind == GeometryKind.Plane)
                     && Sampled(i) is { } one && Sampled(j) is { } two && FacesCross.Deepest(one, two, tolerance) is { } found)
                 {
@@ -921,7 +921,7 @@ public static partial class Operations
 
     /// <summary>
     /// A 3D chamfer made near the origin (<see cref="InFrame"/>), or, where it can't be built there, <paramref name="here"/>, where the part
-    /// is (decision 95856). Where neither can be, the failure and the warnings are the first's; else those of the one made, alone.
+    /// is (decision 3829). Where neither can be, the failure and the warnings are the first's; else those of the one made, alone.
     /// </summary>
     internal static Made OrInPlace(Func<Made> near, Func<Made> here)
     {
@@ -967,7 +967,7 @@ public static partial class Operations
     // Only where every error is that it wasn't built, or came out broken: what can turn on the last digits of the coordinates, as the
     // kernel's own frame for fillets has it (LocalFrame.AccuracyFailure). A refusal of what was asked, or of what was built for a reason a
     // check found (it reaches a feature, crosses itself, is off its distance), is the answer: the same check far off, where coordinates have
-    // fewer digits, could miss it. A work limit spent says how the coordinates fell, not what the part is (decision 95857)
+    // fewer digits, could miss it. A work limit spent says how the coordinates fell, not what the part is (decision 3830)
     private static bool MayBuildInPlace(ModelingException failure) => failure.Diagnostics.All(d => !d.IsError || NotBuilt.Contains(d.Code));
 
     private static readonly HashSet<DiagnosticCode> NotBuilt =
@@ -1619,7 +1619,7 @@ public static partial class Operations
     /// is shelled exactly, with no 3D offset: its other side is its own sides moved by the thickness (kernel decisions
     /// 2918 to 2920); with the arc join outwards, or a concave corner the arc join would round about a curved edge, it is
     /// shelled as any other solid. Where the openings leave a wall inwards in several solids, as round a blind pocket, the part has them
-    /// all, with the warning <c>offset.not-connected-shell</c>, whose value <c>solids</c> is their number (kernel decision 89307).
+    /// all, with the warning <c>offset.not-connected-shell</c>, whose value <c>solids</c> is their number (kernel decision 3889).
     /// </summary>
     /// <returns>
     /// The part, or a failure: the kernel's <c>offset.too-large</c> or <c>offset.faces-meet</c> where the thickness doesn't
@@ -2205,7 +2205,7 @@ public static partial class Operations
         return null;
     }
 
-    // Along the path as given, or cut at the corners inside its edges (kernel decision 84606): what is said then names the
+    // Along the path as given, or cut at the corners inside its edges (kernel decision 4142): what is said then names the
     // edges given. A corner is sharp or slight (PathCorners.Smoothed, or Overlooked where corners are to be refused). A sharp one is
     // always cut. The slight ones of a path are all cut or all swept through, as a path without corners is, whichever is tried
     // first, and the other way where that fails: so a sweep that comes out with them swept through is never refused.

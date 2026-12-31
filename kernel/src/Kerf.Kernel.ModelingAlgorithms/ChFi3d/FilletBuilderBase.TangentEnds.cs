@@ -17,7 +17,7 @@ namespace Kerf.Engine.Fillets;
 
 /// <summary>
 /// Where a rounded edge ends at a wall that one of its two faces runs tangent into, as a bar's top edge at a round boss as wide
-/// as the bar (Kerf's; decision 88701).
+/// as the bar (Kerf's; decision 4061).
 /// </summary>
 /// <remarks>
 /// OCCT takes the contact on that face for one that has to be carried past the vertex, and adds an edge from the vertex to the contact's
@@ -116,7 +116,7 @@ internal abstract partial class FilletBuilderBase
     }
 
     // Whether a last piece of a fillet is only the ball rolling on over the face the fillet ends at, about the edge or vertex where its other
-    // contact stopped (decision 88706)
+    // contact stopped (decision 4066)
     private bool RunsOnEnd(SurfData data, Face end)
     {
         int over = data.IndexOfS1() == 0 ? data.IndexOfS2() : data.IndexOfS2() == 0 ? data.IndexOfS1() : 0;
@@ -126,17 +126,17 @@ internal abstract partial class FilletBuilderBase
     // The vertices where an end was settled so
     private readonly HashSet<Shape> _tangentEnds = new(ShapeHasher.Instance);
 
-    /// <summary>Whether an end was settled on a smooth edge (decision 88701).</summary>
+    /// <summary>Whether an end was settled on a smooth edge (decision 4061).</summary>
     internal bool SettledTangentEnds => _tangentEnds.Count > 0;
 
-    /// <summary>Whether an end was settled so, or closed at a vertex where the edge turns smooth (decision 88705): ends OCCT failed at, so that
-    /// what is beside the edges between them is left to be looked at (decision 88709).</summary>
+    /// <summary>Whether an end was settled so, or closed at a vertex where the edge turns smooth (decision 4065): ends OCCT failed at, so that
+    /// what is beside the edges between them is left to be looked at (decision 4069).</summary>
     internal bool SettledEnds => _tangentEnds.Count > 0 || _closedSmoothEnds;
 
     private bool _closedSmoothEnds;
 
     /// <summary>Whether a rounded edge ends where a face beside it runs smoothly into another, and that end wasn't settled so, or another
-    /// rounded edge ends there too: OCCT's end there is a guess, which can be valid and wrong (decision 88703).</summary>
+    /// rounded edge ends there too: OCCT's end there is a guess, which can be valid and wrong (decision 4063).</summary>
     internal bool LeftTangentEnds() => LeftTangentEnds(1);
 
     /// <summary>Whether two rounded edges or more end at such a vertex.</summary>

@@ -152,7 +152,7 @@ internal static class OffsetLids
         }
 
         // A face turned inside out is wrong with or without the lids, and moved by twice its radius it all but lies on itself, where
-        // splitting it took minutes (decision 75007)
+        // splitting it took minutes (decision 4002)
         if (OffsetLimits.TurnedOver(input, openings, distance, solid, what) is { } turnedOver)
         {
             return new EngineOutcome(false, static () => default, Failure: turnedOver);
@@ -234,7 +234,7 @@ internal static class OffsetLids
         ShapeHistory whole = ShapeHistory.Compose(ShapeHistory.FromEngine(history), ShapeHistory.FromEngine(straightening), split.History,
                                                   ShapeHistory.FromEngine(dropped));
         Shape result = opened;
-        // Decision 75004: the engine's own solid wasn't closed here, so a wall that runs on over the opening would first be valid now
+        // Decision 3999: the engine's own solid wasn't closed here, so a wall that runs on over the opening would first be valid now
         if (OffsetOpenings.Covered(result, input, openings, distance, join, what) is { } runsOn)
         {
             return new EngineOutcome(false, static () => default, Failure: runsOn);

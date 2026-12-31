@@ -242,7 +242,7 @@ public static partial class Operations
         return CutBy(part, kind, placements.Count, starts, tools, head, widest);
     }
 
-    // Holes right through with their heads on the far side (decision 81208): each hole from its start, and each head from where its axis
+    // Holes right through with their heads on the far side (decision 4028): each hole from its start, and each head from where its axis
     // last leaves the part, cutting back towards the start, all in one cut. A head is a blind hole from there, so where it may start, what it
     // removes behind that and whether it has a seat are decided as a near one's are
     private static Part CutFromBothSides(Part part, List<Placement> placements, string kind, double radius, double widest, double headDepth,

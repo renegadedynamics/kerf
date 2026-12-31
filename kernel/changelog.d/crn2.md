@@ -1,6 +1,6 @@
 ### Changed: a chamfer on a face too narrow for it is refused by default (lane CRN2; breaking)
 
-- **A chamfer is refused with `fillet.too-large` where a face beside its edge is too narrow for it anywhere along the edge** (decisions 89621 and 89624), as 6
+- **A chamfer is refused with `fillet.too-large` where a face beside its edge is too narrow for it anywhere along the edge** (decisions 3819 and 3822), as 6
   along a top 4 wide, or one that tapers from 8 to 2. These were built past the face's end, some without a word. The error names the edge and the face, says from
   where to where along the edge it runs out, and gives the most that fits as `DiagnosticValue.Limit` where a length just under it builds. **`ChamferOptions.NarrowFaces =
   NarrowFaceChamfer.Continue`** builds them as before, with the warning `fillet.past-face-end`, which says the same.
@@ -16,7 +16,7 @@
 - A chamfer past the radius of an arc beside it names `ChamferOptions.TightCorners` in its message.
 - Edges the chamfer runs on to are judged with those asked, also for two unequal lengths or an angle. **Not judged**, and built or refused as before: modes other than
   `ByDistances`, `CheckResult` off, edges other than lines, circles and arcs, faces other than planes, cylinders and cones, some chamfers by an angle, and what lies past a
-  seam that a face carries on smoothly over (decision 89621).
+  seam that a face carries on smoothly over (decision 3819).
 - **A slot or a hole that breaks out through the side of the part at the edge's end** counts by the half as well: the chamfer is built where it's off the face there for no more than
   half of the edge, some that 0.13.1 failed among them, and over more than half it's refused.
 - **With `Continue`, chamfers of two lengths that meet, on ends that lean and on faces shared by two of them go on past a face's end too**, which were refused.
@@ -25,4 +25,4 @@
   upright edge whose foot stands beside the slope of an earlier chamfer; down a pocket's wall past a floor that slopes (5 deep to 8, chamfered 7), all three without a word;
   and, with `fillet.past-face-end`, past a floor that steps, or against a block at the edge's end. Chamfer first and add the wall, the
   block or the pocket after, or chamfer by the most that fits.
-- **`fillet.through-wall` is now given where a chamfer goes through the wall of a tray or a pocket beside its edge** (decision 89623).
+- **`fillet.through-wall` is now given where a chamfer goes through the wall of a tray or a pocket beside its edge** (decision 3821).

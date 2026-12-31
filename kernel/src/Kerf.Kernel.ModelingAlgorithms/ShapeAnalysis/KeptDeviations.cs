@@ -8,7 +8,7 @@ using System.Runtime.CompilerServices;
 namespace Kerf.Engine.Healing.Analysis;
 
 /// <summary>
-/// Kerf (decision 88501): the distances between an edge's 3D curve and its curves on surfaces that <see cref="EdgeAnalysis"/>
+/// Kerf (decision 3912): the distances between an edge's 3D curve and its curves on surfaces that <see cref="EdgeAnalysis"/>
 /// works out (<c>MeasuredSameParameterDeviation</c> and <c>CheckSameParameter</c>), kept while a scope is open
 /// (<see cref="Keep"/>): a healing asks for each edge's from every wire it is in and again in its last pass over all the edges,
 /// and a read's check of its tolerances (decision 3628) asks once more; each is then read rather than worked out again.

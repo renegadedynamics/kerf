@@ -4,11 +4,11 @@ using Kerf.Construction;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// The crease left in a network surface built exactly (decision 84103). The kernel brings curves that cross at fractions of
+/// The crease left in a network surface built exactly (decision 3983). The kernel brings curves that cross at fractions of
 /// their own to shared ones by a map linear between crossings, so each curve's speed jumps at every crossing by its own
 /// ratio. Along the curves that changes nothing; between them the surface's normal jumps: a crease along the whole of the
 /// curve across, which no curve given has. Where the crease is 0.003° or more the kernel then uses a smooth map (decision
-/// 84101), so one is left only where the smooth surface can't be had, or where no such map would take it out: at the joints
+/// 3981), so one is left only where the smooth surface can't be had, or where no such map would take it out: at the joints
 /// of curves in pieces, as arcs of 150° or more are, whose weights turn there where the curves across them don't, and on a
 /// line where a curve given turns a corner. The kernel measures the crease and gives the reason; this names the curves, and
 /// what would help, in one warning in place of the kernel's. Nothing is measured again, so the two can't disagree.
@@ -47,7 +47,7 @@ internal static partial class NetworkBuilder
             .Where(i => crossing[i] >= 0 && JoinsAt(family[crossing[i]], alongRail ? surface.Evaluate(line, across[i]) : surface.Evaluate(across[i], line), 1e-8 * measure.Scale))
             .Select(i => family[crossing[i]]).FirstOrDefault();
         const string fit = "Fit it within its tolerance (NetworkSurfaceOptions.Fit, NetworkFit.WithinTolerance), which leaves no crease";
-        // Of networks left for reason 2 a sixth were as fair fitted, for reason 1 over half (decision 84107)
+        // Of networks left for reason 2 a sixth were as fair fitted, for reason 1 over half (decision 3987)
         const string look = "look at it first, as a fit through unevenly spaced crossings can bend much more sharply between the curves";
         string why, wayRound;
         if (joined is not null || reason == Pieces)

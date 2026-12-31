@@ -2692,7 +2692,7 @@ internal static partial class BrepLibrary
                     {
                         norm = norm.Reversed();
                     }
-                    // Kerf (decision 83012): the surface is taken where the face is, the triangulation in its own frame, as
+                    // Kerf (decision 3832): the surface is taken where the face is, the triangulation in its own frame, as
                     // everything that reads its normals places them; OCCT stores the placed normal, turned twice when read
                     pt.SetNormal(i, loc.IsIdentity ? norm : norm.Transformed(loc.Transform.Inverted()));
                 }
@@ -2749,7 +2749,7 @@ internal static partial class BrepLibrary
                 continue;
             }
 
-            // Kerf (decision 83012): two faces drawn in frames of their own are compared in the one they share; OCCT compares
+            // Kerf (decision 3832): two faces drawn in frames of their own are compared in the one they share; OCCT compares
             // each one's normals as it stores them
             bool isTurned = loc1 != loc2;
             for (int edgNode = ptef1.Nodes().Lower(); edgNode <= ptef1.Nodes().Upper(); edgNode++)

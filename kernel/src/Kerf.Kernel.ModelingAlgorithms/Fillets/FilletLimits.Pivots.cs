@@ -76,8 +76,8 @@ internal static partial class FilletLimits
     }
 
     /// <summary>Where ChFi3d has refused edges of which two meet round a re-entrant corner, along edges that are straight though held as splines,
-    /// as a loft's: the reason, which is the one the same body of planes and lines gets; else null (decision 87311). And where the edges are the
-    /// foot of a wall's sharp edge, as a square boss's, straight or held as splines (decision 88707).</summary>
+    /// as a loft's: the reason, which is the one the same body of planes and lines gets; else null (decision 3946). And where the edges are the
+    /// foot of a wall's sharp edge, as a square boss's, straight or held as splines (decision 4067).</summary>
     public static Diagnostic? RefusedAtPivot(Shape shape, EdgeFillet[] specs) => Safely(() =>
     {
         if (specs.Length < 2)
@@ -93,7 +93,7 @@ internal static partial class FilletLimits
     private static bool AtFoot(Neighbours neighbours, (Point3D At, Edge One, Edge Other) pair) => IsConcave(neighbours, pair.One) && IsConcave(neighbours, pair.Other);
 
     /// <summary>A warning for each re-entrant corner that ChFi3d mitred along edges straight but held as splines: along lines it is refused or
-    /// built by Kerf (decision 2559), but these have always been built, so they are, and said (decision 87311). Not where the corner is filled with a
+    /// built by Kerf (decision 2559), but these have always been built, so they are, and said (decision 3946). Not where the corner is filled with a
     /// patch, which <paramref name="patched"/> or <paramref name="said"/>, the warnings so far, tells of: it isn't mitred there.</summary>
     public static ImmutableArray<Diagnostic> MitredPivots(Shape shape, EdgeFillet[] specs, IReadOnlyList<Vertex> patched, ImmutableArray<Diagnostic> said)
     {

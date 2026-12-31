@@ -8,7 +8,7 @@ using Kerf.Modeling;
 /// <summary>
 /// A face moved further than the radius of a bend that is hollow on the side it moves to: its offset folds over itself there, and
 /// was returned so, valid and with points nearer than asked, without a word. Now the fold is cut away along its crease (kernel
-/// decision 87502), or the offset is refused (decision 87501).
+/// decision 3996), or the offset is refused (decision 3995).
 /// </summary>
 public class OffsetHollowBendTests
 {

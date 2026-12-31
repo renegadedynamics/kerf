@@ -10,7 +10,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// A round wire bent to an arc sunk into a ring of the same section (GitHub issue 207, decisions 84801 and 84802). The loop
+/// A round wire bent to an arc sunk into a ring of the same section (GitHub issue 207, decisions 3778 and 3779). The loop
 /// where they cross runs over the ring's seam, and its short piece past the seam was missed, so the faces weren't divided: the
 /// union was two solids and the cut took nothing off, successes both. The overlap is counted here by the distance of points to
 /// the two centre lines, without Kerf.

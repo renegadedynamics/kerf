@@ -123,7 +123,7 @@ public class NetworkFitTests(ITestOutputHelper output)
     {
         var (sections, rails) = Hull();
         var network = Fitted("6x6 splines, fitted", sections, rails);
-        // Near the fitted curves' own poles: the exact surface is 60 x 60 of degree 6 (kernel decision 84101)
+        // Near the fitted curves' own poles: the exact surface is 60 x 60 of degree 6 (kernel decision 3981)
         var surface = SurfaceOf(network);
         Assert.Equal((3, 3), (surface.UDegree, surface.VDegree));
         Assert.True(surface.ControlPoints.RowCount <= 35 && surface.ControlPoints.ColumnCount <= 35, $"{surface.ControlPoints.RowCount} x {surface.ControlPoints.ColumnCount}");
@@ -293,7 +293,7 @@ public class NetworkFitTests(ITestOutputHelper output)
     public void A_fit_is_refined_only_where_a_curve_needs_it_and_says_so_where_it_is_larger_than_the_exact_surface(double? tolerance)
     {
         // Every span was halved at once until the worst fitted: 10,873 poles at the default tolerance, where the surface
-        // built exactly has 546 (decision 84104)
+        // built exactly has 546 (decision 3984)
         var (sections, rails) = Car();
         var made = NetworkSurface.Make(Shapes(sections), Shapes(rails), Within with { Tolerance = tolerance });
         var network = Built(made);

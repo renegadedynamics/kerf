@@ -458,7 +458,7 @@ public static class MeasureOperations
         Shape s = MeshSolids.OrThrow(given, "A line's crossings");
 
         var hits = ImmutableArray.CreateBuilder<LineHit>();
-        // A frozen shape's intersector is kept for the next line (decision 84203), as a curve projected point by point asks
+        // A frozen shape's intersector is kept for the next line (decision 4108), as a curve projected point by point asks
         // for hundreds: its faces' boxes and polyhedra don't depend on the line
         TShape? key = s.TShape() is { IsFrozen: true } frozen && WorkingOverlay.Current is null ? frozen : null;
         LineTool? tool = key is null ? null : LineTools.Take(key);
@@ -486,7 +486,7 @@ public static class MeasureOperations
 
     private sealed record LineTool(Shape Shape, double Tolerance, CurveShapeIntersector Intersector);
 
-    // The last 8 shapes met by lines, in 32 MiB together (decision 84203)
+    // The last 8 shapes met by lines, in 32 MiB together (decision 4108)
     private static readonly LentTools<TShape, LineTool> LineTools = new(8, 32L << 20);
 
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
@@ -1119,7 +1119,7 @@ public static class MeasureOperations
     {
         double mass = props.Mass();
         // Without mass there is no centre: the origin of the shape's placement is given, as OCCT gives it, not the point the
-        // sums were taken about (decision 83013)
+        // sums were taken about (decision 3833)
         Point3D centre = Math.Abs(mass) < 1e-20 && !shape.IsDefault ? new Point3D(0, 0, 0).Transformed(shape.Placement.Transform) : props.CentreOfMass();
         props.StaticMoments(out double mx, out double my, out double mz);
         (double, double, double) moments = (0, 0, 0);

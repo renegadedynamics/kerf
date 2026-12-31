@@ -9,7 +9,7 @@ namespace Kerf.Offsets;
 
 /// <summary>
 /// Whether two faces of a thickened sheet meet away from what they share where the general check of a result doesn't look
-/// (<see cref="CrossingFaces"/>, decision 88205): two that share a corner, and two on one surface, lying over each other (decision 88806).
+/// (<see cref="CrossingFaces"/>, decision 3799): two that share a corner, and two on one surface, lying over each other (decision 4155).
 /// </summary>
 /// <remarks>
 /// Where a sheet's end turns back over a wall, as a round join's can, the two lie in one plane, back to back, and enclose nothing: the volume is right,

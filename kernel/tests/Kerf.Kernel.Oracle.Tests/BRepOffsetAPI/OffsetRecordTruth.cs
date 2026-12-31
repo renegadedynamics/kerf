@@ -14,12 +14,12 @@ namespace Kerf.Kernel.Oracle.Tests;
 
 /// <summary>
 /// Whether an offset's or a draft's history that differs from native's differs only where the port's is right: an offset's by
-/// the geometry (decision 74003), a draft's by the faces native names itself (decision 74002). A round join meets the offsets of two faces, or a corner's three, in a new edge or vertex that native
+/// the geometry (decision 3896), a draft's by the faces native names itself (decision 3895). A round join meets the offsets of two faces, or a corner's three, in a new edge or vertex that native
 /// names from nothing: it gives the old one no image, and calls most of them deleted.
 /// </summary>
 internal static partial class OffsetRecordTruth
 {
-    internal const string Cause = "decision 74003: a round offset's edge or corner that the offsets of its own faces still meet in is named, "
+    internal const string Cause = "decision 3896: a round offset's edge or corner that the offsets of its own faces still meet in is named, "
                                   + "where native names none; each proved by its distance from those faces";
 
     [GeneratedRegex(@"^(\d+):G\[(.*?)\]M\[(.*?)\](D?)$")]
@@ -67,10 +67,10 @@ internal static partial class OffsetRecordTruth
             }
             aLines.Add($"line {i + 1}: '{aN[i]}' / '{aP[i]}'");
         }
-        return aLines.Count == 0 ? null : "the edges and corners a round offset moved named (decision 74003), kept walls with them: " + string.Join("; ", aLines);
+        return aLines.Count == 0 ? null : "the edges and corners a round offset moved named (decision 3896), kept walls with them: " + string.Join("; ", aLines);
     }
 
-    internal const string DraftCause = "decision 74002: a draft's history names what became of every edge and vertex, where native's answers for faces "
+    internal const string DraftCause = "decision 3895: a draft's history names what became of every edge and vertex, where native's answers for faces "
                                        + "only; each proved by the faces native names round it";
 
     /// <summary>
@@ -137,7 +137,7 @@ internal static partial class OffsetRecordTruth
                 }
             }
         }
-        return aLines.Count == 0 ? null : "the edges and vertices of a draft named (decision 74002): " + string.Join("; ", aLines);
+        return aLines.Count == 0 ? null : "the edges and vertices of a draft named (decision 3895): " + string.Join("; ", aLines);
     }
 
     private static bool IsOffsetOf(in Shape theSource, in Shape theMade, IndexedSet<Shape> theInput, double theOffset)

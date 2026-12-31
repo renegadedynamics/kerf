@@ -106,7 +106,7 @@ public class GaussCancelTests
                     $"{stopped.Evaluations - 1000} evaluations after the cancel, of {whole.Evaluations} in all");
     }
 
-    /// <summary>The same where the boundary is one arc of very many spans, taken in runs (decision 89217), wherever the cancel falls.</summary>
+    /// <summary>The same where the boundary is one arc of very many spans, taken in runs (decision 4098), wherever the cancel falls.</summary>
     [Fact]
     public void An_arc_taken_in_runs_stops_at_the_next_line_when_cancelled()
     {

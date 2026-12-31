@@ -13,7 +13,7 @@ using Kerf.Topology;
 
 namespace Kerf.Fillets;
 
-// Whether the faces beside a chamfer's edges are wide enough for it (lane CRN2, the owner's ruling of 28 December 2026; decisions 89621 on).
+// Whether the faces beside a chamfer's edges are wide enough for it (lane CRN2, the owner's ruling of 28 December 2026; decisions 3819 on).
 //
 // The contact is the line on a face that the chamfer should end on, its length from the edge. A face is judged along the edge itself: at each place along
 // it, square to it, the way into the face either gets to the contact or leaves the face first. What the contact does beyond the edge's ends doesn't count.
@@ -27,10 +27,10 @@ namespace Kerf.Fillets;
 //     A hole whose rim is closed inside the face counts so at the edge's end too, as the contact comes back past the end, and so does one that opens
 //     through the side there, where the side goes on beyond it on the same line.
 //   - It leaves over a concave edge, where something stands on the face or beside it: the same. Where the chamfered edge is an outside one it's said apart, as no chamfer
-//     goes on into that (189602); an inside edge's adds, and what it adds goes on over what stands there, as a post's foot by a pocket's wall.
+//     goes on into that (3812); an inside edge's adds, and what it adds goes on over what stands there, as a post's foot by a pocket's wall.
 //   - It leaves onto a face that carries on smoothly: the rules of those stand (1899, 3197, 3199).
 // Two chamfers on one face that face each other have run out of room where the one's contact lies in what the other takes; of a convex and a concave edge, where
-// the one takes and the other adds, 88712's rule stands. A contact within the tolerance of
+// the one takes and the other adds, 4072's rule stands. A contact within the tolerance of
 // where it would leave is on the face.
 //
 // All of it is read in one flat frame for each face and edge, a place along the edge and a depth into the face, so that the contact is a line of
@@ -290,7 +290,7 @@ internal static partial class FilletLimits
     /// opens a wall.</summary>
     /// <param name="made">The chamfer built.</param>
     /// <param name="room">What the faces beside the edges asked for have room for.</param>
-    /// <param name="inTurn">Whether it was built in steps, whose own warnings of a narrow face name the step's edges and limit: said once, of those asked for (decision 95105).</param>
+    /// <param name="inTurn">Whether it was built in steps, whose own warnings of a narrow face name the step's edges and limit: said once, of those asked for (decision 3964).</param>
     internal static Result<ShapeWithHistory<Shape>> Warned(Result<ShapeWithHistory<Shape>> made, FaceRoom room, bool inTurn = false)
     {
         if (made.IsFailure)
@@ -1573,7 +1573,7 @@ internal static partial class FilletLimits
         {
             if (_concave != other._concave)
             {
-                return null; // the one takes from the face what the other adds to: whether they overlap is asked of their shapes (88712)
+                return null; // the one takes from the face what the other adds to: whether they overlap is asked of their shapes (4072)
             }
             double length = lengthOf(this), others = lengthOf(other);
             if (_ball.Centre.DistanceTo(other._ball.Centre) > _ball.Radius + other._ball.Radius + Chart.DepthOf(Math.Max(0, length)) + other.Chart.DepthOf(Math.Max(0, others)))

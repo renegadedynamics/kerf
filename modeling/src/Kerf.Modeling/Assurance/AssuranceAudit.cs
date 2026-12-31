@@ -122,7 +122,7 @@ internal static class AssuranceAudit
     }
 
     // Where the class is held down by something the shape was made from, which: the shape's own reason says nothing of it, so an
-    // extrusion "exact by representation" read Unverified with no word of why (decision 84503). The first input as weak, and
+    // extrusion "exact by representation" read Unverified with no word of why (decision 3771). The first input as weak, and
     // its own as weak, down to the step whose own class it is
     private static ShapeAssurance Explained(ShapeAssurance top)
     {

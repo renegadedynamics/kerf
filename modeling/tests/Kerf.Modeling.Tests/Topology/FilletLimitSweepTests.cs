@@ -269,7 +269,7 @@ public class FilletLimitSweepTests
     public void A_fine_sweep_either_side_is_right_and_past_the_limit_refused_or_warned(double s)
     {
         // Worst case first: from well below to well above, in steps that bunch up at the limit. Past the limit's far side it is refused,
-        // or the round past both faces with its warning (kernel decision 88714), never without. Each result is right on the way
+        // or the round past both faces with its warning (kernel decision 4074), never without. Each result is right on the way
         var cube = new Box(s, s, s);
         Edge edge = At(cube, s / 2, s / 2, 0);
         const double Loss = 1 - Math.PI / 4;
@@ -483,7 +483,7 @@ public class FilletLimitSweepTests
     }
 }
 
-/// <summary>The finest sweep, of every case, apart from <see cref="FilletLimitSweepTests"/> so that the two run side by side (decision 71002).</summary>
+/// <summary>The finest sweep, of every case, apart from <see cref="FilletLimitSweepTests"/> so that the two run side by side (decision 4126).</summary>
 public class FilletLimitFineSweepTests
 {
     [Theory]

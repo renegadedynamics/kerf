@@ -385,7 +385,7 @@ public static partial class Operations
     /// or one lying along another, isn't left out. For faces from any set of curves, use <c>FindRegions</c>.
     /// </summary>
     /// <remarks>
-    /// <b>How sure</b> (<see cref="ModelShape.Assurance"/>, decision 84501): Exact for a flat face of lines and arcs that lie on the
+    /// <b>How sure</b> (<see cref="ModelShape.Assurance"/>, decision 3769): Exact for a flat face of lines and arcs that lie on the
     /// curves given and meet to rounding. Otherwise Unverified, the reason saying why; <see cref="ModelShape.Verify"/> then
     /// proves the edges where they are still pieces of the curves given.
     /// </remarks>
@@ -455,7 +455,7 @@ public static partial class Operations
             throw CurvesLeftOut(leftOut, outerEdges.Count, pendingFace);
         if (pendingFace.NormalAt().Z < 0)   // flip up-side-down faces
             pendingFace = (Face)(-pendingFace);
-        // How sure it is, from what came out and what was given (decision 84501)
+        // How sure it is, from what came out and what was given (decision 3769)
         takeIn();
         OutlineAssurance.State([pendingFace], outerEdges);
         // A step of its own, so what is made from the face and its edges can be asked about (decision 2762)
@@ -636,7 +636,7 @@ public static partial class Operations
         return SameEnds(a, b) && EdgeLiesOn(b.Edge, a.Edge) && EdgeLiesOn(a.Edge, b.Edge);
     }
 
-    // Decision 84206: an edge with its ends, worked out when first asked for and once only. An edge's point is found along its
+    // Decision 4111: an edge with its ends, worked out when first asked for and once only. An edge's point is found along its
     // length, which on a spline takes an integration, and an outline's edges are each compared with all the others
     internal sealed class EdgeEnds(Edge edge)
     {

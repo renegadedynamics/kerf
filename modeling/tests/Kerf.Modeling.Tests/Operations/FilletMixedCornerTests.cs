@@ -1,4 +1,4 @@
-// Corners where a convex edge and a concave one end together and another edge is left sharp (kernel decisions 95101 to 95103): built one kind
+// Corners where a convex edge and a concave one end together and another edge is left sharp (kernel decisions 3961 to 3963): built one kind
 // after the other, or else a patch with a warning.
 namespace Kerf.Modeling.Tests;
 
@@ -55,7 +55,7 @@ public class FilletMixedCornerTests
         return Change(part, Blend(middle, chamfer, second, left));
     }
 
-    // The ball in the root rolls out over the front edge's round (decision 95102). By hand at 90: the front edge's round -(4 - pi) * 40, the root's
+    // The ball in the root rolls out over the front edge's round (decision 3962). By hand at 90: the front edge's round -(4 - pi) * 40, the root's
     // up to where it leaves the flat, and what it adds over the round, integrated along the ball's path
     [Theory]
     [InlineData(15, false, 691.9533)]
@@ -83,7 +83,7 @@ public class FilletMixedCornerTests
     // 90 less the upright's 20, times c squared, and what the upright's chamfer, its plane carried on down to the plate, cuts off the foot's end, 2/3 of c cubed.
     // The rounds are as two calls make them.
     // The short edge the upright's chamfer leaves on the plate wasn't asked for and isn't tangent to the foot, so it stays sharp; the one
-    // a round leaves is tangent to the foot, and the ball runs on along it (decision 95102)
+    // a round leaves is tangent to the foot, and the ball runs on along it (decision 3962)
     [Theory]
     [InlineData(0, false)]
     [InlineData(1, false)]
@@ -122,7 +122,7 @@ public class FilletMixedCornerTests
         }
     }
 
-    // At exactly 90 the edge over the round is an arc, whose closed-form round ends where the wall does and couldn't be walked on from (decision 95103)
+    // At exactly 90 the edge over the round is an arc, whose closed-form round ends where the wall does and couldn't be walked on from (decision 3963)
     [Fact]
     public void A_square_corner_is_as_those_beside_it()
     {
@@ -178,7 +178,7 @@ public class FilletMixedCornerTests
     }
 
     // The flat is 1.5 wide from 6 beyond the root on, too narrow for the front edge's chamfer of 2: the corner in turn, and one warning of the narrow face, of the edges
-    // asked for and not of a step's (decision 95105)
+    // asked for and not of a step's (decision 3964)
     [Fact]
     public void A_narrow_face_beside_a_chamfered_corner_is_said_once()
     {
@@ -219,7 +219,7 @@ public class FilletMixedCornerTests
     }
 
     // A block with a pocket whose floor slopes from 3 deep to 6: that floor, carried on, meets the top exactly at the block's two upright corners at x = 0, 10 from the pocket. A side of
-    // the pocket's rim and an upright chamfered together are each its own chamfer, and 22 of these 48 said that one ran on past its end (kernel decision 95108)
+    // the pocket's rim and an upright chamfered together are each its own chamfer, and 22 of these 48 said that one ran on past its end (kernel decision 3967)
     [Theory]
     [InlineData(0.7)]
     [InlineData(1)]
@@ -242,8 +242,8 @@ public class FilletMixedCornerTests
         new Polygon([new(10, 10, 20), new(20, 10, 20), new(20, 20, 20), new(10, 20, 20)])]).Value.Part;
 
     // Blocks whose front and back lean, with a lug over the front's top edge or another such block a little higher on top. ChFi3d's chamfer of the outside edge runs on past its end into what
-    // stands there, and the region stops it (kernel decision 189606): in the first step too, and so without a warning (95105). With the run-on they took 0.006 to 4.28 more.
-    // At the back the block on top reaches less far down than the chamfer, which stops in the plane of its side, carried on below it, and says so (kernel decision 87808)
+    // stands there, and the region stops it (kernel decision 3816): in the first step too, and so without a warning (3964). With the run-on they took 0.006 to 4.28 more.
+    // At the back the block on top reaches less far down than the chamfer, which stops in the plane of its side, carried on below it, and says so (kernel decision 3790)
     [Theory]
     [InlineData(0.2, 0.2, "top", 1, 1.354957)]
     [InlineData(0.2, 0.2, "top", 2, 2.606627)]
@@ -299,7 +299,7 @@ public class FilletMixedCornerTests
     }
 
     // A block with a lug flush with its front, and the three edges of one corner all chamfered: the usual flat face through the three chamfers' ends. By hand the three
-    // chamfers and a third of the length cubed (decision 95106); the lug's side and top edge first, and then the foot, take 4/3 of it more
+    // chamfers and a third of the length cubed (decision 3965); the lug's side and top edge first, and then the foot, take 4/3 of it more
     [Theory]
     [InlineData(0.7)]
     [InlineData(1)]
@@ -365,7 +365,7 @@ public class FilletMixedCornerTests
     private static Edge At(Part part, Point3D point) => part.Edges().Single(e => e.DistanceTo(point) < 1e-6);
 
     // Where a convex edge and a concave one crowd each other anywhere in the call, one kind goes after the other: the ball ran on
-    // round the foot's other side past the upright, and nothing said so (decision 95271)
+    // round the foot's other side past the upright, and nothing said so (decision 4084)
     [Fact]
     public void Edges_that_crowd_elsewhere_leave_the_foot_not_asked_for_sharp()
     {

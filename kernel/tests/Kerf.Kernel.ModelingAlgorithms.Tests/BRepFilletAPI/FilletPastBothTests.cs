@@ -18,7 +18,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 /// </summary>
 public class FilletPastBothTests
 {
-    // Told to go on past a face too narrow for it, which a chamfer is refused for otherwise (decision 89624)
+    // Told to go on past a face too narrow for it, which a chamfer is refused for otherwise (decision 3822)
     private static readonly ChamferOptions GoOn = new() { NarrowFaces = NarrowFaceChamfer.Continue };
 
     private static Shape Box(double x, double y, double z, double l, double w, double h) =>
@@ -227,7 +227,7 @@ public class FilletPastBothTests
         }
     }
 
-    // However it's asked, a chamfer past both faces is warned of once, and says both (merging decisions 88714 and 89621)
+    // However it's asked, a chamfer past both faces is warned of once, and says both (merging decisions 4074 and 3819)
     [Theory]
     [InlineData("one length")]
     [InlineData("two lengths")]
@@ -410,7 +410,7 @@ public class FilletPastBothTests
     [InlineData(10.0, 11.95)] // overlapping by 0.05
     public void Past_both_faces_at_one_place_the_round_is_built_and_says_both_and_the_chamfer_is_refused(double notch, double slot)
     {
-        // Refused before decision 88714. The round's section there is what is left of the square 1.5 x 1.5: what the notch and the slot
+        // Refused before decision 4074. The round's section there is what is left of the square 1.5 x 1.5: what the notch and the slot
         // both take, y 1.5 to 4 and z 0 to 8.5, is counted once, and the round doesn't reach it
         Shape part = Notched(notch, slot);
         var round = part.Fillet(AlongX(part, 0, 10), 2);

@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// The faces a thin extrusion extrudes (<see cref="ThinWall"/>, decision 81201): the band along each curve of a profile, from the
+/// The faces a thin extrusion extrudes (<see cref="ThinWall"/>, decision 4021): the band along each curve of a profile, from the
 /// curve's parallel at the inside thickness to its parallel at the outside one.
 /// </summary>
 /// <remarks>

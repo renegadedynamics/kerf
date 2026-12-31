@@ -15,7 +15,7 @@ internal static partial class FilletLimits
 
     /// <summary>
     /// The warning on a blend of a convex arc that goes on past the arc's end in a straight line, along its tangent, where it should go on round the arc's
-    /// axis to the cut or the wall the arc ends at (decision 195501). It shows as a new face, made by the arc or its end or beside the arc's own and made by no
+    /// axis to the cut or the wall the arc ends at (decision 3750). It shows as a new face, made by the arc or its end or beside the arc's own and made by no
     /// other edge, that is off the arc's own turned about the axis. Where another edge is blended at the end, as where two round lobes meet, such a face is the
     /// corner's, the ball turned round it, and nothing is asked.
     /// </summary>

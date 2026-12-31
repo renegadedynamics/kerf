@@ -95,7 +95,7 @@ internal static partial class Unified
     }
 
     /// <summary>
-    /// Whether the faces a unification took and those it made cover the same area of each surface (decision 86904), within
+    /// Whether the faces a unification took and those it made cover the same area of each surface (decision 4102), within
     /// <paramref name="tolerance"/> along their bounds and 1e-8 of it: a cheap question, with no integral over a face. The area is
     /// taken round the faces' loops by Green's theorem, in closed form across the surface, so a face turned inside out counts
     /// as less than nothing, and one bounded by its holes alone as what they leave out. Surface by surface: summed over them all,

@@ -1,4 +1,4 @@
-// A loft's exact cones and cylinders under what is done to them next (lane LCN, issue 226; decisions 86401, 86402): their
+// A loft's exact cones and cylinders under what is done to them next (lane LCN, issue 226; decisions 3914, 3915): their
 // faces moved, hollowed with a branch and a bore, thickened, filleted, and through STEP, against closed forms and the same
 // solid made from the primitives. And the offset itself given faces whose seams are segments in their parameters, not lines.
 using Kerf.Construction;
@@ -120,7 +120,7 @@ public class LoftExactFacesMovedTests
         }
     }
 
-    // Cones on one axis that meet at a slight angle (decision 86404): made by every maker, hollowed with the top open, against the
+    // Cones on one axis that meet at a slight angle (decision 3917): made by every maker, hollowed with the top open, against the
     // hollow's own profile. The kernel took them as tangent, within 0.1 radians, and made no join between their offsets
     [Theory]
     [InlineData(1, 12, 10, 9)]
@@ -269,7 +269,7 @@ public class LoftExactFacesMovedTests
         return overlay.Finish(given);
     }
 
-    // A drafted side that runs smoothly into corners not drafted with it, their edges not marked (decision 86405): the solid cut by the
+    // A drafted side that runs smoothly into corners not drafted with it, their edges not marked (decision 3918): the solid cut by the
     // turned plane, or refused; it was given with the corners standing past the plane, 73583.674 for 72829.462
     [Theory]
     [InlineData(0.5)]
@@ -300,7 +300,7 @@ public class LoftExactFacesMovedTests
     }
 
     // A rounded prism fused from boxes and cylinders, its uprights unmarked: at the neutral plane rounding puts the new edge 2e-6 the
-    // other side of the old one, which refused a right draft (decision 86405)
+    // other side of the old one, which refused a right draft (decision 3918)
     [Fact]
     public void A_right_draft_isnt_refused_for_rounding_at_the_neutral_plane()
     {
@@ -344,7 +344,7 @@ public class LoftExactFacesMovedTests
     }
 
     // Sections one above another make each side a stack of bands in one plane, or on one cylinder: any of them, drafted, takes the
-    // column (and a rounded one's ring) along, as the extrusion's one side does (decisions 86406 and 86407)
+    // column (and a rounded one's ring) along, as the extrusion's one side does (decisions 3919 and 3920)
     [Theory]
     [InlineData(2)]
     [InlineData(3)]
@@ -420,7 +420,7 @@ public class LoftExactFacesMovedTests
     private static double TiltedIn(double a, double l, double h, double tangent) =>
         a * h - l * tangent * h * h / 2 + Math.PI * tangent * tangent * h * h * h / 3;
 
-    // A draft goes on from face to face over smooth edges, however many (decision 86408)
+    // A draft goes on from face to face over smooth edges, however many (decision 3921)
     [Theory]
     [InlineData(60, false)]
     [InlineData(500, false)]
@@ -472,7 +472,7 @@ public class LoftExactFacesMovedTests
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"{clock.Elapsed}");
     });
 
-    // One band of a column alone: made and drafted as a solid of its own, then added (the upgrade note of 86406)
+    // One band of a column alone: made and drafted as a solid of its own, then added (the upgrade note of 3919)
     [Fact]
     public void One_band_is_drafted_alone_as_a_solid_of_its_own()
     {
@@ -484,7 +484,7 @@ public class LoftExactFacesMovedTests
     }
 
     // A side of 117 spans, with a small bump in the last section: the crease runs over a few spans of the edge below it, between places
-    // looked at, and the edge isn't marked; without the bump it is (decision 86406)
+    // looked at, and the edge isn't marked; without the bump it is (decision 3919)
     [Theory]
     [InlineData(62, 0.5)]
     [InlineData(9, 0.05)]
@@ -544,7 +544,7 @@ public class LoftExactFacesMovedTests
     }
 
     // A kink of 1.1e-6 to 1.5e-6 radians between two cones, and the top moved alone: the sides don't move, so nothing parts them
-    // (decision 86404)
+    // (decision 3917)
     [Theory]
     [InlineData(1.1e-6)]
     [InlineData(1.5e-6)]
@@ -572,7 +572,7 @@ public class LoftExactFacesMovedTests
         Assert.Equal(2, drafted.Error.Shapes.Length);
     }
 
-    // A loft's edges are marked where its faces run on smoothly (decision 86406): a side's draft takes its ring along, as an
+    // A loft's edges are marked where its faces run on smoothly (decision 3919): a side's draft takes its ring along, as an
     // extrusion's does
     [Theory]
     [InlineData(2)]
@@ -686,7 +686,7 @@ public class LoftExactFacesMovedTests
         MovesRight(new Part(read.Value.Shape), 18, 14, 60);
     }
 
-    // The kernel's own ruled loft, whose seams were Beziers over [0, 1] (decision 86403)
+    // The kernel's own ruled loft, whose seams were Beziers over [0, 1] (decision 3916)
     [Theory]
     [InlineData(18, 14)]
     [InlineData(14, 14)]

@@ -69,7 +69,7 @@ public static class HealingOperations
         public ValidationReport Validate(ValidationOptions? options = null)
         {
             options ??= ValidationOptions.Default;
-            // Checked without its own placement (decision 83014), the sub-shapes named being those of the shape given
+            // Checked without its own placement (decision 3834), the sub-shapes named being those of the shape given
             Validity.DrawnShape drawn = Validity.Drawn(NotNull(shape.AsShape()));
             using var inUse = drawn.Frame?.Use();
             // A check that finds nothing wrong anywhere has nothing to report, so it may skip the faces a whole check found so
@@ -162,7 +162,7 @@ public static class HealingOperations
             Result<ShapeWithHistory<Shape>> unified = EngineOperation.Run<Shape>(_ =>
             {
                 // Only tidying: merging that moved the shape's boundary or spoilt a face, which it can where the curves on the
-                // surface are fitted or the surface is closed, is left out where it did (decision 86907), and a unification that
+                // surface are fitted or the surface is closed, is left out where it did (decision 4103), and a unification that
                 // still moved it fails, carrying what it made (decision 2823)
                 (UnifySameDomain unify, bool isKept, isPartial) = Kerf.Booleans.Unified.Unify(input, Unifier, () => Validity.LargestTolerance(input) + options.LinearTolerance);
                 if (!isKept)

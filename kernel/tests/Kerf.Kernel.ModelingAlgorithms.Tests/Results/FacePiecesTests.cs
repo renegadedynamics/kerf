@@ -13,7 +13,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.Results;
 
-/// <summary>Faces proved apart by boxes of their pieces (decision 88208), against small balls set at places on them, off them and in their holes.</summary>
+/// <summary>Faces proved apart by boxes of their pieces (decision 3802), against small balls set at places on them, off them and in their holes.</summary>
 public class FacePiecesTests
 {
     // Faces of every kind of surface, some with holes

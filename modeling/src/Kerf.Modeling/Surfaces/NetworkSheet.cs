@@ -1,7 +1,7 @@
 namespace Kerf.Modeling;
 
 /// <summary>
-/// A network's surface as its measures evaluate it (decision 84109): the same points and first derivatives as the kernel's
+/// A network's surface as its measures evaluate it (decision 3989): the same points and first derivatives as the kernel's
 /// surface, to rounding. A network's surface has many poles and high degrees, and its measures take its points along lines,
 /// so only the poles that count at a point are summed, and the sums along a line of one parameter are kept from point to
 /// point. One measure's own: it isn't for two threads at once.

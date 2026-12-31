@@ -287,10 +287,10 @@ public class ConcurrentQueriesTests(ITestOutputHelper output)
         ("An edge of one patch's loop as it is worked out, on the thread making the patch.",
             [.. new[] { "<Edge>k__BackingField", "<Support>k__BackingField", "<SupportEdge>k__BackingField", "<Match>k__BackingField", "_range" }
                     .Select(f => "Kerf.Modeling.PatchBuilder+Run." + f)]),
-        ("The working of one check of a patch's surface, for folds and crossings, held only by that call (decisions 84306, 84308).",
+        ("The working of one check of a patch's surface, for folds and crossings, held only by that call (decisions 4005, 4010).",
             ["Kerf.Modeling.PatchBuilder+Sheets.<Nearest>k__BackingField", .. new[] { "_lowU", "_highU", "_lowV", "_highV" }
                     .Select(f => "Kerf.Modeling.PatchBuilder+Pieces+Fans." + f)]),
-        ("A sheet of one thickening as it is joined and checked, held only by that call, on its thread (decision 88806).",
+        ("A sheet of one thickening as it is joined and checked, held only by that call, on its thread (decision 4155).",
             [.. new[] { "Cleaned", "Uncrossed" }.Select(f => $"Kerf.Modeling.ThickenSheets+Sheet.<{f}>k__BackingField")]));
 
     private static Dictionary<string, string> Accept(params (string Why, string[] Fields)[] groups) =>

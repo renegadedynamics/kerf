@@ -314,7 +314,7 @@ public class RectangleRounded : BaseSketchObject
         return Failures.Building(() => "rounded rectangle", () =>
         {
             var face = ShapeBuilders.RectangleFace(width, height);
-            // Half the smaller side, to rounding, is the limit and makes a slot, or of a square a circle (decision 87607)
+            // Half the smaller side, to rounding, is the limit and makes a slot, or of a square a circle (decision 3758)
             var most = Math.Min(width, height) / 2;
             if (!(radius <= most + Tolerances.Linear / 2))
                 throw Failures.Expected(ModelingDiagnostics.NoSolution,
@@ -456,7 +456,7 @@ public class SlotCurve : BaseSketchObject
         return FaceExtensions.MakeFromWires(outer, line.IsClosed ? Middle(line, height) : null, null);
     }
 
-    // What a slot round a closed curve leaves open in the middle (decision 87604): the curve offset inwards, in several
+    // What a slot round a closed curve leaves open in the middle (decision 3755): the curve offset inwards, in several
     // pieces where the slot meets itself across a waist, and none where it reaches all the way across
     private static List<Wire> Middle(Wire line, double height)
     {
@@ -694,7 +694,7 @@ public class Superellipse : BaseSketchObject
     // How far a quadrant's spline may stray, as a part of the half sides: as asked for, and with points added
     private const double Kept = 1e-2, Wanted = 1e-5;
 
-    // The quadrant through more points than asked for (decision 87606). They were spread by the ellipse's angle, which leaves
+    // The quadrant through more points than asked for (decision 3757). They were spread by the ellipse's angle, which leaves
     // a high order few at its corner: at order 100 the spline cut it off, 7.4 out on 20 x 10. They go in where it strays,
     // halving the angle from the middle between two, and its ends lie along the sides, as the curve's do. It is made of half
     // sides 1 and stretched, which a B-spline's poles take exactly: fitted 100 x 1 it ran back along its long side

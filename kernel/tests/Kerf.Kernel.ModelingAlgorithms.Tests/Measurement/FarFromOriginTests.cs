@@ -20,7 +20,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.Measurement;
 
 /// <summary>
 /// Lane FAR: shapes placed and baked far from the origin are meshed, measured, bounded and checked as near it (decisions
-/// 83011 to 83015), and the calls that dropped a face's or an edge's placement (83012). Lengths are millimetres; the parts
+/// 3831 to 3835), and the calls that dropped a face's or an edge's placement (3832). Lengths are millimetres; the parts
 /// are about 30 across.
 /// </summary>
 public class FarFromOriginTests
@@ -363,7 +363,7 @@ public class FarFromOriginTests
         Assert.All(report.Problems.Where(static p => !p.Context.IsDefault), p => Assert.Contains(p.Context, own));
     }
 
-    // Decision 83012: the calls that dropped a placement
+    // Decision 3832: the calls that dropped a placement
 
     private static Face Square()
     {

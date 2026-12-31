@@ -25,7 +25,7 @@ internal sealed class BndBoxTreeSelectorPoint : SpatialTree<int, Box>.Selector
     private readonly IndexedSet<Shape> _mapOfShape; // shapes (vertices + edges)
     private Point3D _p = new();
 
-    /// <summary>Edges and vertices of no more than this tolerance are passed over (decision 78003).</summary>
+    /// <summary>Edges and vertices of no more than this tolerance are passed over (decision 3804).</summary>
     public double LooserThan { get; init; }
 
     /// <summary>A selector over the shapes of <paramref name="mapOfShape"/> (the tree's objects are their indices).</summary>
@@ -56,7 +56,7 @@ internal sealed class BndBoxTreeSelectorPoint : SpatialTree<int, Box>.Selector
             {
                 return false;
             }
-            Kerf.Cancellation.ThrowIfRequested(); // Kerf: a spline's search is global, tens of milliseconds an edge (decision 89215)
+            Kerf.Cancellation.ThrowIfRequested(); // Kerf: a spline's search is global, tens of milliseconds an edge (decision 4096)
             edgeTSq *= edgeTSq;
             var c = new EdgeCurveAdaptor(e);
             Tool.Range(e, out double f, out double l);
@@ -153,7 +153,7 @@ internal sealed class BndBoxTreeSelectorLine : SpatialTree<int, Box>.Selector
             {
                 return false;
             }
-            Kerf.Cancellation.ThrowIfRequested(); // Kerf: a spline's search is global, tens of milliseconds an edge (decision 89215)
+            Kerf.Cancellation.ThrowIfRequested(); // Kerf: a spline's search is global, tens of milliseconds an edge (decision 4096)
             edgeTSq *= edgeTSq;
             var c = new EdgeCurveAdaptor(e);
             Tool.Range(e, out double f, out double l);
@@ -234,7 +234,7 @@ internal sealed class BndBoxTreeSelectorLine : SpatialTree<int, Box>.Selector
     }
 
     /// <summary>
-    /// Kerf (decision 89212): passes over, by their poles alone, the edges further than their tolerance from the segment of
+    /// Kerf (decision 4093): passes over, by their poles alone, the edges further than their tolerance from the segment of
     /// the line the extrema are asked of, not only those further from the whole line: a point of an edge beside the line past
     /// either end of the segment is no nearer the segment than that end, so the extrema find none there that counts. For the
     /// line set last, by a caller that doesn't ask <see cref="IsCorrect"/>: an edge passed over isn't found parallel.
@@ -242,7 +242,7 @@ internal sealed class BndBoxTreeSelectorLine : SpatialTree<int, Box>.Selector
     public void OnlyBesideTheSegment() => _stretch = (_lc.FirstParameter(), _lc.LastParameter());
 
     /// <summary>
-    /// Kerf (decision 78004): passes over, by their poles alone, the edges further than their tolerance from all of the line
+    /// Kerf (decision 3805): passes over, by their poles alone, the edges further than their tolerance from all of the line
     /// between <paramref name="from"/> and <paramref name="to"/>: the extrema search on a spline costs far more. For the
     /// line set last.
     /// </summary>
@@ -311,7 +311,7 @@ internal static class SplineHull
 
     /// <summary>True if every point of <paramref name="e"/>'s spline is further than <paramref name="distance"/> from
     /// <paramref name="origin"/>, or from the line through it along <paramref name="along"/> (only the stretch of that line
-    /// between two parameters, for a spline, where <paramref name="stretch"/> is given: decision 89212); false if that isn't
+    /// between two parameters, for a spline, where <paramref name="stretch"/> is given: decision 4093); false if that isn't
     /// shown, or the edge's curve isn't a spline.</summary>
     public static bool KeepsAway(in Edge e, double distance, in Point3D origin, Direction3D? along, (double From, double To)? stretch = null)
     {
@@ -426,7 +426,7 @@ internal static class SplineHull
         {
             int lowKnot = knots.Lower(), lowPole = poles.Lower();
             // The edge's range must lie on the spline, which the spans then cover, but for a rounding past an end where it is
-            // polynomial (decision 78004): a file's edge may end a few units in the last place past its last knot
+            // polynomial (decision 3805): a file's edge may end a few units in the last place past its last knot
             if (!(from < to) || degree < 1 || start + degree >= poles.Length() || lowKnot + start + degree + 1 > knots.Upper())
             {
                 return false;

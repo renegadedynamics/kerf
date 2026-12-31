@@ -10,7 +10,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
 /// Issue 247: a face whose curves run 1e13 round a ball's pole is refused by the classifier that steps through the turns, and one
-/// of many turns isn't (decision 86702).
+/// of many turns isn't (decision 3908).
 /// </summary>
 public class ManyTurnsTests
 {

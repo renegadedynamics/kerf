@@ -39,7 +39,7 @@ public static partial class Operations
     /// split where it does, which the general fuse alone doesn't do.
     /// </para>
     /// <para>
-    /// <b>How sure</b> (<see cref="ModelShape.Assurance"/>, decision 84501): Exact for flat faces of lines and arcs that lie on the
+    /// <b>How sure</b> (<see cref="ModelShape.Assurance"/>, decision 3769): Exact for flat faces of lines and arcs that lie on the
     /// curves given and meet to rounding. Otherwise Unverified, the reason saying why; <see cref="ModelShape.Verify"/> then
     /// proves the edges where they are still pieces of the curves given.
     /// </para>
@@ -176,7 +176,7 @@ public static partial class Operations
                 return Result<Sketch>.Failure(joined.Diagnostics);
 
             var faces = Ordered(unified.Shape.AllFaces(), surface);
-            // How sure they are, from what came out and what was given (decision 84501)
+            // How sure they are, from what came out and what was given (decision 3769)
             takeIn();
             OutlineAssurance.State(faces, [.. inputs.SelectMany(i => i.Edges)]);
             // A step of its own, so what is made from the faces and their edges can be asked about (decision 2762)

@@ -1,6 +1,6 @@
 # Fillets past tight corners
 
-*29 December 2026, lane TCF; decisions 195201 on. `FilletOptions.TightCorners`, the fillet's twin of the chamfer's option
+*29 December 2026, lane TCF; decisions 4147 on. `FilletOptions.TightCorners`, the fillet's twin of the chamfer's option
 ([chamfer-corners.md](chamfer-corners.md)).*
 
 **In short.** Edges round a flat face F, along straight walls joined by upright corner rounds of radius r, can't be filleted
@@ -63,8 +63,8 @@ Between the feet each line has (1 − π/4) R² a unit of length, as ever.
 | Walls, arcs and edges that miss being square or tangent by more than rounding (1e-9 square, 1e-7 radians tangent), as in some imported files; the ordinary fillet takes more of these | Refused, saying which |
 | A shape of several solids, or of a solid and loose faces | Refused; fillet the solid by itself |
 | Another picked edge meeting a chain at a corner or its end (an upright one, say); a sharp re-entrant corner; a chain ending on a slant or on a curved face; all of it also for a chain with no tight corner, asked for with one that has | Refused; ask for the others in a fillet of their own |
-| Concave edges picked too, as a boss's or a riser's foot, nearer than the rounds or meeting them | As the default does (decisions 88712 and 95102), convex edges first and then the concave over them: **built**, or refused |
-| A hole, pocket or boss on the face or a wall that the rounds reach | As any fillet that reaches one (decisions 86101 and 81119): **built** where the part without it is rounded and the feature put back, which is checked; else refused, naming it |
+| Concave edges picked too, as a boss's or a riser's foot, nearer than the rounds or meeting them | As the default does (decisions 4072 and 3962), convex edges first and then the concave over them: **built**, or refused |
+| A hole, pocket or boss on the face or a wall that the rounds reach | As any fillet that reaches one (decisions 4048 and 4179): **built** where the part without it is rounded and the feature put back, which is checked; else refused, naming it |
 | Walls no higher than R; a face between two chains with no room for both; anything else of the part in what the rounds take or fill | Refused |
 
 A refusal is the default's, `fillet.too-large` with the most that fits, and says what stopped the collapse. The option is asked at

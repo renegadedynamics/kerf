@@ -548,7 +548,7 @@ internal static partial class FilletLimits
     // The arguments, less or with the tools; null if it fails. Serial unless asked: this runs inside one operation, on its thread.
     // A parallel Boolean gives the serial one's result, bit for bit (decision 580), and its loops carry the cancellation in force
     // simplify: join the faces and edges the operation leaves split. keepSplits: but not those the shape itself came with, as the caller
-    // split them (decision 88717)
+    // split them (decision 4077)
     private static Shape? Boolean(BooleanOperation operation, in Shape shape, IEnumerable<Shape> tools, out History? history, bool simplify = false,
                                   bool parallel = false, bool keepSplits = false, bool simplifyEdges = true)
     {
@@ -711,7 +711,7 @@ internal static partial class FilletLimits
     // tolerance can move a face by over its area, which is the larger part only at the smallest sizes. Where it's known which faces the
     // answer kept, the shape's figures are those faces' and the ones it lost, and the answer's those kept and the new: the faces kept
     // are integrated once, not twice, and each face adds the same as in the whole (unit 13B). finely: the volume's change measured to a
-    // tolerance, for where the fixed points are too rough to tell, as on a cone's face cut across (decision 95502)
+    // tolerance, for where the fixed points are too rough to tell, as on a cone's face cut across (decision 3751)
     private static EngineOutcome? Checked(Shape shape, Shape solid, History history, double volumeChange, double? areaChange, (Shape Source, Func<Face, bool> IsNew)[] made, bool ownSize,
                                           FacesChanged? changed = null, Func<double>? finely = null)
     {
@@ -744,8 +744,8 @@ internal static partial class FilletLimits
             || (areaChange is null && (volumeChange == 0 || LeftSharp(shape, solid, made.Where(static m => m.Source.Type == ShapeKind.Edge)
                 .Select(static m => (ShapeCasts.Edge(m.Source), double.PositiveInfinity, (Func<Face, bool>?)m.IsNew))) is not null)))
         {
-            // What the check of the volume can't see: rounds that overlap, each kept whole, add up to just what it asks (decision 87102). And where
-            // the change is what a Boolean says was taken, not a formula's, one that misses it twice agrees with itself (decision 95851)
+            // What the check of the volume can't see: rounds that overlap, each kept whole, add up to just what it asks (decision 3851). And where
+            // the change is what a Boolean says was taken, not a formula's, one that misses it twice agrees with itself (decision 3824)
             return null;
         }
 
@@ -785,7 +785,7 @@ internal static partial class FilletLimits
         return new EngineOutcome(true, () => built, history, Valid: true);
     }
 
-    // Of the faces on the surface of a source's round, those it made (decision 77012): one the shape already had is an earlier round of
+    // Of the faces on the surface of a source's round, those it made (decision 3979): one the shape already had is an earlier round of
     // another edge in one line with it, unless it is as near to the edge as any, when the new round was merged into it
     private static IEnumerable<Face> OwnOf(Shape source, Face[] faces, HashSet<Shape> had)
     {
@@ -799,7 +799,7 @@ internal static partial class FilletLimits
     }
 
     // Which of the sources a new face is on the surface of made it: edges in one line, or on one circle, have rounds on one
-    // surface, so the surface alone gives each the other's too (decision 77006). Those the face is beside, as near to a point of
+    // surface, so the surface alone gives each the other's too (decision 3973). Those the face is beside, as near to a point of
     // the edge as to any point of them all: a round is the same way off its own edge everywhere
     private static IEnumerable<Shape> Beside(Face face, List<Shape> sources)
     {
@@ -952,7 +952,7 @@ internal static partial class FilletLimits
     /// Says of each edge and vertex of <paramref name="shape"/> that is neither in <paramref name="result"/> nor modified that it was
     /// removed: for a result built here by replacing whole faces, which keeps everything it doesn't name, so that what isn't in it
     /// went with a face that was replaced. Nothing said so before, and the record called every such edge removed by its silence
-    /// (decision 74001).
+    /// (decision 3894).
     /// </summary>
     private static void DropAbsent(History history, Shape shape, Shape result)
     {

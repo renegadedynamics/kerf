@@ -15,7 +15,7 @@ using Kerf.Topology;
 namespace Kerf.Offsets;
 
 /// <summary>
-/// The wall inwards of a solid opened at a flat face with rounded edges (decision 75003), which the engine can't build: the
+/// The wall inwards of a solid opened at a flat face with rounded edges (decision 3998), which the engine can't build: the
 /// offsets of the rounds run beneath the opening, tangent to the plane the wall's thickness below it, and never meet it.
 /// </summary>
 /// <remarks>

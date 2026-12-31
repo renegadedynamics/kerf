@@ -211,7 +211,7 @@ internal sealed partial class DraftModification : Modification
 
     //=================================================================================================
 
-    /// <summary>Kerf (decision 88302): the faces added, and the tangent neighbours added with them, each with the surface it is turned onto; read before
+    /// <summary>Kerf (decision 3924): the faces added, and the tangent neighbours added with them, each with the surface it is turned onto; read before
     /// anything is built.</summary>
     internal List<(Face Face, Surface Surface)> Turned()
     {

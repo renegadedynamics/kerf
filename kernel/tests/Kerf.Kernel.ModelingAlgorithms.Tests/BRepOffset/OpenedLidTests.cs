@@ -148,7 +148,7 @@ public class OpenedLidTests
     }
 
     // With mitred corners the engine leaves the pad's cavity out and its opening covered whole, which was refused; the wall is made
-    // another way (decision 89302), its volume by hand
+    // another way (decision 3885), its volume by hand
     [Fact]
     public void An_opening_the_engine_covers_whole_is_opened()
     {
@@ -174,7 +174,7 @@ public class OpenedLidTests
         Assert.True(made.Error.Shapes.Single().IsSame(side));
     }
 
-    // Inwards and mitred it leaves the first pad's cavity out, and the wall is made another way (decision 89302)
+    // Inwards and mitred it leaves the first pad's cavity out, and the wall is made another way (decision 3885)
     [Theory]
     [InlineData(5, 12, 12, 0.4)]
     [InlineData(4, 13, 15, 1)]
@@ -226,7 +226,7 @@ public class OpenedLidTests
     }
 
     // A pad 1 from the plate's edge, opened at the side facing it: the cavity's wall, 1 from that edge, lies in the opening's plane
-    // and touches its face, but the engine leaves no trace on it to open. It is made another way (decision 89302)
+    // and touches its face, but the engine leaves no trace on it to open. It is made another way (decision 3885)
     [Fact]
     public void A_pad_a_wall_from_the_plates_edge_is_opened()
     {
@@ -356,7 +356,7 @@ public class OpenedLidTests
         }
     }
 
-    // The opening of a flat top with rounded edges (decision 75003), recorded as any wall's: the kept faces as themselves, the
+    // The opening of a flat top with rounded edges (decision 3998), recorded as any wall's: the kept faces as themselves, the
     // inside as made from the faces it is the offset of, the opening as its rim, and the walls straight in from its edge as
     // made from it
     [Theory]

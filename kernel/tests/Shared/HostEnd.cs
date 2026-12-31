@@ -6,7 +6,7 @@ using System.Runtime.Loader;
 namespace Kerf.Tests.Shared;
 
 /// <summary>
-/// Marks a test process's start and end in the file <c>KERF_HOST_END</c> names, for the judge of a full run (decision 71001):
+/// Marks a test process's start and end in the file <c>KERF_HOST_END</c> names, for the judge of a full run (decision 4125):
 /// a process that dies after its results are written, as it ends, leaves a clean results file and <c>dotnet test</c> exits 0.
 /// Does nothing where the variable isn't set.
 /// </summary>

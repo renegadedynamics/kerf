@@ -154,7 +154,7 @@ internal partial class FaceFace
     public void SetList(NCollection_List<PntOn2S> aListOfPnts) => _listOfPnts = new(aListOfPnts);
 
     /// <summary>
-    /// Kerf (decision 89213): <see cref="Perform"/>, or what it gave for the same faces, start points and settings where that was
+    /// Kerf (decision 4094): <see cref="Perform"/>, or what it gave for the same faces, start points and settings where that was
     /// kept in the scope open here (<see cref="KeptCrossings"/>): the same to the bit.
     /// </summary>
     protected void PerformOrRead(in Face aF1, in Face aF2, bool toRunParallel)

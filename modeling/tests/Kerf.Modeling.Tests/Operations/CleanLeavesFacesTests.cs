@@ -11,7 +11,7 @@ using Kerf.Modeling;
 using static Kerf.Modeling.Operations;
 
 /// <summary>
-/// What <c>Clean</c> and a Boolean's own clean-up give where some faces can't be merged rightly (decision 86907): a valid
+/// What <c>Clean</c> and a Boolean's own clean-up give where some faces can't be merged rightly (decision 4103): a valid
 /// solid of the same volume with those left unmerged, and a warning.
 /// </summary>
 public class CleanLeavesFacesTests
@@ -25,7 +25,7 @@ public class CleanLeavesFacesTests
         Assert.Contains(cleaned.Warnings, w => w.Code == HealingDiagnostics.SimplifyFailed);
     }
 
-    // The cut lost a crossing (volume 5571) until lane BUX (decision 84802), and its clean-up came back invalid, without a word.
+    // The cut lost a crossing (volume 5571) until lane BUX (decision 3779), and its clean-up came back invalid, without a word.
     // The right one's two pieces of the bar's side merge, with nothing to say
     [Fact]
     public void AnOvalBarLessATiltedRing()

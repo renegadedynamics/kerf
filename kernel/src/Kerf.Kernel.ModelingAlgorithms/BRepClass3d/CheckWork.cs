@@ -48,7 +48,7 @@ internal sealed class CheckWork
     private Dictionary<Shape, CurveSurfaceIntersector>? _intersectors;
     private Dictionary<Shape, FaceClassifier2D>? _classifiers;
 
-    // What each face contributes to the volume about the two points last asked of, those points, and the settings then (decision 89214)
+    // What each face contributes to the volume about the two points last asked of, those points, and the settings then (decision 4095)
     private Dictionary<Shape, (double AboutLow, double AboutHigh)>? _contributions;
     private (Point3D Low, Point3D High, Settings Under) _about;
 
@@ -121,7 +121,7 @@ internal sealed class CheckWork
 
     /// <summary>
     /// What <paramref name="face"/> contributes to the volume about each of the two points, as an earlier check integrated it
-    /// (decision 89214); null for none. A check made again, or made of the result cleaned, asks about the same corners of the
+    /// (decision 4095); null for none. A check made again, or made of the result cleaned, asks about the same corners of the
     /// same box, of the inputs' faces and those the result kept.
     /// </summary>
     internal (double AboutLow, double AboutHigh)? Contribution(in Face face, in Point3D low, in Point3D high)

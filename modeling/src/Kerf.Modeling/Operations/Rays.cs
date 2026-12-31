@@ -3,7 +3,7 @@ using Kerf.Measurement;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// A cut of something swept along a straight way, asked for by lines along that way (decision 87205): each line must lie in what was left just where it lies in the body
+/// A cut of something swept along a straight way, asked for by lines along that way (decision 4044): each line must lie in what was left just where it lies in the body
 /// and in none of the tools, or as far as it goes before it is first stopped. It shares nothing with the kernel's Booleans, so it can speak for a result, or against it, where
 /// no other Boolean of the same shapes can be made. The volume is asked for so too, place by place: what a line finds too long or too short is where the volume is wrong.
 /// </summary>

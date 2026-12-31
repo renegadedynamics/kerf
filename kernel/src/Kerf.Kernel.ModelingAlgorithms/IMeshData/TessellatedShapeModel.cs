@@ -31,7 +31,7 @@ internal abstract class TessellatedShapeModel : ShapeModel
     public void SetDeflection(double value) => _deflection = value;
 
     /// <summary>
-    /// Kerf: the deflection the options ask of the entity, before its tolerances raise it (decision 84401); 0 until worked
+    /// Kerf: the deflection the options ask of the entity, before its tolerances raise it (decision 3949); 0 until worked
     /// out. <see cref="GetDeflection"/> is raised to an edge's vertices' distance from its curve and to twice a face's
     /// largest tolerance, as OCCT has it, so a mesh kept to that isn't a mesh kept to what was asked.
     /// </summary>

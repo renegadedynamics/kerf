@@ -7,7 +7,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
-/// <summary>Review 1 of lane SLW: what it found (decision 89216).</summary>
+/// <summary>Review 1 of lane SLW: what it found (decision 4097).</summary>
 public class SlwReviewTests
 {
     /// <summary>

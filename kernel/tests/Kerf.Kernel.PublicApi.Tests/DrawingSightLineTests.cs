@@ -160,7 +160,7 @@ public class DrawingSightLineTests
     public void Lines_that_lie_on_lines_rightly_visible_pass_the_check(double upright, double across, double at)
     {
         // Issue 270: from above, the far rim of an upright pipe and the lower half of the curve a crossing pipe meets it in
-        // lie on its near rim, and were called wrong though the page was right (decision 87614)
+        // lie on its near rim, and were called wrong though the page was right (decision 3765)
         Solid post = Primitives.Cylinder(upright, 60, new Frame3D(new Point3D(0, 0, -30), Direction3D.UnitZ)).Value.Shape;
         Solid bar = Primitives.Cylinder(across, 60, new Frame3D(new Point3D(at - 30, 0, 0), Direction3D.UnitX)).Value.Shape;
         Shape both = post.Fuse(bar).Value.Shape;

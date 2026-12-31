@@ -10,7 +10,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
-/// A chamfer whose edge ends at a post with sides narrower than the chamfer is wide goes on to the post's next side, as 0.13.1's does (decision 87808).
+/// A chamfer whose edge ends at a post with sides narrower than the chamfer is wide goes on to the post's next side, as 0.13.1's does (decision 3790).
 /// The post stands on a slab's top edge, cut flush with its front, and breaks the edge in two. Each volume is worked out from the post's outline: every line of
 /// the chamfer along the edge ends where it first comes to it.
 /// </summary>
@@ -168,7 +168,7 @@ public class ChamferRoundPostTests
         const int N = 20000;
         double expected = Enumerable.Range(0, N).Select(i => size * (i + 0.5) / N).Sum(y => (size - y) * size / N * Math.Min(30, Meets(outline, y).Left is var left && double.IsInfinity(left) ? 30 : left));
         Assert.Equal(expected, Changed(body, made.Value.Shape), 1e-4 * expected);
-        Assert.False(SaysPast(made)); // decision 87811
+        Assert.False(SaysPast(made)); // decision 3793
     }
 
     /// <summary>A post whose far side comes back towards the edge before the slab's end: what is behind it could be the chamfer's or not. It isn't cut short at the first side's plane.</summary>

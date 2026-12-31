@@ -9,7 +9,7 @@ using Box = Kerf.Construction.SurfaceFolds.Box;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.Construction;
 
 /// <summary>
-/// Lane FHM (decisions 84701 to 84703): the search for crossings in a sweep's or a loft's surface entered each flat face in
+/// Lane FHM (decisions 3847 to 3849): the search for crossings in a sweep's or a loft's surface entered each flat face in
 /// every cube its box touched, the cubes as wide as the curved faces' longest triangle, so a long slanted flat face beside a
 /// small rounded corner filled the machine's memory. The shapes are made unchecked and the search is run on them itself: on this
 /// branch the sweep's other checks refuse some of them.
@@ -312,7 +312,7 @@ public class CrossingSearchTests
         }
     }
 
-    // ---- the tree against the cubes it replaced (decision 84702) ----
+    // ---- the tree against the cubes it replaced (decision 3848) ----
 
     // Boxes of every size and shape, some far longer than the cube, some alike and some flat
     private static Box[] Boxes(int seed, int count, double cube)

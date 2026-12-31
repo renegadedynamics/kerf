@@ -23,7 +23,7 @@ namespace Kerf.Fillets;
 /// read is then followed up to where it is highest, but those under a hundredth of the largest. Each edge of each face is read
 /// too, along its curve on the surface and as closely as the grid's lines lie, and its peaks followed along it: a round cut off
 /// across its end is furthest from its balls at the cut. A face is held against the balls of the chain's edges it was made on and
-/// of those next to them (decision 81108).</para>
+/// of those next to them (decision 4168).</para>
 /// <para>The balls a point is held against are solved once and kept: the next point starts from the last one's, which on one
 /// section of the round is the same ball.</para>
 /// </remarks>

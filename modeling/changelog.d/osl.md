@@ -1,6 +1,6 @@
 ### New: `Hollow` and `Offset` open a flat face with rounded edges (lane OSL)
 
-- **`Hollow` and `Offset` open a flat face whose edges are rounded, inwards** (GitHub issue 179; kernel decision 75003): a box, a slab
+- **`Hollow` and `Offset` open a flat face whose edges are rounded, inwards** (GitHub issue 179; kernel decision 3998): a box, a slab
   or a pot with its top edges rounded, hollowed with the flat top open. 0.13.1 gave an error, and before that it came out shut in
   silence. Either `JoinKind` does. Where the wall is thinner than the round, or equal to it, the whole flat face is open and its walls go straight
   in from its edge; where it is thicker, a flat rim is left. Some that were refused are made.
@@ -13,11 +13,11 @@
 ### Fixed: `Offset` and `Hollow` could cover part of an opening (lane OSL)
 
 - **Fixed: a thin wall put outside a part, its opening beside a rounded edge, could cover a strip of the opening**, valid and with no
-  diagnostic (GitHub issue 232; kernel decisions 75004 and 75005). 0.13.1 gave these with `JoinKind.Arc` where 0.13.0 gave an error. Most are now
+  diagnostic (GitHub issue 232; kernel decisions 3999 and 4000). 0.13.1 gave these with `JoinKind.Arc` where 0.13.0 gave an error. Most are now
   made right, with either `JoinKind`; a wall that still covers part of an opening, or outwards runs on past it, is an error.
 
 ### Fixed: a wall twice a round's radius (lane OSL)
 
 - **Fixed: `Hollow` and `Offset` outwards, with an opening and `JoinKind.Intersection`, could give a wrong solid where the wall was exactly twice the
-  radius of a hollow round**, as at a boss's foot, valid and with no diagnostic (GitHub issue 238; kernel decision 75006). It is an error
+  radius of a hollow round**, as at a boss's foot, valid and with no diagnostic (GitHub issue 238; kernel decision 4001). It is an error
   now; `JoinKind.Arc` makes the shell.

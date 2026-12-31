@@ -7,7 +7,7 @@ namespace Kerf.Modeling.Tests.Areas;
 
 /// <summary>
 /// Kerf.Modeling keeps to the areas of <c>Modeling.areas.txt</c> and their order, but for the links listed in
-/// <c>Modeling.wrong-links.txt</c>, which only gets shorter (decision 72001; kernel/docs/areas.md).
+/// <c>Modeling.wrong-links.txt</c>, which only gets shorter (decision 4129; kernel/docs/areas.md).
 /// </summary>
 public class AreaMapTests(ITestOutputHelper output)
 {

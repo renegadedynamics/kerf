@@ -6,7 +6,7 @@ namespace Kerf.Construction;
 
 internal static partial class SurfaceFolds
 {
-    // Kerf (decision 84703, placeholder): the work a search for crossings may take, in steps: a pair of triangles compared is
+    // Kerf (decision 3849, placeholder): the work a search for crossings may take, in steps: a pair of triangles compared is
     // one, and everything else is charged at about what it costs beside one; and the most pairs kept to be asked
     private const long MostWork = 1L << 32;
     private const int MostKept = 1 << 25;
@@ -23,7 +23,7 @@ internal static partial class SurfaceFolds
     private const int MostFine = 4096;
 
     /// <summary>
-    /// Kerf (decision 84703, placeholder): the work done in looking for crossings in one shape, against its limits. The
+    /// Kerf (decision 3849, placeholder): the work done in looking for crossings in one shape, against its limits. The
     /// count, not a clock, so that a shape is checked alike on every machine. Past a limit the search stops, and the shape
     /// is reported as not known to be sound.
     /// </summary>
@@ -59,12 +59,12 @@ internal static partial class SurfaceFolds
     }
 
     /// <summary>
-    /// Kerf (decision 84701, placeholder): boxes found by where they are: a binary tree, halved at the median of the boxes'
+    /// Kerf (decision 3847, placeholder): boxes found by where they are: a binary tree, halved at the median of the boxes'
     /// centres along their widest axis. Each box is in it once, however long, so it takes a fixed amount a box; the cubes it
     /// replaces held a box in every cube it touched, (L/r)³ of them for a flat face of length L beside a corner of radius r.
     /// <para>
     /// The cubes also set the order pairs were compared in, and so which crossing is reported where there are several.
-    /// <see cref="Turn"/> gives that order without them (decision 84702, placeholder).
+    /// <see cref="Turn"/> gives that order without them (decision 3848, placeholder).
     /// </para>
     /// </summary>
     internal sealed class BoxTree

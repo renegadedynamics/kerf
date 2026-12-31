@@ -3,7 +3,7 @@
 namespace Kerf.Modeling;
 
 /// <summary>
-/// The one rule for an angle an arc or a revolution sweeps (decision 87601), as the kernel's cylinder has it: none, or more
+/// The one rule for an angle an arc or a revolution sweeps (decision 3752), as the kernel's cylinder has it: none, or more
 /// than a full turn, is refused; within rounding of a full turn, either side, it is the full turn.
 /// </summary>
 internal static class SweptAngle

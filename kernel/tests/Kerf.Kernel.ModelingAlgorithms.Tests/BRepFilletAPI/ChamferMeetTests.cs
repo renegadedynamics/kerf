@@ -202,7 +202,7 @@ public class ChamferMeetTests
         native.Build();
         Assert.False(native.IsDone);
 
-        // Its face narrows at the foot, against the slope of an earlier chamfer: refused whatever the option (89624)
+        // Its face narrows at the foot, against the slope of an earlier chamfer: refused whatever the option (3822)
         foreach (NarrowFaceChamfer narrow in new[] { NarrowFaceChamfer.Refuse, NarrowFaceChamfer.Continue })
         {
             Diagnostic refused = shape.Chamfer(specs, NoLimit with { NarrowFaces = narrow }).Error!;

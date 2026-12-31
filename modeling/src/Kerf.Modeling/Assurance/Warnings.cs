@@ -309,7 +309,7 @@ internal static class WarningLog
     }
 
     /// <summary>
-    /// How the step running makes its shape can't give any fault the general checks look for (kernel decision 88207), so they aren't
+    /// How the step running makes its shape can't give any fault the general checks look for (kernel decision 3801), so they aren't
     /// needed: <paramref name="reason"/> is the argument, which must hold for every shape it is said of, from the inputs alone.
     /// A record of trials without a fault isn't one. Said by the step that makes the shape, once nothing more is done to it.
     /// </summary>
@@ -339,7 +339,7 @@ internal static class WarningLog
     /// Makes the general checks (<see cref="GeneralChecks"/>) of what the outermost step made, <paramref name="shape"/>, once that step has
     /// ended: what they found is <paramref name="log"/>'s, its warnings among the step's own. Nothing is asked of a step inside another,
     /// whose result is only on the way, nor of one that only keeps its input's geometry, whose object keeps what is known
-    /// of it (kernel decision 88203). <paramref name="held"/> is what the object made says of itself already, null for none.
+    /// of it (kernel decision 3797). <paramref name="held"/> is what the object made says of itself already, null for none.
     /// </summary>
     internal static void CheckResult(Shape shape, Collector log, ShapeAssurance? held = null)
     {

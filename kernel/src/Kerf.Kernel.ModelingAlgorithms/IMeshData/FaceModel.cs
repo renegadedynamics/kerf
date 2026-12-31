@@ -57,21 +57,21 @@ internal abstract class FaceModel : TessellatedShapeModel, IStatusOwnerModel
 
     /// <summary>
     /// Kerf: whether triangles of the face that fold about its internal edges, and couldn't be made again, were dropped though their
-    /// area is about the face's own (decision 84453).
+    /// area is about the face's own (decision 3958).
     /// </summary>
     internal bool FoldedDropped { get; set; }
 
     /// <summary>
     /// Kerf: whether both of two chords of the face's outline that cross are halved, however the rounds go: halving one alone left its
-    /// mesh over twice its own area (decision 84455).
+    /// mesh over twice its own area (decision 3960).
     /// </summary>
     internal bool HalvesBoth { get; set; }
 
-    /// <summary>Kerf: whether only one of two chords of the face's outline that crossed was halved, as that alone parted them (decision 84452).</summary>
+    /// <summary>Kerf: whether only one of two chords of the face's outline that crossed was halved, as that alone parted them (decision 3957).</summary>
     internal bool HalvedOne { get; set; }
 
     /// <summary>
-    /// Kerf: whether such triangles are kept, as the face would have none without them (decision 84453). It is then always said to
+    /// Kerf: whether such triangles are kept, as the face would have none without them (decision 3958). It is then always said to
     /// have a hole, and counts as a faulty one.
     /// </summary>
     internal bool FoldedKept { get; set; }
@@ -83,7 +83,7 @@ internal abstract class FaceModel : TessellatedShapeModel, IStatusOwnerModel
     internal bool InternalEdgesJoined { get; set; }
 
     /// <summary>
-    /// Kerf: whether the face has a mesh that doesn't reach all of its outline, or has a hole (decision 84406), so that it isn't
+    /// Kerf: whether the face has a mesh that doesn't reach all of its outline, or has a hole (decision 3954), so that it isn't
     /// joined to the faces beside it.
     /// </summary>
     internal bool Open { get; set; }
@@ -92,17 +92,17 @@ internal abstract class FaceModel : TessellatedShapeModel, IStatusOwnerModel
     internal bool Crossed { get; set; }
 
     /// <summary>Kerf: whether the chords of the face's outline cross still after they were halved as often as they may be, or as
-    /// is worth their cost (decision 84406).</summary>
+    /// is worth their cost (decision 3954).</summary>
     internal bool CrossedStill { get; set; }
 
-    /// <summary>Kerf: the face's share of a second attempt's work, where each face that is mended has one (decision 84454).</summary>
+    /// <summary>Kerf: the face's share of a second attempt's work, where each face that is mended has one (decision 3959).</summary>
     internal MeshWork? Share { get; set; }
 
     /// <summary>Kerf: whether the face has been through its algorithm, so that it isn't meshed twice.</summary>
     internal bool Meshed { get; set; }
 
     /// <summary>
-    /// Kerf: the deflection the face is to be made to, raised by its edges' tolerances or not (decision 84401); 0 until worked
+    /// Kerf: the deflection the face is to be made to, raised by its edges' tolerances or not (decision 3949); 0 until worked
     /// out. A control's last pass puts its own furthest distance in the face's deflection, and a second try at a face lost or
     /// holed is made with that (decision 3734), so it is kept here.
     /// </summary>

@@ -43,7 +43,7 @@ public static partial class WireExtensions
         public ShapeList<Edge> OrderEdges()
         {
             // Positions along a wire follow its orientation, as its edges do, reversed or not (decision 3418)
-            // (sorted by the place of each edge's centre, the two passes of a seam came in either order: decision 73001)
+            // (sorted by the place of each edge's centre, the two passes of a seam came in either order: decision 4058)
             var sorted = self.Edges();
             var ordered = new List<Edge> { sorted[0] };
             foreach (var edge in sorted.Skip(1))
@@ -68,7 +68,7 @@ public static partial class WireExtensions
         /// <summary>The parameter of the wire's <c>BRepAdaptor_CompCurve</c> at a position (not an edge parameter).</summary>
         /// <remarks>
         /// The position's edge, and the parameter on it, say where on the wire's curve it is, whatever else passes the same
-        /// point (decision 73001): on the outline of a face that closes on itself the wire runs along the seam twice, and the
+        /// point (decision 4058): on the outline of a face that closes on itself the wire runs along the seam twice, and the
         /// point alone was found on either pass. The projection of the point is kept only as the same place's last digits, so
         /// that every wire it was right on gives what it gave.
         /// </remarks>
@@ -277,7 +277,7 @@ public static partial class WireExtensions
                 if (!fixedShape.IsFace())
                     throw new InvalidOperationException("An internal error occured creating the chamfer");
                 var result = ((Face)fixedShape).OuterWire().ValueOrFailure();
-                // The edges the chamfers trimmed are modified (OCCT's DescendantEdge), and each corner made its new edge (decision 77010)
+                // The edges the chamfers trimmed are modified (OCCT's DescendantEdge), and each corner made its new edge (decision 3977)
                 return (Wire)result.MadeBy(ModelHistory.FromAlgorithm(built.History.Modified, built.History.Generated, built.History.IsRemoved, [self], result));
             });
 
@@ -351,7 +351,7 @@ public static partial class WireExtensions
             var endU = end.ToParam(self);
             (startU, endU) = (Math.Min(startU, endU), Math.Max(startU, endU));
             // The edges run the way the wire's positions do, a reversed wire's too (decision 3418), a seam twice; a degenerate
-            // one has no length to trim (decision 73001)
+            // one has no length to trim (decision 4058)
             var ordered = self.Edges().Where(e => !e.IsDegenerate).ToList();
             if (ordered.Count == 1)
                 return WireExtensions.MakeWireOrEmpty([ordered[0].Trim(startU, endU)]);
@@ -464,7 +464,7 @@ public static partial class WireExtensions
     }
 
     /// <summary>
-    /// The wire of edges that run one after another as given, though it passes a vertex more than once (decision 73001), where
+    /// The wire of edges that run one after another as given, though it passes a vertex more than once (decision 4058), where
     /// joining them in any order could turn one round or walk them in another order.
     /// </summary>
     /// <exception cref="ModelingException">The edges don't join, or the wire can't be walked in their order.</exception>

@@ -200,7 +200,7 @@ internal static partial class FilletLimits
             }
         }
         // A part made here of one already measured, without a feature: its own volume is known, and the change is the faces' that differ
-        // (decision 86109)
+        // (decision 4056)
         if (before is { } known)
         {
             double change;

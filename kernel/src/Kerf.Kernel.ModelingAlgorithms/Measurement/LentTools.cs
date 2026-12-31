@@ -1,4 +1,4 @@
-// Kerf: tools kept with a frozen object from one call to the next (not a port of an OCCT file; decision 84202).
+// Kerf: tools kept with a frozen object from one call to the next (not a port of an OCCT file; decision 4107).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Runtime.CompilerServices;
@@ -88,7 +88,7 @@ internal sealed class LentTools<TKey, TTool>(int slots, long most)
 /// <summary>Counts of the tools made, for the tests.</summary>
 internal static class LentToolCounts
 {
-    /// <summary>The projectors made on this thread to be kept (decision 84202).</summary>
+    /// <summary>The projectors made on this thread to be kept (decision 4107).</summary>
     [ThreadStatic]
     internal static int s_projectorsMade;
 }

@@ -373,7 +373,7 @@ public static partial class Surfaces
     /// three times the degree, the same surface with about nine times the poles); a rational curve in either family gives a
     /// rational surface of up to three times the curves' degree. Where curves cross the others at different fractions of
     /// their lengths, native OCCT's surface has a crease between them at each inner crossing: past 0.003 degrees this one is
-    /// smooth instead, just as exactly through its curves, at twice the degree (decision 84101), unless it would take over
+    /// smooth instead, just as exactly through its curves, at twice the degree (decision 3981), unless it would take over
     /// four times the poles, bend much more sharply or fold, or a family is closed: then it is OCCT's, creased. Any crease
     /// past 0.003 degrees left between the curves, those where arcs of 150 degrees or more join among them, is the warning
     /// <see cref="ConstructionDiagnostics.GordonCreased"/>, with the reason.
@@ -553,10 +553,10 @@ public sealed record GordonSurface(BSplineSurface Surface, bool IsApproximate, d
     internal Lazy<Result<GordonSurface>>? Replaced { get; init; }
 
     /// <summary>
-    /// Where this surface was made smooth in the place of one creased between its curves (decision 84101), the creased one,
+    /// Where this surface was made smooth in the place of one creased between its curves (decision 3981), the creased one,
     /// as native OCCT makes it, with its warning (<see cref="ConstructionDiagnostics.GordonCreased"/>, reason 3); else null.
     /// It is made already, only its crease measured when first asked for: for a caller with checks of its own that the smooth
-    /// one fails (decision 84110). Provisional in 0.14: it may change.
+    /// one fails (decision 3990). Provisional in 0.14: it may change.
     /// </summary>
     public Result<GordonSurface>? Creased() => Replaced?.Value;
 }

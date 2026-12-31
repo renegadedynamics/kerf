@@ -167,7 +167,7 @@ public class FilletManyEdgeCornerTests
     public void A_sharp_uneven_tip_is_what_a_ball_inside_covers(double r)
     {
         // The poles of the balls at the tip fell inside the pieces of ball used, and the fillet was refused as "Unorientable shape"
-        // (decision 87309). Its base's corners are of three edges
+        // (decision 3944). Its base's corners are of three edges
         Point3D[] points = [new(10, 3, 0), new(-3, 10, 0), new(-9, -5, 0), new(7, -7, 0), new(-3, -3, 72)];
         Shape solid = Pyramid(points);
         var tip = solid.AllEdges().Where(static e => e.AllVertices().Any(static v => v.Point.Z > 5)).ToArray();
@@ -181,7 +181,7 @@ public class FilletManyEdgeCornerTests
     [Fact]
     public void A_ball_corner_that_does_not_hold_together_has_the_patch_and_its_warning()
     {
-        // No solid is known whose corner fails now but not its patch, so it is taken to fail (decision 87309)
+        // No solid is known whose corner fails now but not its patch, so it is taken to fail (decision 3944)
         Point3D[] points = Points(5, true);
         Shape solid = Solid(points);
         Edge[] tip = [.. solid.AllEdges().Where(static e => e.AllVertices().Any(static v => v.Point.Z > 5))];

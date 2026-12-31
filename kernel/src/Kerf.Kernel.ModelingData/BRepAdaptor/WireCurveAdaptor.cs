@@ -182,7 +182,7 @@ internal class WireCurveAdaptor : CurveAdaptorBase
     }
 
     /// <summary>
-    /// Kerf (decision 73001): whether the first edge is closed, or meets the second at both its ends. Which of its ends the
+    /// Kerf (decision 4058): whether the first edge is closed, or meets the second at both its ends. Which of its ends the
     /// second shares then says nothing of the way it is walked, and OCCT took a closed reversed one (the outline of a
     /// cylinder's side) to be walked against its orientation, and every edge after it too, so the curve jumped at each joint.
     /// </summary>
@@ -194,7 +194,7 @@ internal class WireCurveAdaptor : CurveAdaptorBase
     }
 
     /// <summary>
-    /// Kerf (decision 73001): whether the edges are walked the way they are oriented, by the first two in a row that can only
+    /// Kerf (decision 4058): whether the edges are walked the way they are oriented, by the first two in a row that can only
     /// join one way; where none says, they are.
     /// </summary>
     private bool RunsWithItsEdges()

@@ -127,7 +127,7 @@ public static partial class Shape3DExtensions
                 // A broken result's error already says the chamfer couldn't be built at its length (decision 1985)
                 if (!chamfered.TryKeep(out var built))
                     throw Failures.Expected(ModelingDiagnostics.ChamferFailed,
-                                            // A feature on a face beside the edges in its way, named, with the length that keeps clear of it (decision 86101)
+                                            // A feature on a face beside the edges in its way, named, with the length that keeps clear of it (decision 4048)
                                             chamfered.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.ReachesFeature)?.Message
                                             ?? Shape3DExtensions.TooLargeMessage(chamfered.Diagnostics)
                                             // Run on to a vertex whose faces meet smoothly, where another length is unlikely to help (unit 16D)
@@ -165,7 +165,7 @@ public static partial class Shape3DExtensions
 
         private Shape DPrismCore(Face? basis, IEnumerable<Face> faces, double? depth, double taper, Face? upToFace, bool thruAll, bool additive)
         {
-            // Its tangent has a period of half a turn: 365° was made as 5° (decision 87615)
+            // Its tangent has a period of half a turn: 365° was made as 5° (decision 3768)
             if (!(Math.Abs(taper) < 90))
                 throw new LayerArgumentOutOfRangeException(nameof(taper), taper, $"A draft prism's taper must be between -90° and 90°; it was {Formatting.Number(taper)}°.");
             var shape = self.AsShape();
@@ -249,7 +249,7 @@ public static partial class Shape3DExtensions
                         // Diagnostics mustn't mask the kernel's failure (nor running out of memory, nor a cancel: decision 1943)
                     }
                     // What doesn't fit says so, and with several edgeItems, which of them the algorithm failed on
-                    // A feature on a face beside the edges in its way comes first, named, with the radius that keeps clear of it (decision 86101)
+                    // A feature on a face beside the edges in its way comes first, named, with the radius that keeps clear of it (decision 4048)
                     // A curvature-continuous round the kernel doesn't build is said before all: a smaller radius mayn't help, a circular round may
                     string message = filleted.Diagnostics.FirstOrDefault(d => d.IsError && d.Code == FilletDiagnostics.SectionNotBuilt)?.Message is { } section ? section
                         : filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.ReachesFeature)?.Message is { } reaches ? reaches
@@ -260,16 +260,16 @@ public static partial class Shape3DExtensions
                         // Its surface off the edge's round, or a feature beside it removed, and the round couldn't be cut in its place:
                         // the kernel's reason is the headline, as a crossing's is (lane FF round 2, review 1's S3; decision 2123)
                         : filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.OffRound)?.Message is { } offRound ? offRound
-                        // Convex and concave edges ending together where faces meet smoothly (kernel decision 88703)
+                        // Convex and concave edges ending together where faces meet smoothly (kernel decision 4063)
                         : filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.TangentEnd)?.Message is { } tangentEnd ? tangentEnd
                         // A radius law's own reasons (lane VRF)
                         : filleted.Diagnostics.FirstOrDefault(d => d.Code == FilletDiagnostics.ConflictingRadii || d.Code == FilletDiagnostics.LawNotClosed
                                                                    || d.Code == FilletDiagnostics.RadiusChangesAtACorner)?.Message is { } law ? law
-                        // A corner it could only fill wrongly: which, how far off and what to try (kernel decision 87301)
+                        // A corner it could only fill wrongly: which, how far off and what to try (kernel decision 3936)
                         : filleted.Diagnostics.FirstOrDefault(d => d.IsError && d.Code == FilletDiagnostics.Failed && d.TryGetValue("radius", out _))?.Message is { } corner ? corner
                         : $"The fillet with {sized}{details} failed; try a smaller radius, "
                           + "or FindMaximumFilletRadius to find the largest that works."
-                          // Which edges says why; where none are known, or the kernel knows more, its own reason (kernel decision 195902)
+                          // Which edges says why; where none are known, or the kernel knows more, its own reason (kernel decision 4081)
                           + (details.Length > 0 && filleted.Error!.Shapes.Any(s => s.Type == ShapeKind.Edge) ? "" : Shape3DExtensions.KernelReason(filleted.Diagnostics));
                     const string advice = "Try a smaller radius, or FindMaximumFilletRadius to find the largest that works.";
                     if (filleted.TryGetInvalid(out var invalid))
@@ -431,7 +431,7 @@ public static partial class Shape3DExtensions
                 if (faceList.Count > 0)
                     return Refereed(target, shellShape, thickness, join, faceList, check, bend, Several(made));
                 // With no faces removed, make a watertight solid of the solid's shells and its offset's, the outer first. A room that a
-                // neck narrower than two walls parts in two is a shell each (kernel decision 87903)
+                // neck narrower than two walls parts in two is a shell each (kernel decision 3900)
                 var made1 = shellShape.Shells();
                 var own = target.Shells();
                 var solid = Failures.Get(Solid.FromShells(thickness > 0 ? [.. made1, .. own] : [.. own, .. made1], checkResult: false), () => "solid");
@@ -448,7 +448,7 @@ public static partial class Shape3DExtensions
                     throw Failures.Expected(ModelingDiagnostics.OffsetFailed,
                         $"The hollow solid is wrong: it came out inside out, with a volume of {Formatting.Number(volume)}. " + OtherJoin(target, faceList.Count > 0, join, "An alternative kind may resolve this error."),
                         shapes: [whole]);
-                // The repair can cut an edge short of the faces it bounds and give it a tolerance that hides it (kernel decision 189901). Nothing
+                // The repair can cut an edge short of the faces it bounds and give it a tolerance that hides it (kernel decision 3777). Nothing
                 // else is asked: the rules of size are for walls with openings, and a closed one's room may be as small as it likes
                 if (!isSound && OffsetVolumes.CheckEdges(target, thickness, whole, "The hollow solid") is { IsError: true } wrong)
                     throw Failures.Failed([wrong, .. made.Diagnostics]);
@@ -586,13 +586,13 @@ public static partial class Shape3DExtensions
         throw failure;
     }
 
-    // The number of solids a wall falls into, as the kernel's warning says it (kernel decision 89307)
+    // The number of solids a wall falls into, as the kernel's warning says it (kernel decision 3889)
     private static int? Several<T>(Result<T> made) =>
         made.Diagnostics.FirstOrDefault(d => d.Code == OffsetDiagnostics.NotConnectedShell && d.Severity == Severity.Warning) is { } said
         && said.TryGetValue("solids", out double solids) ? (int)solids : null;
 
     /// <summary>
-    /// Each solid's wall. One that falls into several solids says how many it is (kernel decision 89307); what is given is all of them, so where
+    /// Each solid's wall. One that falls into several solids says how many it is (kernel decision 3889); what is given is all of them, so where
     /// there is more than one solid the warning is raised once, with the number of them all.
     /// </summary>
     internal static List<Shape> Walled(IReadOnlyList<Solid> solids, Func<Solid, Shape> wall)
@@ -616,7 +616,7 @@ public static partial class Shape3DExtensions
     /// The kernel's thick solid, which checks its size and makes it again with mitres if round joins failed at an apex
     /// (decisions 1918 and 1938), with an invalid one repaired only if the repair passes the same check of size; on success the
     /// kernel's warnings are raised (<c>offset.join-changed</c>). <paramref name="bend"/> is the kernel's note of a hollow bend tighter
-    /// than the thickness, where it couldn't build the wall (kernel decision 87501), or null; null too at a cone's apex, which has advice of its own.
+    /// than the thickness, where it couldn't build the wall (kernel decision 3995), or null; null too at a cone's apex, which has advice of its own.
     /// </summary>
     private static Result<ShapeWithHistory<Shape>> ThickSolid(Shape shape, List<Face> openings, double thickness, OffsetOptions options, string what,
                                                               out Diagnostic? bend)
@@ -711,7 +711,7 @@ public static partial class Shape3DExtensions
     // and refused, which the failure has already
     private static string KernelWhy<T>(Result<T> made) => made.Error is { } error && error.Code != DiagnosticCode.EngineFault && !made.TryGetInvalid(out _) ? error.Message + " " : "";
 
-    // The failure where an edge lies off a face (kernel decision 189901): the kernel's account first, as it says where, then the advice, but not at a sharp corner
+    // The failure where an edge lies off a face (kernel decision 3777): the kernel's account first, as it says where, then the advice, but not at a sharp corner
     // at a face's seam, where the account says what to do and another join fails as well
     private static ModelingException? OffAFace<T>(Result<T> made, string advice)
     {
@@ -723,7 +723,7 @@ public static partial class Shape3DExtensions
     }
 
     // Where the kernel's own account of a failure is the one given: no other join would mend it. Besides a face past its centre, a wall that
-    // would be several solids, and one that couldn't be checked (kernel decisions 89303 and 89307)
+    // would be several solids, and one that couldn't be checked (kernel decisions 4088 and 3889)
     private static bool PassedACentre<T>(Result<T> made) => made.Error?.Code is { } code
         && (code == OffsetDiagnostics.TooLarge || code == OffsetDiagnostics.FacesMeet || code == OffsetDiagnostics.FaceLeftOut
             || code == OffsetDiagnostics.NotConnectedShell || code == OffsetDiagnostics.Unverified);
@@ -820,7 +820,7 @@ public static partial class Shape3DExtensions
     }
 
     // The chamfer rule's tolerance for these edges on this shape. The search for the largest builds with it too (state false: nothing said), or
-    // the size it found might not build (decision 86108)
+    // the size it found might not build (decision 4055)
     private static Kerf.Fillets.ChamferOptions ChamferOptionsFor(Shape shape, List<Edge> edges, bool state, Kerf.Fillets.ChamferOptions? options = null)
     {
         var (feature, _) = ToleranceSizes.Of(edges.Select(e => (Shape)e));
@@ -832,7 +832,7 @@ public static partial class Shape3DExtensions
     }
 
     // The kernel's options for a fillet of a radius: the tolerance given, or the rule's for this radius on this shape (decision 3704),
-    // a default stated, but not by a search's tries (state false), which build with the same (decision 86108)
+    // a default stated, but not by a search's tries (state false), which build with the same (decision 4055)
     internal static Kerf.Fillets.FilletOptions FilletOptionsFor(Shape shape, double radius, double? tolerance, bool state)
     {
         var (part, extent) = ToleranceSizes.Of(shape);

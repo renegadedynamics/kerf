@@ -30,7 +30,7 @@ namespace Kerf.Engine.Topology.Tools;
 /// first one can differ.
 /// </para>
 /// <para>
-/// Kerf (decision 73003): at a vertex that several edges leave, OCCT takes the first of them in the wire, and where that one
+/// Kerf (decision 4060): at a vertex that several edges leave, OCCT takes the first of them in the wire, and where that one
 /// comes to an end the others are left out, though they can all be walked: a line up to a circle, reversed, gave the line
 /// alone. Without a face, such a wire is walked whole.
 /// </para>
@@ -47,7 +47,7 @@ internal sealed class WireExplorer
     private double _tolU;
     private double _tolV;
 
-    // Kerf (decision 73003): the edges in order and the place in them, where OCCT's walk would leave some out; else null
+    // Kerf (decision 4060): the edges in order and the place in them, where OCCT's walk would leave some out; else null
     private List<Edge>? _whole;
     private int _place;
     private bool _asOcct;
@@ -368,7 +368,7 @@ internal sealed class WireExplorer
         }
     }
 
-    // Kerf (decision 73003): whether OCCT's walk ends before the wire's edges do. It can only where some vertex has two edges
+    // Kerf (decision 4060): whether OCCT's walk ends before the wire's edges do. It can only where some vertex has two edges
     // leaving it, or two coming to it (which can be taken for the start)
     private static bool LeavesSomeOut(in Wire w)
     {
@@ -398,7 +398,7 @@ internal sealed class WireExplorer
         return edges > 0;
     }
 
-    // Kerf (decision 73003): every edge of the wire once, each from where the one before ends, from the vertex on (Hierholzer's
+    // Kerf (decision 4060): every edge of the wire once, each from where the one before ends, from the vertex on (Hierholzer's
     // way: walk until stuck, and put the loops left over in where they were passed); null where they can't be walked so. The
     // edges leaving a vertex are taken as they are in the wire, from the last where it is reversed, so that it runs back as it came;
     // degenerate ones first, as OCCT does

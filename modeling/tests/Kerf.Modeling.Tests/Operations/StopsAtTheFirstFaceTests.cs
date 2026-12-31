@@ -1,4 +1,4 @@
-// Where an extrusion, a revolution and a rib stop (lane PFA, decisions 81205, 81206, 81213 and 81214): each part of the profile at the first
+// Where an extrusion, a revolution and a rib stop (lane PFA, decisions 4025, 4026, 4033 and 4034): each part of the profile at the first
 // face it meets, nothing behind an obstacle, and a target that covers only part of the profile refused, or its face carried on
 using static Kerf.Modeling.Operations;
 using static Kerf.Modeling.Tests.Operations.PartFeatureWorlds;

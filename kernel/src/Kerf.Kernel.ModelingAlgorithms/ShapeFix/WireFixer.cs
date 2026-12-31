@@ -451,7 +451,7 @@ internal partial class WireFixer : RootFixer
             }
             reorderOK = !StatusReorder(ExtendStatus.Fail);
         }
-        // Kerf (decision 86901): and by their curves where their vertices can't tell
+        // Kerf (decision 4099): and by their curves where their vertices can't tell
         if (_fixReorderMode != 0 && reorderOK && OrderByCurves())
         {
             _statusReorder |= global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.DONE1);
@@ -676,7 +676,7 @@ internal partial class WireFixer : RootFixer
     /// has no jump. Returns true if the order changed.
     /// </summary>
     /// <remarks>
-    /// Kerf (decision 86901): a whole torus's four seam uses have one vertex, so by the vertices alone, as OCCT orders a wire,
+    /// Kerf (decision 4099): a whole torus's four seam uses have one vertex, so by the vertices alone, as OCCT orders a wire,
     /// they are in order whatever their order. Listed backwards, as a Boolean leaves them, <see cref="FixShifted"/> took each
     /// jump from one use to the next for a curve a period out and moved it, which turned the wire inside out.
     /// </remarks>
@@ -2815,7 +2815,7 @@ internal partial class WireFixer : RootFixer
         SurfaceAdaptor AS = new SurfaceAdaptor(s!);
 
         CurveOnSurface acs = new CurveOnSurface(ac, AS);
-        // Kerf (decision 83012): the surface is in the face's own frame and the edge's curve isn't, so the points go through
+        // Kerf (decision 3832): the surface is in the face's own frame and the edge's curve isn't, so the points go through
         // the face's placement; OCCT compares them as they are, and on a placed face takes one kind of loop for the other
         Point3D                   p1  = acs.Value(t1).Transformed(L.Transform);
         Point3D                   p2  = acs.Value(t2).Transformed(L.Transform);
@@ -2951,7 +2951,7 @@ internal partial class WireFixer : RootFixer
         SurfaceAdaptor AS = new SurfaceAdaptor(s!);
 
         CurveOnSurface acs = new CurveOnSurface(ac, AS);
-        // Kerf (decision 83012): the surface is in the face's own frame and the edge's curve isn't, so the points go through
+        // Kerf (decision 3832): the surface is in the face's own frame and the edge's curve isn't, so the points go through
         // the face's placement; OCCT compares them as they are, and on a placed face takes one kind of loop for the other
         Point3D                   p1  = acs.Value(t1).Transformed(L.Transform);
         Point3D                   p2  = acs.Value(t2).Transformed(L.Transform);

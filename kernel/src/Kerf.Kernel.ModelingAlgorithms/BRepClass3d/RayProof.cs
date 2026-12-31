@@ -71,7 +71,7 @@ internal sealed class SplinePatches
         return Of(face, surface is TrimmedSurface trimmed ? trimmed.BasisSurface : surface);
     }
 
-    /// <summary>The same of a surface given, which the face's own is made from with the same parameters (the one it is offset from, decision 198103).</summary>
+    /// <summary>The same of a surface given, which the face's own is made from with the same parameters (the one it is offset from, decision 3809).</summary>
     internal static SplinePatches? Of(in Face face, Surface? basis)
     {
         _ = Tool.Surface(face, out Placement location);

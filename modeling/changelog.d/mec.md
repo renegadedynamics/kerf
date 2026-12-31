@@ -1,7 +1,7 @@
 ### Fixed: fillets at corners of four edges and more (lane MEC)
 
 - **Fixed: `Fillet` of two or more edges that meet at a corner of four edges or more, such as a pyramid's tip, filled
-  the corner with a smooth patch that wasn't the round** (kernel decisions 87301 to 87313). It was valid, typically 0.12
+  the corner with a smooth patch that wasn't the round** (kernel decisions 3936 to 3948). It was valid, typically 0.12
   of the radius off, and nothing said so. **Every edge rounded by one radius now leaves the ball's skin; anything else
   leaves the mitre:**
   - **The ball's skin,** between flat faces, is pieces of ball and of cylinder of that radius, and a single piece of

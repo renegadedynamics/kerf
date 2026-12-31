@@ -14,7 +14,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepOffset;
 
 /// <summary>
-/// Faces moved, and drafted, where the solid's faces, edges or corners change on the way (decisions 88301 and 88302): past a notch or a hole, off a
+/// Faces moved, and drafted, where the solid's faces, edges or corners change on the way (decisions 3923 and 3924): past a notch or a hole, off a
 /// corner another face in its plane shares, a piece of a split face. Each against a volume worked out here.
 /// </summary>
 public class FacesThroughTests(ITestOutputHelper output)

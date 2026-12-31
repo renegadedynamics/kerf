@@ -1,4 +1,4 @@
-// Lofts that overlap themselves at an edge, a corner or a crease (kernel decision 82401, placeholder): refused in words
+// Lofts that overlap themselves at an edge, a corner or a crease (kernel decision 3922, placeholder): refused in words
 // that say so, where they built as valid before; and their near misses, which must go on building. The overlaps and
 // clearances quoted were measured apart from the kernel's check: in the path's plane, between the outlines of the two
 // legs, or on slices square to the crease.

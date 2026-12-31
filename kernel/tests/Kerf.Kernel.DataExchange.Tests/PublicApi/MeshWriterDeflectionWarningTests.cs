@@ -40,7 +40,7 @@ public class MeshWriterDeflectionWarningTests
     }
 
     // A cylinder of radius 10 and height 40 whose top edge's curve is a circle of radius 10.05, with that said as its tolerance:
-    // the side's mesh follows its edge, 0.05 from the surface, however it is refined (decision 84401)
+    // the side's mesh follows its edge, 0.05 from the surface, however it is refined (decision 3949)
     private static Shape LooseCylinder()
     {
         Shape cylinder = new Copy(new ApiMakeCylinder(10, 40).Shape()).InternalShape();

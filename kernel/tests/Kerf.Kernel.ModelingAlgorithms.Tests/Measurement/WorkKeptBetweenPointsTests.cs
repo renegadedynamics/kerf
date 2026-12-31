@@ -1,5 +1,5 @@
-// Kerf: tests of the work a distance leaves out and of what is kept from one point or line to the next (decisions 84201 to
-// 84203): counts of the work, not times, and the same bits as a tool made afresh.
+// Kerf: tests of the work a distance leaves out and of what is kept from one point or line to the next (decisions 4106 to
+// 4108): counts of the work, not times, and the same bits as a tool made afresh.
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Collections.Immutable;
@@ -156,7 +156,7 @@ public class WorkKeptBetweenPointsTests
     [InlineData(3, 2.4)]
     public void A_crossing_inside_both_faces_is_never_proved_away(double turns, double at)
     {
-        // Decision 84205: the rod dips 0.3 into the band's middle, in its first turn or a later one, and each one's boundary is
+        // Decision 4110: the rod dips 0.3 into the band's middle, in its first turn or a later one, and each one's boundary is
         // more than 0.3 from the other. Distance itself finds the crossing later, by a section, so the search is asked here
         double angle = 2 * Math.PI * at;
         var across = new Direction3D(-Math.Sin(angle), Math.Cos(angle), 0);

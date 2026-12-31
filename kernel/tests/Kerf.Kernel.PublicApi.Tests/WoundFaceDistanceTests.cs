@@ -9,7 +9,7 @@ namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
 /// Distances to a cylinder's face that goes round more than once, where the nearest point is past its first turn (decision
-/// 84205), against a search of the band's points that uses nothing of Kerf's.
+/// 4110), against a search of the band's points that uses nothing of Kerf's.
 /// </summary>
 public class WoundFaceDistanceTests
 {

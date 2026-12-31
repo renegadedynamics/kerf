@@ -348,7 +348,7 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
 
     /// <summary>
     /// The same face's area and volume: the pcurve that dips past the surface's knot is why it is integrated along, as before kernel
-    /// decision 89216. Across, its area came to 10487.936 and was said to be within 4e-10 of itself. The figure is another
+    /// decision 4097. Across, its area came to 10487.936 and was said to be within 4e-10 of itself. The figure is another
     /// integration's, by 24 Gauss points on every piece of the boundary between the knots of either.
     /// </summary>
     [Theory]

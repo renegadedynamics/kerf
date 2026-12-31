@@ -38,7 +38,7 @@ public sealed class ModelHistory
     private Traced? _traces;
     // Whether the operation takes away what it makes others from (a fillet, a chamfer, an offset, a draft): a chain then keeps
     // both, that it is gone and what it made. The kernel's own chain keeps one of the two, as OCCT's, and a Boolean's record is
-    // chained so (kernel decision 74001)
+    // chained so (kernel decision 3894)
     private readonly bool _keepsMakers;
 
     private sealed record Traced(ShapeTrace Before, ShapeTrace Brought);
@@ -98,7 +98,7 @@ public sealed class ModelHistory
     /// A sub-shape is removed only where the algorithm says so (<paramref name="removed"/>) and it is neither still in
     /// <paramref name="result"/> nor modified. One the algorithm says nothing of, that isn't in the result, is left out of
     /// the record, so <see cref="Unaccounted"/> finds it: its fate isn't known. It was called removed before (kernel
-    /// decision 74004), which hid what an algorithm failed to say. An algorithm that throws when asked about a kind it doesn't
+    /// decision 3897), which hid what an algorithm failed to say. An algorithm that throws when asked about a kind it doesn't
     /// track is taken to have no answer for it.
     /// </remarks>
     internal static ModelHistory FromAlgorithm(Func<Shape, IEnumerable<Shape>> modified,
@@ -516,7 +516,7 @@ public sealed class ModelHistory
 
     // The kernel's chain, as OCCT's, calls a shape removed once all that was generated from it is gone, though the shape itself may
     // stand: the bottom of a hollowed box whose cavity is filled again. Here it is removed only if one of the two records says so,
-    // where it was still there for the later step to start from, or stands as what it was rebuilt into (kernel decision 74001).
+    // where it was still there for the later step to start from, or stands as what it was rebuilt into (kernel decision 3894).
     // One the earlier step left behind without saying so stays removed
     private ShapeHistory WithoutFalseRemovals(ShapeHistory chained, ModelHistory later)
     {

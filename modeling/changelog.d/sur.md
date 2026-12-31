@@ -14,7 +14,7 @@
   and `UntrimFace(face)` does so on a copy of a face, a solid's as well. Refused (`construction.untrim-failed`) where
   there is no hole, or another face uses the hole's edge, stands in it or touches what would fill it.
 - **Where a round surface's seam lies makes no difference** to what is split or filled, but for the limits below.
-- **Limits, each refused with a message** (kernel decisions 189501 to 189505): splitting a round face so that a piece winds
+- **Limits, each refused with a message** (kernel decisions 4132 to 4136): splitting a round face so that a piece winds
   more than once about it (two helices round a tube); a ring through a sphere's pole that runs along the seam there; a
   crossing that all but touches itself (on a part of size 10, within about 1e-2); filling a hole that a seam crosses more
   than once, or a torus's over both its seams; splitting a loft that closes on itself without being periodic, solids of one

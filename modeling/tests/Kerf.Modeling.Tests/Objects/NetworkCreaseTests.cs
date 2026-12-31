@@ -1,4 +1,4 @@
-// Creases of a network surface built exactly (decisions 84101 to 84103; issues 151 and 152): the warning that says so,
+// Creases of a network surface built exactly (decisions 3981 to 3983; issues 151 and 152): the warning that says so,
 // the refusals that say why, and the smooth law that takes them out by default. The surface made before 0.14, creased, is
 // asked for through the kernel's internal switch (GordonSmoothing.Asked).
 using Kerf.Construction;
@@ -380,7 +380,7 @@ public class NetworkCreaseTests(ITestOutputHelper output)
         int start = FaceFoldProof.s_proofs;
         var network = NetworkSurface.Make(sections, rails).Value;
         var surface = SurfaceOf(network);
-        // The proof made before the smooth surface took the creased one's place is the one its sheet needs (decision 95452)
+        // The proof made before the smooth surface took the creased one's place is the one its sheet needs (decision 4115)
         Assert.Equal(1, FaceFoldProof.s_proofs - start);
         var kept = Surfaces.Folds(surface, surface.Bounds);
         Assert.Equal(1, FaceFoldProof.s_proofs - start);
@@ -932,7 +932,7 @@ public class NetworkCreaseTests(ITestOutputHelper output)
     [InlineData("rational")]
     public void The_measures_own_evaluation_is_the_kernels(string which)
     {
-        // The measures sum only the poles that count, and keep the sums along a line (decision 84109): the same surface, at
+        // The measures sum only the poles that count, and keep the sums along a line (decision 3989): the same surface, at
         // its knots and ends too, whichever way the points come
         var (sections, rails) = which == "rational" ? Arcs(Torus, 180, 90, 5, 6) : Nose(1);
         var surface = SurfaceOf(By(which == "creased" ? GordonLaw.Linear : null, () => NetworkSurface.Make(sections, rails)).Value);

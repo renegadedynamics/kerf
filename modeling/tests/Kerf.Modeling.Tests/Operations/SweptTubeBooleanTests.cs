@@ -29,7 +29,7 @@ public class SweptTubeBooleanTests
 
     // Tubes bent at 24 and 24.5: each cut removed nothing, a success, as the result's vertex of 0.25 took the check's depth to
     // 2.5 in walls 3 thick (kernel decision 2433). The cuts are still wrong after the retries, so they fail, saying where the
-    // faces cross and aren't divided (kernel decision 84802)
+    // faces cross and aren't divided (kernel decision 3779)
     [Fact]
     public void Cuts_of_tubes_bent_at_24_and_24_5_that_remove_nothing_fail()
     {

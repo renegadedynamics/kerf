@@ -175,7 +175,7 @@ internal sealed class ThePolyhedronOfHInter
     }
 
     /// <summary>
-    /// Kerf (decision 84203): <see cref="ComponentsBounding"/> sorted in <see cref="Bounding"/>, on the first call: a line in
+    /// Kerf (decision 4108): <see cref="ComponentsBounding"/> sorted in <see cref="Bounding"/>, on the first call: a line in
     /// several pieces, and a polyhedron kept for the next line, asked for the same sort each time.
     /// </summary>
     public BoundSortBox SortedBoxes()
@@ -189,7 +189,7 @@ internal sealed class ThePolyhedronOfHInter
         return _sortedBoxes;
     }
 
-    /// <summary>Kerf: the polyhedra made on this thread, for the tests (decision 84203).</summary>
+    /// <summary>Kerf: the polyhedra made on this thread, for the tests (decision 4108).</summary>
     [ThreadStatic]
     internal static int s_made;
 

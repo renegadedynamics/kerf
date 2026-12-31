@@ -54,7 +54,7 @@ internal sealed class DataStructureOfDelaun : Transient
     /// <see cref="Delaun.PolygonWorkPerLink"/>).</summary>
     public bool InProportion { get; set; }
 
-    /// <summary>Kerf: what counts the work of a mesh that may be tried again, or is (decision 84406); null for others.</summary>
+    /// <summary>Kerf: what counts the work of a mesh that may be tried again, or is (decision 3954); null for others.</summary>
     public Tools.MeshWork? Work { get; set; }
 
     private long _steps, _vain;

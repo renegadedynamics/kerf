@@ -16,9 +16,9 @@ namespace Kerf.Fillets;
 internal static partial class FilletLimits
 {
     /// <summary>
-    /// The warnings on a chamfer that runs on past an end of its edge, past every wall the edge ends at there (decision 87802): a
+    /// The warnings on a chamfer that runs on past an end of its edge, past every wall the edge ends at there (decision 3784): a
     /// corner of the chamfer's face, or of the patch filled in at that end, is behind them all, or for a concave edge in front of them all. Not where it goes on to the next side of what
-    /// stands there, or to the face's own end beyond them, and ends at it (decision 87808). Looks only at ends at walls, which the builder noted, so other chamfers pay nothing.
+    /// stands there, or to the face's own end beyond them, and ends at it (decision 3790). Looks only at ends at walls, which the builder noted, so other chamfers pay nothing.
     /// </summary>
     public static IEnumerable<Diagnostic> PastEdgeEnds(Shape shape, MakeChamfer chamfer)
     {
@@ -43,7 +43,7 @@ internal static partial class FilletLimits
 
     /// <summary>
     /// The warnings on an end of a blended edge that was closed with a fitted patch which cuts into the part, or for an outside edge stands out of it
-    /// (decision 87807). What fills an inside edge lies in front of both faces beside it, and what is cut from an outside one behind them, up to the last
+    /// (decision 3789). What fills an inside edge lies in front of both faces beside it, and what is cut from an outside one behind them, up to the last
     /// corner of its patch: so a corner on the wrong side of either, by more than its own tolerance and <see cref="PastWallBy"/>, is no end
     /// of that blend. A patch that lies on a face the edge ends at does no harm however far it reaches: it has no room between it and that face, so nothing is
     /// added or taken by it. Asks only at ends where one edge ends and a patch was made, so others pay a lookup. An edge already said to run on past its end
@@ -108,7 +108,7 @@ internal static partial class FilletLimits
     }
 
     /// <summary>
-    /// What is said of a blend that went on past an end of its edge into the rest of that edge, which wasn't asked for (decision 95008): a notch breaks an
+    /// What is said of a blend that went on past an end of its edge into the rest of that edge, which wasn't asked for (decision 3882): a notch breaks an
     /// edge in two, and one it is shallower than goes on behind it. An edge between the same two surfaces as one asked for that lost a point past that one's
     /// end is the rest of it, if it turns the same way: where two blocks meet at a corner,
     /// one's edge may go on as an inside edge of the other. The points another edge asked for reaches are that one's to take. A failure where a face of the
@@ -170,7 +170,7 @@ internal static partial class FilletLimits
             && Math.Abs(new Vector3D(Tool.Pnt(a.AllVertices()[0]), Tool.Pnt(b.AllVertices()[0])).Dot(new Vector3D(n))) <= 10 * Tolerance);
 
     /// <summary>
-    /// Whether a point is of a notch in a circle at the end of an arc asked for (decision 95009), as of a keyway in a shaft's rim: the walls the arcs on its
+    /// Whether a point is of a notch in a circle at the end of an arc asked for (decision 3883), as of a keyway in a shaft's rim: the walls the arcs on its
     /// two sides end at look out at each other over it, and the point's face is one of those walls, one smooth from them, or the floor they stand on. Nothing
     /// there is past an end where both arcs were asked for, nor as far as the middle where one was: whether the other arc lost any of itself is asked by
     /// <see cref="TakesTheRest"/>. An arc's end that was closed by a patch is one the blend's own face doesn't come to, and its result may be wrong there: it's still said.
@@ -393,7 +393,7 @@ internal static partial class FilletLimits
     }
 
     // The faces at the ends of a straight edge between two planes that a blend reaching so far from it on each ends at one after another: on both planes the border goes
-    // further and further in from the edge until it is out of the blend's reach, so that each line of the blend along the edge meets one of them only (87808). First is the one the edge itself ends at,
+    // further and further in from the edge until it is out of the blend's reach, so that each line of the blend along the edge meets one of them only (3790). First is the one the edge itself ends at,
     // and Turn which way its foot bends (1 where it stands on the plane), 0 on a plane whose border goes off the other way
     private static IEnumerable<(Vertex End, Face Wall, bool First, int Turn)> EndingInTurn(Neighbours neighbours, Edge edge, Func<Face, double> reaching)
     {

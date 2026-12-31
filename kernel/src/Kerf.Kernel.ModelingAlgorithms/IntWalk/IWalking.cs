@@ -1723,7 +1723,7 @@ internal class IWalking<TheIWFunction, TheIWLine>
                                     }
                                     else
                                     {
-                                        // Kerf (decision 84805): the line was cut at a stop point already marked, and ends on
+                                        // Kerf (decision 3782): the line was cut at a stop point already marked, and ends on
                                         // it. OCCT leaves here whatever point was last looked at, another line's end, and the
                                         // line ended there, 3.0 away on a ring of 1.5
                                         psol.SetValue(func.Point(), _reversed, uVap[1], uVap[2]);
@@ -2365,7 +2365,7 @@ internal class IWalking<TheIWFunction, TheIWLine>
                                     }
                                     else
                                     {
-                                        // Kerf (decision 84805): the line was cut at a stop point already marked, and ends on
+                                        // Kerf (decision 3782): the line was cut at a stop point already marked, and ends on
                                         // it. OCCT leaves here whatever point was last looked at, another line's end, and the
                                         // line ended there, 3.0 away on a ring of 1.5
                                         psol.SetValue(func.Point(), _reversed, uvap[1], uvap[2]);

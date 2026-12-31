@@ -11,8 +11,8 @@ using Xunit;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
-// Round 4 (27 Dec): what the third review found, with the features beside the edges held by one check for every radius (decisions 86101
-// and 81116); the cases of SolidCore that the S-curve got wrong; and the radius read off the part along its edge
+// Round 4 (27 Dec): what the third review found, with the features beside the edges held by one check for every radius (decisions 4048
+// and 4176); the cases of SolidCore that the S-curve got wrong; and the radius read off the part along its edge
 public partial class VariableFilletTests
 {
     // Lost in silence before: the part's own round came out, the feature gone
@@ -405,7 +405,7 @@ public partial class VariableFilletTests
         }, t => Said(law, t), 2e-5, 100);
     }
 
-    /// <summary>A pocket or a hole that a law's round reaches is cut through it, as by a constant radius (decision 86101), and a post is refused.</summary>
+    /// <summary>A pocket or a hole that a law's round reaches is cut through it, as by a constant radius (decision 4048), and a post is refused.</summary>
     [Theory]
     [InlineData("hole", "linear")]
     [InlineData("hole", "smooth")]

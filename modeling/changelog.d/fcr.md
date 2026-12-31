@@ -1,7 +1,7 @@
 ### Fixed: fillet corners that were quietly the wrong shape (lane FCR)
 
 - **Fixed: `Fillet` of two edges that meet at a corner could fill the corner with a patch instead of the round** (kernel
-  decisions 86501 to 86508). The solid was valid, and nothing said so. It happened with an edge longer than about 30 to
+  decisions 3839 to 3846). The solid was valid, and nothing said so. It happened with an edge longer than about 30 to
   50 radii ending under a curved top, with unequal radii under a cylinder, and on fitted surfaces with creases. A block 10 wide and 50 deep under a
   curved top, with a top edge and the upright edge at its end rounded by 1, lost 3.827 mm³ where 3.949 is right.
 - **Fixed: some of these were refused** ("Not closed", "Bad orientation") where the two rounds touch the third edge

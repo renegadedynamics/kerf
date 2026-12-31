@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace Kerf.Modeling;
 
-/// <summary>Frames measured off a part's faces (lane PFA, decision 81212): the plane that touches one at a point, and the plane midway between two.</summary>
+/// <summary>Frames measured off a part's faces (lane PFA, decision 4032): the plane that touches one at a point, and the plane midway between two.</summary>
 public static class DatumFrames
 {
     extension(Frame3D)

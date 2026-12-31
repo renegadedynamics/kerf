@@ -6,7 +6,7 @@ using Kerf.Topology;
 
 namespace Kerf.Engine.Fillets;
 
-// Kerf (decision 95103), not a port. A round or chamfer along an arc between a plane and a cylinder or a cone is a torus or a cone in closed form, cut where
+// Kerf (decision 3963), not a port. A round or chamfer along an arc between a plane and a cylinder or a cone is a torus or a cone in closed form, cut where
 // its contacts leave their faces, and the rest walked on from the cut. Where a face ends within the arc the walk can start with its ball on the
 // face's corner, or where the two faces are tangent, and fail: as over the round of a bracket's front edge at exactly 90 degrees, though not at 89.99,
 // where the edge is an ellipse and is walked all along. So where a contour has failed with such an arc in it, the arcs are walked too.

@@ -1,5 +1,5 @@
 // A mesh is closed, wound one way, and within the deflection asked, or says that it isn't, with the true figure (kernel,
-// decisions 84401 to 84405; issues 149, 178 and 131, and internal edges on a sphere or a torus). Each figure is measured here
+// decisions 3949 to 3953; issues 149, 178 and 131, and internal edges on a sphere or a torus). Each figure is measured here
 // apart from the mesher's own check: from the turned part's profile, and by volume.
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Construction.Library;
@@ -20,7 +20,7 @@ public class MeshStraysTests
 {
     private const string Code = "mesh.deflection-exceeded";
 
-    // looseToAsked: a face with loose edges made again to the deflection asked, as by default; most tests here turn it off, to look at the coarser mesh and its warning (decision 84401)
+    // looseToAsked: a face with loose edges made again to the deflection asked, as by default; most tests here turn it off, to look at the coarser mesh and its warning (decision 3949)
     private static Result<ShapeMesh> Meshed(Shape shape, double deflection, double degrees = 15, bool looseToAsked = false) =>
         shape.Mesh(new MeshOptions { LinearDeflection = deflection, AngularDeflection = Angle.FromDegrees(degrees), LooseFacesToAsked = looseToAsked });
 
@@ -814,7 +814,7 @@ public class MeshStraysTests
     {
         // The top of a prism with the outline of one a little smaller on it, whole or but for one edge: what a Boolean can leave
         // where two prisms' ends lie so near. The nodes of the two can be one, and the outline as the triangulator's links have it
-        // is then no closed line, so the face was left out, though its mesh was sound (decision 84450)
+        // is then no closed line, so the face was left out, though its mesh was sound (decision 3955)
         Part part = RoundedPrism(0);
         Shape solid = part.Shape.Solids()[0];
         Face top = solid.Faces().Single(f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane && f.Edges().All(e => Math.Abs(e.PositionAt(0.5).Z - 5) < 1e-9));
@@ -874,7 +874,7 @@ public class MeshStraysTests
     public void Triangles_folded_about_internal_edges_are_kept_and_said_where_the_face_would_have_none()
     {
         // A round post with one on it that dips in from its circle fifteen times by 0.001. The sum leaves internal edges on a flat
-        // face, whose mesh is folded and can't be made again: the face was left out, a sixth of the part's volume (decision 84453)
+        // face, whose mesh is folded and can't be made again: the face was left out, a sixth of the part's volume (decision 3958)
         const double radius = 4.455987572882319;
         Point3D At(double angle)
         {

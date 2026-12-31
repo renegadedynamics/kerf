@@ -153,7 +153,7 @@ public class OffsetScaledRetryTests(Xunit.Abstractions.ITestOutputHelper output)
 
     // At 10 across or more a failure is retried too (decision 3554), once, checked; unchecked it never is (the result is the
     // engine's, as asked), and never where the first run succeeds. A box with every edge rounded by 2, walled by 1
-    // outside (inside it is made, decision 75003), comes out shut at its own size and on its copy, and CHE900's offset outwards
+    // outside (inside it is made, decision 3998), comes out shut at its own size and on its copy, and CHE900's offset outwards
     // isn't valid on either: refused as before, the note after the failure
     [Theory]
     [InlineData(1.0, 1.0)]

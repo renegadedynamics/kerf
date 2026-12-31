@@ -85,7 +85,7 @@ internal class MeshShapeVisitor : ShapeVisitor
         }
     }
 
-    // Kerf (decision 84405): ShapeAnalysis' outer wire, the first of no negative area in the parameters or else the last, unless
+    // Kerf (decision 3953): ShapeAnalysis' outer wire, the first of no negative area in the parameters or else the last, unless
     // another of the face's wires bounds it. That area joins each edge to the next in the wire's list, so a sound outer wire
     // whose edges aren't listed in turn, as a Boolean leaves one, can come out negative, and a wire of internal edges, which
     // bounds nothing, was then meshed as the face's outline. Where the wire found bounds nothing, or bounds a hole, the first

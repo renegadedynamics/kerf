@@ -13,7 +13,7 @@ using EngineFuse = Kerf.Engine.Booleans.Api.Fuse;
 
 namespace Kerf.Fillets;
 
-// The foot of a round boss on a flat that isn't wide enough for it (lane RCF; decision 88704), as a boss in the middle of a bar as wide as the
+// The foot of a round boss on a flat that isn't wide enough for it (lane RCF; decision 4064), as a boss in the middle of a bar as wide as the
 // boss: the foot is arcs, whose round or chamfer runs off the flat before the arc ends. What is added is the whole circle's, turned, in common with
 // what stands over the flat: each wall at the flat's edge carried straight up, as a round is ended at a face. ChFi3d ends one such arc right
 // where the side is tangent to the boss, and not two that meet there, nor one whose contact leaves the flat past the first edge of its chain.
@@ -47,12 +47,12 @@ internal static partial class FilletLimits
     public static bool AreArcs(IReadOnlyList<Edge> chain) =>
         chain.Count > 0 && chain.All(static e => !Tool.Degenerated(e) && new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle && e.AllVertices().Length == 2);
 
-    // Or a whole circle, whose one vertex is where the flat's edge touches it (decision 88716)
+    // Or a whole circle, whose one vertex is where the flat's edge touches it (decision 4076)
     private static bool AreFeet(IReadOnlyList<Edge> chain) =>
         chain.Count > 0 && chain.All(static e => !Tool.Degenerated(e) && new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle && e.AllVertices().Length is 1 or 2);
 
     /// <summary>Whether one of the edges is a whole circle whose one vertex is on another edge of the flat it stands on, as the foot of a boss that
-    /// touches a wall at the boss's seam: ChFi3d can't read the ends of a round there (decision 88716).</summary>
+    /// touches a wall at the boss's seam: ChFi3d can't read the ends of a round there (decision 4076).</summary>
     public static bool ClosedAtTouch(Shape shape, IReadOnlyList<Edge> chain)
     {
         if (!chain.Any(static e => !Tool.Degenerated(e) && WholeCircle(e, new EdgeCurveAdaptor(e))))
@@ -126,7 +126,7 @@ internal static partial class FilletLimits
                 {
                     return null;
                 }
-                // Beside a whole circle only what touches it: a flat narrower than what is asked for is too narrow, as anywhere (decision 88716)
+                // Beside a whole circle only what touches it: a flat narrower than what is asked for is too narrow, as anywhere (decision 4076)
                 if (arcs.Any(static a => a.AllVertices().Length == 1) && (off.Value > rim.Radius + 10 * Tolerance || inwards))
                 {
                     return null;

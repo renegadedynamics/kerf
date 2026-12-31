@@ -4,7 +4,7 @@ namespace Kerf.Modeling;
 
 /// <summary>
 /// Two faces looked at for going through one another, where <c>Enclose</c>'s section found no crossing: the kernel's section can miss one and still
-/// say that it succeeded (kernel decision 95359). What it finds is shown by points of the two faces; that it finds nothing proves nothing.
+/// say that it succeeded (kernel decision 4019). What it finds is shown by points of the two faces; that it finds nothing proves nothing.
 /// </summary>
 /// <remarks>
 /// Points of each face, 49 each way and closer together towards its ends, are followed to their nearest points on the other, and the side of the other they lie

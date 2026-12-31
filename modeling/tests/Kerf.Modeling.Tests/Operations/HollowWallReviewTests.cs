@@ -1,4 +1,4 @@
-// Right hollows that the checks of kernel decisions 87904 to 87909 refused once, and wrong ones that passed them. Each volume is
+// Right hollows that the checks of kernel decisions 3901 to 3906 refused once, and wrong ones that passed them. Each volume is
 // worked out by hand.
 using Kerf.Offsets;
 using static Kerf.Modeling.Operations;
@@ -18,7 +18,7 @@ public class HollowWallReviewTests
     private static Face At(Part part, char axis, double at) => part.Faces().Single(f => f.GeometryKind == GeometryKind.Plane && Math.Abs(axis == 'x' ? f.NormalAt().X : axis == 'y' ? f.NormalAt().Y : f.NormalAt().Z) > 0.9
         && f.Vertices().All(v => Math.Abs((axis == 'x' ? v.Center().X : axis == 'y' ? v.Center().Y : v.Center().Z) - at) < 1e-6));
 
-    // ---- right ones, which decision 87904's measure of the wall's edges must let through ----
+    // ---- right ones, which decision 3901's measure of the wall's edges must let through ----
 
     // The area of a circle of radius r cut off at x = a
     private static double Cut(double r, double a) => Math.PI * r * r - (r * r * Math.Acos(a / r) - a * Math.Sqrt(r * r - a * a));
@@ -41,7 +41,7 @@ public class HollowWallReviewTests
     }
 
     // A block with a square boss, open at one side of the boss: the wall under the block's top ends at the opening's surface
-    // (decision 87907), so the room at the boss's foot reaches the opening nearer that top's edge than the thickness
+    // (decision 3904), so the room at the boss's foot reaches the opening nearer that top's edge than the thickness
     [Theory]
     [InlineData(4.5, 6, 2.0)]
     [InlineData(6, 8, 2.2)]
@@ -108,7 +108,7 @@ public class HollowWallReviewTests
     // ---- wrong ones, which passed with nothing said ----
 
     // A block with two pockets, hollowed inwards with nothing open: its room comes out inside out, so the hollow has more
-    // material than the solid, 25782.32 of 24479.5. Decision 87909
+    // material than the solid, 25782.32 of 24479.5. Decision 3906
     [Fact]
     public void A_closed_hollow_has_less_material_than_its_solid()
     {

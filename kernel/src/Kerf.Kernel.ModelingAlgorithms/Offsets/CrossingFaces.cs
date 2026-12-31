@@ -19,7 +19,7 @@ namespace Kerf.Offsets;
 
 /// <summary>
 /// Whether two faces of a result go through each other where neither the validity check nor the operation looked
-/// (decision 88205): the validity check looks at each face by itself.
+/// (decision 3799): the validity check looks at each face by itself.
 /// </summary>
 /// <remarks>
 /// <para>Two faces of one solid (or of one shell that is in none) are asked unless they came as they are from one body of the

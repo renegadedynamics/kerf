@@ -36,7 +36,7 @@ internal sealed class HInter
     internal Dictionary<(double U1, double V1, double U2, double V2), ThePolyhedronOfHInter>? Polyhedra { get; set; }
 
     /// <summary>
-    /// Kerf (decision 84203): polyhedra of this surface already built for lines, by cells and parameter range, to reuse for the
+    /// Kerf (decision 4108): polyhedra of this surface already built for lines, by cells and parameter range, to reuse for the
     /// next line, as <see cref="Polyhedra"/>. A range cut to the line (a surface without an end) is seldom asked for again:
     /// the caller sets this only for a surface with ends.
     /// </summary>

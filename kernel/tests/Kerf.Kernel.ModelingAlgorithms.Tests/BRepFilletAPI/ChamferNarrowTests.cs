@@ -13,7 +13,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
-/// Chamfers on faces too narrow for them (lane CRN2; the owner's ruling of 28 December 2026, decision 89621). Parts stand on z = 0, and the edge chamfered is
+/// Chamfers on faces too narrow for them (lane CRN2; the owner's ruling of 28 December 2026, decision 3819). Parts stand on z = 0, and the edge chamfered is
 /// the one along y = 0 at their top but where said. Volumes are the section's, integrated along the edge.
 /// </summary>
 public class ChamferNarrowTests
@@ -266,7 +266,7 @@ public class ChamferNarrowTests
     private static Edge[] Top(Shape part) => [part.AllEdges().First(static e => e.AllVertices().All(static v => Math.Abs(v.Point.Y) < 1e-9 && v.Point.Z > 11.9))];
 
     // Two flats at a right angle, the lying one's front face narrowing to 1: its front edge chamfered with the root, which ends there too, and the front's other edge left sharp.
-    // The face runs out, and is said once; the corner is as the convex edge chamfered first and the root over it, not a patch (decision 95102)
+    // The face runs out, and is said once; the corner is as the convex edge chamfered first and the root over it, not a patch (decision 3962)
     [Fact]
     public void A_corner_of_both_kinds_beside_a_face_that_runs_out_is_built_in_turn()
     {
@@ -762,7 +762,7 @@ public class ChamferNarrowTests
     }
 
     // A rib's foot and a hole's rim 2 apart, level with the rib's end: at more than 1 their contacts cross on the flat, but the foot's chamfer ends at its corner's, before
-    // it comes to the rim's, and each is as it is alone (decision 88712). That's not a face that has run out
+    // it comes to the rim's, and each is as it is alone (decision 4072). That's not a face that has run out
     [Theory]
     [InlineData(1.01)]
     [InlineData(1.1)]

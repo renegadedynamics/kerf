@@ -7,7 +7,7 @@ namespace Kerf.Modeling.Tests.Topology;
 
 /// <summary>
 /// Blocks with square notches, every edge of the top and each notch's inner upright rounded in one call, with a dimple or a hole beside one of the edges. Right is the
-/// same block without the hollow, less what the round leaves of it. Outer uprights nobody asked for were rounded too, without a word (kernel decision 95274).
+/// same block without the hollow, less what the round leaves of it. Outer uprights nobody asked for were rounded too, without a word (kernel decision 4087).
 /// </summary>
 public class FilletNotchedBlocksTests
 {

@@ -47,7 +47,7 @@ internal sealed class Generator
     private bool _mutableInput;
 
     /// <summary>
-    /// Kerf (decision 86403): the edges between sections on planes, cylinders and cones as lines run by their length, as a
+    /// Kerf (decision 3916): the edges between sections on planes, cylinders and cones as lines run by their length, as a
     /// primitive's are; off, OCCT's Beziers over [0, 1], which a mitred offset can't carry on past their ends.
     /// </summary>
     internal bool LinesByLength { get; init; }
@@ -558,7 +558,7 @@ internal sealed class Generator
 
     //=================================================================================================
 
-    // Kerf (decision 86403): the line between two points, over its length from the first; OCCT's Bezier where not asked for, or for points in one place
+    // Kerf (decision 3916): the line between two points, over its length from the first; OCCT's Bezier where not asked for, or for points in one place
     private Curve3D Straight(Point3D from, Point3D to, out double length)
     {
         length = from.DistanceTo(to);
@@ -573,7 +573,7 @@ internal sealed class Generator
         return new LineCurve3D(from, new Direction3D(new Vector3D(from, to)));
     }
 
-    // Kerf (decision 86403): the curve of an edge between two sections on a face's surface, up it at u from v = f2 to l2 over the
+    // Kerf (decision 3916): the curve of an edge between two sections on a face's surface, up it at u from v = f2 to l2 over the
     // edge's own range: a line where that is as long as the way (a plane's, cylinder's or cone's edge, or a ruled face's over its own
     // range), so that a mitred offset can carry it on; else a segment
     private Curve2D Along(in Edge edge, double u, double f2, double l2, bool ruled = false)
@@ -956,7 +956,7 @@ internal sealed class Generator
                         else
                         {
                             // particular case : it is required to calculate the curve 3d
-                            // Kerf (decision 86403): a line by its length where asked for, as a primitive's; OCCT's is a Bezier over [0, 1]
+                            // Kerf (decision 3916): a line by its length where asked for, as a primitive's; OCCT's is a Bezier over [0, 1]
                             cc = Straight(Tool.Pnt(v1f), Tool.Pnt(v2f), out last);
                         }
                         b.MakeEdge(ref edge3, cc, global::Kerf.Engine.Foundation.Precision.Confusion());
@@ -1005,7 +1005,7 @@ internal sealed class Generator
                         else
                         {
                             // particular case : it is required to calculate the curve 3d
-                            // Kerf (decision 86403): a line by its length where asked for, as a primitive's; OCCT's is a Bezier over [0, 1]
+                            // Kerf (decision 3916): a line by its length where asked for, as a primitive's; OCCT's is a Bezier over [0, 1]
                             cc = Straight(Tool.Pnt(v1l), Tool.Pnt(v2l), out last);
                         }
                         b.MakeEdge(ref edge4, cc, global::Kerf.Engine.Foundation.Precision.Confusion());
@@ -1088,7 +1088,7 @@ internal sealed class Generator
                     }
                     else
                     {
-                        // Kerf (decision 86403): an edge a plane, cylinder or cone beside made runs by its length, not over the surface's range
+                        // Kerf (decision 3916): an edge a plane, cylinder or cone beside made runs by its length, not over the surface's range
                         b.UpdateEdge(edge3, Along(edge3, f1, f2, l2, ruled: true), face, t);
                         b.UpdateEdge(edge4, Along(edge4, l1, f2, l2, ruled: true), face, t);
                     }

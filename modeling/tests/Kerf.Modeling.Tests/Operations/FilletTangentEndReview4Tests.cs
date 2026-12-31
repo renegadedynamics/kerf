@@ -4,7 +4,7 @@ using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests.Operations;
 
-/// <summary>The fourth review of lane RCF: holes under a round that decision 88712 doesn't count, a convex edge and a concave one in one call. All are older than the lane.</summary>
+/// <summary>The fourth review of lane RCF: holes under a round that decision 4072 doesn't count, a convex edge and a concave one in one call. All are older than the lane.</summary>
 public class FilletTangentEndReview4Tests
 {
     private static readonly Alignment Base = new(Align.Center, Align.Center, Align.Minimum);

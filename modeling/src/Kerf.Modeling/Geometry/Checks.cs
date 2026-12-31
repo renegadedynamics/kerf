@@ -3,7 +3,7 @@
 namespace Kerf.Modeling;
 
 /// <summary>Arguments checked before the kernel is given them, where it makes a curve of no length or of points that aren't
-/// numbers without a word (decision 87609).</summary>
+/// numbers without a word (decision 3760).</summary>
 internal static class Checks
 {
     /// <summary>How far past a limit, as a part of its size, a number worked out to be on it may be by rounding.</summary>

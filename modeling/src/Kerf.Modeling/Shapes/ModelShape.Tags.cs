@@ -35,7 +35,7 @@ public abstract partial class ModelShape
     /// </summary>
     /// <remarks>
     /// An operation's result has the tags of what it was made from, by the operation's own record of what became of each
-    /// sub-shape, never by where things lie (decision 77001). A face a cut trims or splits keeps its tag on every piece; one
+    /// sub-shape, never by where things lie (decision 3968). A face a cut trims or splits keeps its tag on every piece; one
     /// merged from two has the tags of both; and what an operation makes of an edge or vertex has its tag too: the side of an
     /// extrusion is <c>TaggedFace("front")</c> where its profile's edge was tagged "front", and a fillet's round has the tag
     /// of the edge it rounds.
@@ -84,7 +84,7 @@ public abstract partial class ModelShape
 
     /// <summary>This object, <paramref name="from"/> with its geometry transformed (a mirror, a scale, a turn), with its tags:
     /// this one's vertices, edges and faces are that one's, one for one in the same places of the same structure (decisions
-    /// 3659 and 77001).</summary>
+    /// 3659 and 3968).</summary>
     internal ModelShape WithTagsCopiedFrom(ModelShape from, in Transform3D moved)
     {
         if (from.TagsHere is not { } tags)
@@ -123,7 +123,7 @@ public abstract partial class ModelShape
     {
         found = new ShapeList<Shape>([], this);
         error = null!;
-        // What isn't told of it is said before what is: a list that may be short would be taken for the whole (decision 77002)
+        // What isn't told of it is said before what is: a list that may be short would be taken for the whole (decision 3969)
         if (UntoldTags is { } untold && untold.Unknown.TryGetValue(tag, out var notTold))
         {
             var known = TagsHere is { } own && own.Placed.TryGetValue(tag, out var some) ? InOrder(own, some, kind) : [];
@@ -308,7 +308,7 @@ public abstract partial class ModelShape
     }
 
     /// <summary>
-    /// The edges and vertices a clean must keep so that what has a tag stays itself (decision 77003): every tagged edge and
+    /// The edges and vertices a clean must keep so that what has a tag stays itself (decision 3970): every tagged edge and
     /// vertex; each edge between two faces of different tags, which keeps the faces apart; and each vertex where two edges of
     /// different tags run on into each other. None where nothing has a tag.
     /// </summary>
@@ -382,7 +382,7 @@ public abstract partial class ModelShape
                 (tagged ??= []).Add(new(input._shape, tags, !log.IsTool(input)));
         if (tagged is not null)
         {
-            // A tool's tag goes only to what the tool made (decision 77007)
+            // A tool's tag goes only to what the tool made (decision 3974)
             List<Shape>? cut = step == "Cut" && tagged.Any(t => !t.Main) ? [.. log.Inputs.Where(i => !log.IsTool(i)).Select(i => i._shape)] : null;
             _tags = Carried(tagged, _shape, record, step, trust, moved, cut);
         }
@@ -406,7 +406,7 @@ public abstract partial class ModelShape
 
     /// <summary>
     /// The tags of this object after the step that made it, which took in the tagged objects <paramref name="taken"/>
-    /// (decision 77001): its own, where the step carried them (<see cref="MadeBy(ModelHistory?, CreditRule, string, IEnumerable{Shape}?, TagTrust, ModelHistory?, Transform3D?)"/>)
+    /// (decision 3968): its own, where the step carried them (<see cref="MadeBy(ModelHistory?, CreditRule, string, IEnumerable{Shape}?, TagTrust, ModelHistory?, Transform3D?)"/>)
     /// or its shape is still the one they were put on; else those of the one object taken in whose shape it is (an operation
     /// that gave back what it was given). Whatever has a tag among the rest is unknown on this one: the step recorded nothing
     /// of it. Changes this object: called as it is made.

@@ -5,7 +5,7 @@ using Kerf.Measurement;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// Whether a Coons patch folds, passes through itself or turns back over itself (decision 84302): the first two proved by
+/// Whether a Coons patch folds, passes through itself or turns back over itself (decision 4004): the first two proved by
 /// the kernel (<see cref="Surfaces.Folds(Face, CancellationToken)"/>) and refused; the last, a sound surface that is
 /// seldom the one meant, warned of.
 /// </summary>
@@ -62,7 +62,7 @@ internal static partial class PatchBuilder
         return error.WithShapes(edges);
     }
 
-    // The warning that the exact Coons patch of the loop's arcs couldn't be used, and the older blend was (decision 84301)
+    // The warning that the exact Coons patch of the loop's arcs couldn't be used, and the older blend was (decision 4003)
     private static Diagnostic Blended(Diagnostic? crosses, Loop loop)
     {
         double Value(string name) => crosses!.Values.First(v => v.Name == name).Value;

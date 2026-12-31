@@ -36,7 +36,7 @@ namespace Kerf.Modeling;
 /// where it can show neither, <c>network-not-proved</c> with its reason: never built unproved (decision 3624).</para>
 /// <para>Smooth between its curves, where they are: curves that cross the others at different fractions of their lengths
 /// would give a crease along each inner curve, so where that would turn the normal by 0.003° or more the surface is built at
-/// twice the curves' degree instead, as exactly through them (kernel decision 84101). It isn't where that would take over
+/// twice the curves' degree instead, as exactly through them (kernel decision 3981). It isn't where that would take over
 /// four times the poles (as where each curve has knots of its own), where it would bend much more sharply or fold (the
 /// crossings spaced too unevenly), where a family is closed, or where the crease is at the joins of arcs of 150° or more,
 /// which are made in pieces, or on a line where a curve given turns a corner: the creased surface is then built and warned of, with the reason (<see cref="ModelingDiagnostics.NetworkCreased"/>), and Thicken, Hollow and Offset will fail on it. So the

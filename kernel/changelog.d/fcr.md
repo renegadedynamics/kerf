@@ -1,7 +1,7 @@
 ### Fixed: fillet corners filled with a patch that wasn't the round (lane FCR)
 
 - **Fixed: where two fillets meet at a corner, the corner could be filled with a patch that stood off the round, valid
-  and without a word** (decisions 86501 to 86508). The patch was out by 0.16 to 0.78 of the radius, and the result had
+  and without a word** (decisions 3839 to 3846). The patch was out by 0.16 to 0.78 of the radius, and the result had
   one face more than it should. You met it in four ways:
   - rounding an edge longer than about 30 to 50 radii that ends under a curved top, together with the upright edge at
     its end. A block 10 wide and 50 deep under a curved top, rounded by 1, took off 3.827 where 3.949 is right;
@@ -15,7 +15,7 @@
   165 were wrong before; 162 of those now build right
   and 3 are refused, 109 that were refused now build, and no other corner changed. Chamfers find their corners the same
   way, and those that were refused for the third reason now build.
-- **A patch that isn't the round is refused** (decision 86505): where a corner of two rounds is still
+- **A patch that isn't the round is refused** (decision 3843): where a corner of two rounds is still
   filled, the patch is checked against the rolling ball. A cylinder cut by a plane with a big round was 0.73 of the
   radius out by another way, and is now refused. So are a top edge and the upright edge under it where the upright edge is nearly smooth
   (its faces at 172 degrees), whose patch was 0.5 to 0.63 of the radius out, and OCCT's own cases blend/simple/W4 and
@@ -23,7 +23,7 @@
 - **The same check covers fillets of a changing radius, and the end of a single fillet among flat, cylindrical, conical, spherical
   and toroidal faces,** at corners of three edges. Patches there
   were 0.07 to 3.9 of the radius out, on hulls, cut cones and crossing cylinders, and are now refused.
-- **Fixed: two small chamfers of different distances could be wrong at their corner, by the order of the edges** (decision 86507).
+- **Fixed: two small chamfers of different distances could be wrong at their corner, by the order of the edges** (decision 3845).
   0.0014 and 0.0018 on a cube were out by a fifth of the smaller; they are now exact. Chamfers whose contacts on the third edge
   are up to 1e-3 apart can change slightly.
 - **Native OCCT 8.0.1 has the first and third of these**, with the same figures.

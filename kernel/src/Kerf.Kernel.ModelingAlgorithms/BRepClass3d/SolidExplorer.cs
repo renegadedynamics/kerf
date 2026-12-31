@@ -58,9 +58,9 @@ internal class SolidExplorer
     private bool _unscaledAsked;
     // Kerf (Swarf's request 43): each B-spline or Bézier face's patches, made when a ray first needs them; see Patches
     private Dictionary<Shape, SplinePatches?>? _patches;
-    // Kerf (decision 78002): see OtherFaces
+    // Kerf (decision 3803): see OtherFaces
     private List<(Face Face, ILineProof? Proof)>? _otherFaces;
-    // Kerf (decision 78003): the loosest tolerance of an edge or a vertex, or -1 not yet asked
+    // Kerf (decision 3804): the loosest tolerance of an edge or a vertex, or -1 not yet asked
     private double _loosest = -1;
     private Dictionary<Shape, bool>? _reachesPast;
     private Dictionary<Shape, Box>? _faceBoxes;
@@ -265,7 +265,7 @@ internal class SolidExplorer
 
     private Dictionary<Shape, bool>? _liesFar;
 
-    // Kerf (decision 95451): whether the 2D classifier may step over more than a few periods of the surface for a point of the
+    // Kerf (decision 4114): whether the 2D classifier may step over more than a few periods of the surface for a point of the
     // grid u1..u2, v1..v2. It steps from the point to the start of its range, then tries the point at every period of the range
     // in U for every one in V. That range is what the face's own curves reach, and 0; so all its steps are within the box of
     // the curves, 0 and the grid. Told once for each face, without making its 2D classifier; a range that isn't a number is far
@@ -289,7 +289,7 @@ internal class SolidExplorer
             Max(1, (Max(Max(max, to), 0) - Math.Min(Math.Min(min, from), 0)) / period);
     }
 
-    // Kerf (decision 95451): how many points of a face's coarse grid have been asked, in OCCT's order, how many of them count, and
+    // Kerf (decision 4114): how many points of a face's coarse grid have been asked, in OCCT's order, how many of them count, and
     // how many of those are by an edge. Such a point costs the 2D classifier's answer for nothing where that is asked first. Any
     // other costs it in both orders, so were fewer than one in three of all points by an edge, the new order would ask it at most
     // half as often again. The coarse grid can't promise that: it stands for the rest, and a face can have its edges everywhere
@@ -306,7 +306,7 @@ internal class SolidExplorer
 
     /// <summary>Whether a UV point is in a face and further than their tolerances from every edge and vertex of the solid.</summary>
     /// <remarks>
-    /// Kerf (decision 95451): the 2D classifier is asked first and the edges only of a point it finds In. OCCT asks them the
+    /// Kerf (decision 4114): the 2D classifier is asked first and the edges only of a point it finds In. OCCT asks them the
     /// other way about, for a state (ON near an edge or vertex) that <see cref="PointInTheFace(in Face, ref Point3D, ref double, ref double, ref double, ref int, FaceSurfaceAdaptor, double, double, double, double, ref Vector3D, ref Vector3D)"/>,
     /// the only caller, compares with IN alone; and most points of its grid over a narrow face are outside the face, each
     /// asked of every spline edge near it. With <paramref name="edgesFirst"/>, OCCT's order: for the point found last, which is
@@ -1385,7 +1385,7 @@ internal class SolidExplorer
     }
 
     /// <summary>
-    /// Kerf (decision 78002): the faces, in the walk's order, whose surface is neither elementary, so met in closed form, nor
+    /// Kerf (decision 3803): the faces, in the walk's order, whose surface is neither elementary, so met in closed form, nor
     /// a B-spline or Bézier surface, which <see cref="RayProof"/> searches: each with its proof along its swept curve or by the patches it is offset from, or
     /// null where nothing proves its crossings. Made when first asked, and kept.
     /// </summary>
@@ -1425,7 +1425,7 @@ internal class SolidExplorer
         return _otherFaces = others;
     }
 
-    /// <summary>Kerf (decision 78002): false where the line over [<paramref name="from"/>, <paramref name="to"/>] keeps clear of the face's box.</summary>
+    /// <summary>Kerf (decision 3803): false where the line over [<paramref name="from"/>, <paramref name="to"/>] keeps clear of the face's box.</summary>
     internal bool MayReachBetween(in Face f, in Line3D l, double from, double to)
     {
         Box box = FaceBox(f);
@@ -1740,7 +1740,7 @@ internal class SolidExplorer
     }
 
     /// <summary>
-    /// Kerf (decision 78003): whether <paramref name="point"/> is within the tolerance of an edge or a vertex looser than
+    /// Kerf (decision 3804): whether <paramref name="point"/> is within the tolerance of an edge or a vertex looser than
     /// <paramref name="looserThan"/>.
     /// </summary>
     internal bool ByLooseEdge(in Point3D point, double looserThan)

@@ -7,8 +7,8 @@ using Kerf.Topology;
 namespace Kerf.Offsets;
 
 /// <summary>
-/// The wall that stays, inwards, in the corner between two flat openings with a round between them (decision 89314). Each is carried out
-/// apart, straight from the hollow beneath it (decision 75003), so where a point is within the thickness of both planes neither reaches
+/// The wall that stays, inwards, in the corner between two flat openings with a round between them (decision 4090). Each is carried out
+/// apart, straight from the hollow beneath it (decision 3998), so where a point is within the thickness of both planes neither reaches
 /// it, however far it is from every face kept.
 /// </summary>
 /// <remarks>
@@ -32,7 +32,7 @@ internal sealed class OffsetCorners
     public static OffsetCorners? Of(IReadOnlyCollection<Face> openings, IReadOnlyCollection<Face> kept, double asked)
     {
         Face[] flat = [.. openings.Where(static o => new FaceSurfaceAdaptor(o, false).GetType() == SurfaceKind.Plane)];
-        // 75003 leaves a solid with an opening that isn't flat to the engine
+        // 3998 leaves a solid with an opening that isn't flat to the engine
         if (flat.Length is < 2 or > 30 || flat.Length < openings.Count)
         {
             return null;

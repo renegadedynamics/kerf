@@ -20,7 +20,7 @@ namespace Kerf.Engine.Fillets;
 
 /// <summary>
 /// Where a chamfered edge ends at a wall standing on one of its two faces, the wall's surface ends the chamfer (Kerf's; the
-/// owner's ruling that a chamfer stops at its picked edge's end; decision 87801).
+/// owner's ruling that a chamfer stops at its picked edge's end; decision 3783).
 /// </summary>
 /// <remarks>
 /// The wall is the face across the edge on which one of the two faces beside the chamfered edge ends at its vertex, where that

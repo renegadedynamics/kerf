@@ -5,7 +5,7 @@ using Kerf.Healing;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// The checks that suit any operation's result (the kernel's <see cref="ResultChecks"/>, its decisions 88201 to 88205), made once on what the
+/// The checks that suit any operation's result (the kernel's <see cref="ResultChecks"/>, its decisions 3795 to 3799), made once on what the
 /// outermost step gives, against the objects that step took in: a step inside another isn't asked, as what it makes is only
 /// on the way. What each found is on the result's assurance (<see cref="ShapeAssurance.Checks"/>,
 /// <see cref="ShapeAssurance.NotChecked"/>), a warning on the result, or the refusal of it.
@@ -17,7 +17,7 @@ internal static class GeneralChecks
     internal sealed record Verdict(Shape Shape, ImmutableArray<AssuranceCheck> Passed, ImmutableArray<AssuranceNotChecked> NotMade,
                                             ImmutableArray<Diagnostic> Warnings, Diagnostic? Refusal);
 
-    /// <summary>That a shape is right by construction (kernel decision 88207): why, and the least and the most of the sizes it was built to.</summary>
+    /// <summary>That a shape is right by construction (kernel decision 3801): why, and the least and the most of the sizes it was built to.</summary>
     internal sealed record Plain(string Reason, double Least, double Most)
     {
         internal Plain Scaled(double factor) => this with { Least = Least * factor, Most = Most * factor };

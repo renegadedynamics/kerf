@@ -18,8 +18,8 @@ using Kerf.Topology;
 namespace Kerf.Fillets;
 
 /// <summary>
-/// Rounds that meet at a corner of four edges or more, unless every edge there is rounded by one radius (lane MEC; decisions 87302, 87304 and
-/// 87305), when the ball's skin is left. Such a corner is their
+/// Rounds that meet at a corner of four edges or more, unless every edge there is rounded by one radius (lane MEC; decisions 3937, 3939 and
+/// 3940), when the ball's skin is left. Such a corner is their
 /// mitre, as at three edges: each round goes on as if it were alone, and the solid keeps what both leave (or, between concave edges, what
 /// either adds). OCCT fills it with a plate instead. ChFi3d ends one round alone rightly there, across as many faces as
 /// it meets, so the rounds are shared out between runs of ChFi3d in which no two meet at such a corner, and the runs' results are put in common
@@ -62,9 +62,9 @@ internal static partial class FilletLimits
     /// <param name="contours">ChFi3d with the contours of the specs given, not built.</param>
     /// <param name="whole">That of all of them.</param>
     /// <param name="check">The operation's checks of a result.</param>
-    /// <param name="refused">Corners of three edges and two rounds to mitre as well, where ChFi3d's own is refused as wrong (decision 87306).</param>
+    /// <param name="refused">Corners of three edges and two rounds to mitre as well, where ChFi3d's own is refused as wrong (decision 3941).</param>
     /// <param name="own">Given ChFi3d's own fillet and what it left, where that has the mitres itself and is right: it needn't be built again
-    /// (decision 87308).</param>
+    /// (decision 3943).</param>
     public static EngineOutcome? ManyEdgeMitres(Shape shape, EdgeFillet[] specs, FilletOptions options, Func<EdgeFillet[], MakeFillet> contours, MakeFillet whole,
                                                 Func<Shape, Diagnostic?> check, IReadOnlyList<Kerf.Topology.Vertex>? refused = null, Action<MakeFillet, EngineOutcome>? own = null)
     {
@@ -86,7 +86,7 @@ internal static partial class FilletLimits
             return null;
         }
 
-        // In the shape's own order, whatever the order asked, so that the same edges give the same result (decision 87309)
+        // In the shape's own order, whatever the order asked, so that the same edges give the same result (decision 3944)
         var places = new Dictionary<Shape, int>(ShapeHasher.Instance);
         foreach (Edge edge in shape.AllEdges())
         {
@@ -130,7 +130,7 @@ internal static partial class FilletLimits
             {
                 return null;
             }
-            // ChFi3d and the Boolean can fail in one order of the edges and not in another: once more in the order asked (decision 87313)
+            // ChFi3d and the Boolean can fail in one order of the edges and not in another: once more in the order asked (decision 3948)
             (specs, whole) = (asked, askedWhole);
             corners = whole.InternalBuilder().ContourCorners(refused is not null);
             mitred = corners.FindAll(Mitred);
@@ -164,7 +164,7 @@ internal static partial class FilletLimits
             return true;
         }
 
-        // Whether ChFi3d is sure to need a plate, from the edges alone (decision 87308). It has the mitre itself only where the two rounds'
+        // Whether ChFi3d is sure to need a plate, from the edges alone (decision 3943). It has the mitre itself only where the two rounds'
         // contacts end in the same two points, one on each sharp edge between: four edges, the two rounded ones apart. Not sure, false,
         // where an edge isn't straight or a face not flat
         bool NeedsPlate((Kerf.Topology.Vertex Corner, int SharpEdges, List<(int Contour, Edge Edge, TypeOfConcavity Kind, double Radius)> Ends) corner)
@@ -205,7 +205,7 @@ internal static partial class FilletLimits
             return false;
         }
 
-        // Whether two of the rounds there are in one line across the tip, so that ChFi3d has their mitre itself in one run (decision 87312)
+        // Whether two of the rounds there are in one line across the tip, so that ChFi3d has their mitre itself in one run (decision 3947)
         bool InOneLine((Kerf.Topology.Vertex Corner, int SharpEdges, List<(int Contour, Edge Edge, TypeOfConcavity Kind, double Radius)> Ends) corner) =>
             corner.Ends.Exists(a => corner.Ends.Exists(b => a.Contour < b.Contour && Across(corner, a.Contour, b.Contour)));
 
@@ -388,10 +388,10 @@ internal static partial class FilletLimits
             return run;
         }
 
-        // What all of them hold (or, not common, what any does), one after another, and seen to be so against each of them (decision 87309): a
+        // What all of them hold (or, not common, what any does), one after another, and seen to be so against each of them (decision 3944): a
         // Boolean can lose a crossing without a word, and then a round is gone. In the order given and in the other: each that does, for the
         // caller to take the first that passes the other checks. No way is tried twice, and past the most work in vain none is begun but
-        // the first two, so that the patch isn't waited for (decision 87313)
+        // the first two, so that the patch isn't waited for (decision 3948)
         IEnumerable<Track> Together(List<Track> tracks, bool common, double tolerance)
         {
             if (tracks.Count == 1)

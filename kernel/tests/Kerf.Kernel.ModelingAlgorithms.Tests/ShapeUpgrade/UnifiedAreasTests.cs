@@ -9,7 +9,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.ShapeUpgrade;
 
-/// <summary>What a unification may not do, forged: the check compares the faces surface by surface (decision 86904).</summary>
+/// <summary>What a unification may not do, forged: the check compares the faces surface by surface (decision 4102).</summary>
 public class UnifiedAreasTests
 {
     private static bool IsFlat(Shape face) =>

@@ -1,5 +1,5 @@
 // Kerf: the crossings of a classifier's line with a face on the offset of a B-spline or Bézier surface, found by the
-// surface's patches and their normals, so that none is missed (not a port of an OCCT file; decision 198103).
+// surface's patches and their normals, so that none is missed (not a port of an OCCT file; decision 3809).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Numerics;
@@ -19,7 +19,7 @@ internal interface ILineProof
     /// </summary>
     RayProof.Outcome Crossings(in Line3D line, double from, double to, List<RayProof.Crossing> found, ref int allowance);
 
-    /// <summary>Whether the face is on an offset surface, so that a line not settled there may still be asked with a second (decision 78002).</summary>
+    /// <summary>Whether the face is on an offset surface, so that a line not settled there may still be asked with a second (decision 3803).</summary>
     bool OfOffset { get; }
 }
 

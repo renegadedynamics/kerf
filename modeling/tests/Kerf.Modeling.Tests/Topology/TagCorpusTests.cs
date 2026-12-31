@@ -1,5 +1,5 @@
 // The tags of random parts through every operation that takes them, judged by TagReferee: a tag on each face, edge and
-// vertex, one step at a time (decisions 77001 to 77004)
+// vertex, one step at a time (decisions 3968 to 3971)
 using Kerf.Booleans;
 using Kerf.Geometry;
 using Xunit.Abstractions;
@@ -250,7 +250,7 @@ public class TagCorpusTests(ITestOutputHelper output)
 
     /// <summary>
     /// Edges in one line with others have rounds on the surfaces of theirs: each round has the tag of its own edge and of no
-    /// other (review 1 of 77006), with all of a level's edges rounded or chamfered, or the long ones alone.
+    /// other (review 1 of 3973), with all of a level's edges rounded or chamfered, or the long ones alone.
     /// </summary>
     [Theory]
     [MemberData(nameof(Crossings))]
@@ -333,7 +333,7 @@ public class TagCorpusTests(ITestOutputHelper output)
 
     /// <summary>
     /// A slot's straight sides are each two lines, which a taper makes one side: all but the two corners between them are told
-    /// (decision 77010).
+    /// (decision 3977).
     /// </summary>
     [Theory]
     [InlineData(5)]
@@ -357,7 +357,7 @@ public class TagCorpusTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>A cone's tip offset with rounded joins is a small sphere, which has the tip's tag (decision 77011).</summary>
+    /// <summary>A cone's tip offset with rounded joins is a small sphere, which has the tip's tag (decision 3978).</summary>
     [Fact]
     public void A_cones_tip_has_its_tag_on_its_round()
     {
@@ -369,7 +369,7 @@ public class TagCorpusTests(ITestOutputHelper output)
 
     /// <summary>
     /// A round made before lies on the surface of a new one of its size on an edge in one line with it, and isn't of that edge
-    /// (decision 77012).
+    /// (decision 3979).
     /// </summary>
     [Theory]
     [InlineData(false)]
@@ -388,7 +388,7 @@ public class TagCorpusTests(ITestOutputHelper output)
 
     /// <summary>
     /// Solids that share an edge and corners come apart where one's face is moved: the copy still in place isn't all of what the
-    /// tag was on (decision 77013).
+    /// tag was on (decision 3980).
     /// </summary>
     [Theory]
     [InlineData(false)]
@@ -405,7 +405,7 @@ public class TagCorpusTests(ITestOutputHelper output)
             return;
         var shared = part.Edges().Single(e => e.Center().DistanceTo(new Point3D(3, 3, 0)) < 1e-6);
         var moved = Ops.OffsetFaces(part, [part.Faces().First(f => Math.Abs(f.Center().Y - 3) < 1e-6 && f.Center().X < 1)], 0.5).Value;
-        // The faces moved in place, the record names the moved box's edge (decision 86601) and the other's is still there: each box's
+        // The faces moved in place, the record names the moved box's edge (decision 3991) and the other's is still there: each box's
         // has the tag. It was unknown when the record named neither
         var on = moved.Tagged(part.TagsOf(shared)[0]).Value;
         Assert.Equal([3, 3.5], on.Select(s => Math.Round(((Edge)s.AsShape()).Center().Y, 6)).Order());

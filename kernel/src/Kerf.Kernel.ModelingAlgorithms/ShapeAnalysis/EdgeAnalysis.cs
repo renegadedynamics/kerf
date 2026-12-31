@@ -623,7 +623,7 @@ internal sealed class EdgeAnalysis
         }
 
         // The adaptor for the curve, placed, made at the first deviation worked out: the kept ones (KeptDeviations, decision
-        // 88501) need none
+        // 3912) need none
         KeptDeviations.Table? kept = KeptDeviations.Current;
         bool isAnyKept = false;
         CurveAdaptor? gac = null;
@@ -820,7 +820,7 @@ internal sealed class EdgeAnalysis
             }
             isPCurveFound = true;
             // Both in the same place: measured where they are defined, the distance scaled as the placement scales it. So it is
-            // kept unscaled and by no placement, the one figure for the edge wherever an assembly places it (decision 88501)
+            // kept unscaled and by no placement, the one figure for the edge wherever an assembly places it (decision 3912)
             bool isTogether = loc.IsEqual(curveLoc);
             var key = new KeptDeviations.Key(KeptDeviations.Key.Measure, c3D, isTogether ? default : curveLoc, first, last, pc, f, l, s!, isTogether ? default : loc);
             if (kept is null || !kept.TryGet(key, out double d, out pastBound))

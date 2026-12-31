@@ -1,5 +1,5 @@
 ﻿// Lane FRM (0.14.0): the operations that work near the origin on parts placed far from it (InFrame, the kernel's LocalFrame).
-// Decisions 87701 to 87706.
+// Decisions 3854 to 3859.
 using System.Reflection;
 using System.Text.RegularExpressions;
 using Kerf.Booleans;
@@ -782,7 +782,7 @@ public class InFrameTests
         }
     }
 
-    // ---- a chamfer that can't be built near the origin (decision 95856) ----
+    // ---- a chamfer that can't be built near the origin (decision 3829) ----
 
     // Lofts whose top edge can be chamfered where they are and not near the origin. The volume is the loft's less what
     // the chamfer takes, integrated from the loft's walls: at each angle, the corner cut by the straight line between its two edges
@@ -803,7 +803,7 @@ public class InFrameTests
     }
 
     // Near the origin, at (16, 16, 16), the fuse of its faces looks for where two edges side by side meet for minutes, which its work budget now
-    // stops (decision 95857); a part of the budget here, to be quick
+    // stops (decision 3830); a part of the budget here, to be quick
     [Fact]
     public void A_chamfer_whose_work_is_spent_near_the_origin_is_made_where_the_part_is()
     {

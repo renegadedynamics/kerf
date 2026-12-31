@@ -59,7 +59,7 @@ public class OffsetToleranceCensusTests
 
     // The prism on a closed B-spline with a corner at its seam, offset 0.3 (and its side face either way), periodic or
     // clamped: still 0.4455 loose, a B-spline carried on as before (not decision 3145's cause), and said. No join is made at the corner, so
-    // each is refused where it is checked (decision 189901)
+    // each is refused where it is checked (decision 3777)
     [Fact]
     public void The_seam_cornered_prisms_offsets_say_they_are_loose()
     {

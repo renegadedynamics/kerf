@@ -32,13 +32,13 @@ internal partial class FilletBuilderBase
     //           path is used; 3D curve and 2 pcurves are approximated.
     //=======================================================================
 
-    // Whether the last PerformTwoCornerbyInter failed though the two rounds, or chamfers, do meet in a mitre there (Kerf, decision 86502)
+    // Whether the last PerformTwoCornerbyInter failed though the two rounds, or chamfers, do meet in a mitre there (Kerf, decision 3840)
     private protected bool _miterFailed;
 
-    // Whether a mitre was made that OCCT's own searches don't find, so that this build would have failed (Kerf, decision 86508)
+    // Whether a mitre was made that OCCT's own searches don't find, so that this build would have failed (Kerf, decision 3846)
     private bool _miterMended;
 
-    // Whether OCCT would have joined the contacts (Kerf, decision 86507)
+    // Whether OCCT would have joined the contacts (Kerf, decision 3845)
     private bool _mayJoin;
 
     public bool PerformTwoCornerbyInter(int index) =>
@@ -168,7 +168,7 @@ internal partial class FilletBuilderBase
         }
         Point3D psp1 = hpivot.Value(parCP1);
         Point3D psp2 = hpivot.Value(parCP2);
-        // Kerf (decision 86507): contacts are joined at once only where that is next to nothing beside the blends themselves: within
+        // Kerf (decision 3845): contacts are joined at once only where that is next to nothing beside the blends themselves: within
         // 0.002 of the narrower one's width. OCCT joins them within 10 tolerances whatever the size, 1e-3 for a chamfer of 0.006; that
         // is done here where the mitre with its gap can't be made
         double gap = psp1.DistanceTo(psp2);
@@ -180,7 +180,7 @@ internal partial class FilletBuilderBase
         // The searches below lay a chamfer's corner only to its tolerance. Where that is coarse beside the chamfer, 1e-4 for one of
         // 0.006, the corner is left to unit 15U4, which cuts it from the chamfers' own surfaces
         bool mends = this is not ChBuilder || _tolapp3d <= 3.0 * joined;
-        // Kerf (decision 86506): contacts nearer each other than their own tolerance are one point as far as they are known. Where
+        // Kerf (decision 3844): contacts nearer each other than their own tolerance are one point as far as they are known. Where
         // the two curves of a mitre with a gap can't be laid between them, the rounds meet in one curve, as OCCT has them do
         // within 10 tolerances; its search refuses ends further off than half a hundredth of its length
         bool onePoint = mends && !inOneCurve && gap < Min(Max(cp1.Tolerance(), cp2.Tolerance()), joined);
@@ -208,7 +208,7 @@ internal partial class FilletBuilderBase
         }
 
         // The contact lines cross on the common face and end on the one upright edge, so the rounds meet in a mitre there: from
-        // here on a failure is of finding it, not of there being none (Kerf, decision 86502)
+        // here on a failure is of finding it, not of there being none (Kerf, decision 3840)
         _miterFailed = true;
 
         SurfaceAdaptor? hs1 = null, hs2 = null;
@@ -291,7 +291,7 @@ internal partial class FilletBuilderBase
             if (secondFurther && gap >= joined)
             {
                 // The contact further from the corner is the one left on the part; the other is cut away with it. OCCT keeps the
-                // first round's or chamfer's, whichever that is (Kerf, decision 86507)
+                // first round's or chamfer's, whichever that is (Kerf, decision 3845)
                 cparc1 = cparc2;
             }
             int iCurv = dStr.AddCurve(new DsCurve(gc, tolreached));
@@ -442,7 +442,7 @@ internal partial class FilletBuilderBase
                 Reduce(uIntPCSma, uIntPCBig, smaHS, bigHS);
                 Reduce(uIntPCSma, uIntPCBig, hctg);
             }
-            // Kerf (decision 86503): a long contact line can enter the big round and leave it again between two of the points it is
+            // Kerf (decision 3841): a long contact line can enter the big round and leave it again between two of the points it is
             // sampled at, and then no crossing is found. So it is asked for again on ever shorter stretches at the corner.
             bool met = ChFi3d_IntCS(bigHS, hctg, ref uVi, ref wi);
             double firstSma = hctg.FirstParameter(), lastSma = hctg.LastParameter(), reach = lastSma - firstSma;
@@ -473,7 +473,7 @@ internal partial class FilletBuilderBase
                 _done = false;
                 return _done;
             }
-            // Kerf (decision 86501): both curves are found before anything is written, so that where one can't be, the corner
+            // Kerf (decision 3839): both curves are found before anything is written, so that where one can't be, the corner
             // made another way starts from the data as it was; OCCT writes the first curve and its points, then looks for the
             // second, and leaves them behind where there is none.
             Curve3D gcSma = gc;
@@ -497,7 +497,7 @@ internal partial class FilletBuilderBase
             if (mends && pcpc.IsPeriodic && (wi < pcpc.FirstParameter || wi > pcpc.LastParameter))
             {
                 // A contact line that is a whole circle in the face goes on past where its parameter starts again; OCCT cuts it
-                // there, and the crossing is lost where it lies just beyond (Kerf, decision 86504)
+                // there, and the crossing is lost where it lies just beyond (Kerf, decision 3842)
                 mended = true;
                 fsma = wi - deltSma;
                 lsma = wi + deltSma;
@@ -511,7 +511,7 @@ internal partial class FilletBuilderBase
             for (int shorter = 0; mends && !met && shorter < 5; shorter++)
             {
                 mended = true;
-                deltSma /= 4.0; // as above (Kerf, decision 86503)
+                deltSma /= 4.0; // as above (Kerf, decision 3841)
                 CurveAdaptor2D c2df = new(pcpc, Max(fsma, wi - deltSma), Min(lsma, wi + deltSma));
                 met = ChFi3d_IntCS(bigHS, new CurveOnSurface(c2df, hf), ref uVi, ref wi);
             }
@@ -552,7 +552,7 @@ internal partial class FilletBuilderBase
             // not to limit it.
             ChFi3d_BoundFac(hf, uu1, uu2, vv1, vv2, true);
 
-            // Kerf (decision 86501): the curve is as long as the gap between the two rounds' contacts on the pivot. Where that
+            // Kerf (decision 3839): the curve is as long as the gap between the two rounds' contacts on the pivot. Where that
             // is 10 to about 30 tolerances OCCT finds no curve in a window as small, or finds it and refuses it, since it runs
             // on past the ends, and its walk can't lay 30 points on one so short. So it is asked for again cut at the ends, in
             // windows three times as wide each time. Where the contacts may be joined that is tried

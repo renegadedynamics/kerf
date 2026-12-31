@@ -9,7 +9,7 @@ using Kerf.Topology;
 
 namespace Kerf.Healing;
 
-// The marks of HealingOperations.MarkSmoothEdges (decision 86406): an edge is smooth where its two faces' normals agree all along it,
+// The marks of HealingOperations.MarkSmoothEdges (decision 3919): an edge is smooth where its two faces' normals agree all along it,
 // its ends included, proved by SmoothProof. A few places are looked at first, to be done with a real corner quickly. OCCT's own test
 // (BRepLib::ContinuityOfFaces) only says how smooth. Alone it won't do: it looks at places, and a crease may lie between them; it
 // compares the surfaces' derivatives square to the edge in their parameters, which aren't square to it in space where a surface is

@@ -223,12 +223,12 @@ public sealed partial class Build123dPhase7OracleTests
     private const string SolidSplit = "the input solid's split: ";
 
     /// <summary>
-    /// Decision 74001: native calls an edge or vertex the operation left alone deleted, though its own result has that very
+    /// Decision 3894: native calls an edge or vertex the operation left alone deleted, though its own result has that very
     /// sub-shape (its map holds the result's faces only). The port says it isn't. Every one is listed (decision 2994).
     /// </summary>
-    private const string StillThere = "in both results, and called deleted by native alone (decision 74001): sub-shapes ";
+    private const string StillThere = "in both results, and called deleted by native alone (decision 3894): sub-shapes ";
 
-    private const string StillThereCause = "decision 74001: a fillet or chamfer calls deleted only what isn't in the result; "
+    private const string StillThereCause = "decision 3894: a fillet or chamfer calls deleted only what isn't in the result; "
                                            + "native also calls so the edges and vertices it left alone";
 
     private static readonly System.Text.RegularExpressions.Regex s_historyLine = new(@"^(\d+):G\[([^\]]*)\]M\[([^\]]*)\](D?)(P?)$");

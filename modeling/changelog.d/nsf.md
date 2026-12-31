@@ -1,7 +1,7 @@
 ### Fixed: network surfaces were creased between their curves; larger fits; `SurfaceLoft` of single edges (lane NSF)
 
 - **Fixed: a `NetworkSurface` through curves spaced unevenly couldn't be thickened, hollowed or offset, and held a fillet
-  beside it to a smaller radius** (issues 151, 152; kernel decision 84101). It had a slight crease along each inner curve
+  beside it to a smaller radius** (issues 151, 152; kernel decision 3981). It had a slight crease along each inner curve
   (0.112° on the guide's own network, 1.12° on a car's nose). It is now smooth there, at twice the curves' degree and as
   exactly through them. **Not every network is cured:** one creased by less than 0.003° is left as it was, without a warning,
   and still can't be thickened; `Thicken`'s refusal now says so, and what may help: curves that cross at more even fractions, or, with caution, a fit. The nose's front rim takes a fillet of up to 4.71 mm, where 2.66 was the limit.
@@ -32,11 +32,11 @@
 - **A small edit can switch a network** from smooth to creased or back, such as one more point on one spline. It then moves
   between its curves: by up to 1.46 mm on a car-like body of 200 mm, 0.87 mm on a nose-like shape of 120 mm,
   and 1.6% of the size of a strongly curved patch (the largest found). At the very limit rounding decides, so Windows and a Mac could differ.
-- **`NetworkFit.WithinTolerance` takes fewer poles** (issue 171; decision 84104): it refines only the spans that need it. A
+- **`NetworkFit.WithinTolerance` takes fewer poles** (issue 171; decision 3984): it refines only the spans that need it. A
   car's body takes 2,806 poles where it took 10,873. Results change within the tolerance. Where a fit is still larger than
   the surface built exactly at its curves' own degree, `modeling.network-approximate` says so, with both counts (`poles`,
   `exact`; smoothed, the exact one can take up to four times `exact`).
 - **Fixed: `SurfaceLoft` threw for a section of one edge** (an arc, a line, a spline), which it is documented to take
-  (issue 154; decision 84105). Messages say "an Edge", not "a Edge".
+  (issue 154; decision 3985). Messages say "an Edge", not "a Edge".
 - **Guide:** every C# example now shows the usings it needs beyond the usual ones, `Wire.FromEdges`'s
-  `using Kerf.Construction;` among them (issue 177), and a test compiles them all (decision 84106).
+  `using Kerf.Construction;` among them (issue 177), and a test compiles them all (decision 3986).

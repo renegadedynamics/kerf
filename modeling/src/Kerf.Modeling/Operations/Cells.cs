@@ -4,7 +4,7 @@ namespace Kerf.Modeling;
 
 /// <summary>
 /// The pieces a target's faces cut a body into, and which of them hold one of the body's ends: how an extrusion and a revolution up to a target
-/// and a rib find where they stop (decisions 81205 and 81206). The body runs past anything it could stop at, so a piece that holds
+/// and a rib find where they stop (decisions 4025 and 4026). The body runs past anything it could stop at, so a piece that holds
 /// its far end is one nothing stopped.
 /// </summary>
 internal static class Cells
@@ -118,9 +118,9 @@ internal static class Cells
     }
 
     /// <summary>
-    /// The body's pieces outside the solids; and those inside, where they were asked for to check it: the two must be the whole of the body, and those outside valid (decision 87202).
+    /// The body's pieces outside the solids; and those inside, where they were asked for to check it: the two must be the whole of the body, and those outside valid (decision 4041).
     /// They are asked for where the kernel warned of its cut, or a face is free-form: such a face can lose where it crosses the body with nothing said by the
-    /// cut, and only the common says so. Where the common can't be made or doesn't agree, lines along a straight way say whether the cut is right (decision 87205).
+    /// cut, and only the common says so. Where the common can't be made or doesn't agree, lines along a straight way say whether the cut is right (decision 4044).
     /// </summary>
     /// <param name="body">The body.</param>
     /// <param name="solids">What it is cut by.</param>
@@ -196,7 +196,7 @@ internal static class Cells
         }
     }
 
-    // Whether what was kept of a body and what was dropped are the whole of it, and what was kept valid (decision 87202)
+    // Whether what was kept of a body and what was dropped are the whole of it, and what was kept valid (decision 4041)
     private static bool AddsUp(Solid body, List<Solid> kept, List<Solid> dropped) =>
         Same(kept.Sum(p => p.Volume) + dropped.Sum(p => p.Volume), body.Volume, [body]) && kept.All(p => p.IsValid);
 
@@ -330,13 +330,13 @@ internal static class Cells
         if (!brought)
             return ([.. cut!.Shape.Solids().Select(s => s.MadeFrom(cut.History, [body]))], quiet, right, unnoticed);
         // The body is itself brought into an operation on something else, as a rib's wall is. Of the tools, which are that, the kernel tells what lies
-        // on them in the pieces cut away: not what becomes of them (decision 87204)
+        // on them in the pieces cut away: not what becomes of them (decision 4043)
         var own = ModelHistory.FromAlgorithm(cut!.History.Modified, cut.History.Generated, cut.History.IsRemoved, [body], cut.Shape);
         var record = ModelHistory.FromHistory(own.ToHistory(), [], [body]);
         return ([.. cut.Shape.Solids().Select(s => s.MadeBy(record))], quiet, right, unnoticed);
     }
 
-    // What a Boolean leaves of the body, each piece noting that it was made of the body alone, as what the target brings is new to it (decision 81217)
+    // What a Boolean leaves of the body, each piece noting that it was made of the body alone, as what the target brings is new to it (decision 4037)
     private static List<Solid> Pieces(Solid body, List<Shape> with, BooleanKind kind)
     {
         var made = Failures.Get(TopoUtil.Boolean(kind, [body], with), () => TopoUtil.BooleanName(kind));

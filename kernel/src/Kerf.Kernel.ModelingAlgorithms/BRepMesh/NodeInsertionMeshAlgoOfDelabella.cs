@@ -85,7 +85,7 @@ internal class NodeInsertionMeshAlgoOfDelabella<RangeSplitter> : CustomDelaunayB
         {
             NCollection_Sequence<Point2D>? wire = wires[wireIt];
             // Kerf: a wire of internal edges only bounds nothing: taken as a hole, the nodes inside its outline were left out
-            // (decision 84405)
+            // (decision 3953)
             if (wire is not null && !wire.IsEmpty() && !IsInternal(dFace.GetWire(wireIt)))
             {
                 _classifier!.RegisterWire(wire,

@@ -14,7 +14,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepOffset;
 
 /// <summary>
-/// The rule for faces moved past what is beside them (decision 88309), on ordinary parts: what the picked faces don't reach stays, at either end of the
+/// The rule for faces moved past what is beside them (decision 3931), on ordinary parts: what the picked faces don't reach stays, at either end of the
 /// layer they go through and within a hair of it; a smooth edge is no corner; and what could go as well as stay is refused. Volumes by hand.
 /// </summary>
 public class FacesThroughRuleTests
@@ -143,7 +143,7 @@ public class FacesThroughRuleTests
                                        && f.AllVertices().All(v => Math.Abs(v.Point.X - 16 - lean * v.Point.Z) < 1e-6))];
 
     // Parts of the fourth review's random family (a leaning block, things across the rim of the face that moves) that one judge or another on the way
-    // to decision 88309 got wrong, each against the same part built anew with the wall where it goes. The x side at 16 + lean z is moved (by a
+    // to decision 3931 got wrong, each against the same part built anew with the wall where it goes. The x side at 16 + lean z is moved (by a
     // distance) or drafted (by degrees about a height). "Made": the right solid is given. "Either": what stands by the wall could go as well as stay,
     // so a refusal is right too; a wrong solid never is
     [Theory]
@@ -178,7 +178,7 @@ public class FacesThroughRuleTests
 
     // A boss that lies wholly inside the body near the top, and comes out of the leaning wall lower down. The wall moved in past where the boss's top
     // would be: the solid has no face there, so the boss's sides are carried on up to the top face, which is still over them. A part built anew
-    // from the same boxes has the boss's top 0.16 lower: a known difference, not a fault (decision 88309)
+    // from the same boxes has the boss's top 0.16 lower: a known difference, not a fault (decision 3931)
     [Fact]
     public void A_boss_whose_top_the_solid_never_had_runs_up_to_the_top_face()
     {

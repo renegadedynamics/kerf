@@ -219,8 +219,8 @@ succeeds with these warnings:
   proven, which the warning says. Spheres and tori are also measured as they're meshed and refined until they keep to
   it. Triangles that stray once a face is made are split until they don't, to four times as many at most, and
   only where that turns none over against the surface (decision
-  84402). A face is made to twice its edges' largest tolerance where that is more than the deflection asked, and made again to the
-  deflection asked where its mesh is past that. The nearer mesh is kept (decision 84401).
+  3950). A face is made to twice its edges' largest tolerance where that is more than the deflection asked, and made again to the
+  deflection asked where its mesh is past that. The nearer mesh is kept (decision 3949).
   What is left is named by the warning: `Shapes` holds the faces, the
   message gives how many, their indices in `ShapeMesh.Faces` (the first ten), the furthest one's bound in model units and
   as a share of its deflection (at a relative deflection, the one relative mode works out for that face) and the furthest
@@ -255,12 +255,12 @@ succeeds with these warnings:
   aren't compared. A mesh holding more than its solid (a part with holes, whose polygons are inside the circles) is only
   warned of by the next, past what its deflection allows. The writers that mesh (STL, glTF, 3MF, OBJ), `ToScene` and `Render` give
   it too, the writers naming the part. The mesh is the same with or without it.
-- `mesh.volume-mismatch` (`MeshDiagnostics.VolumeMismatch`, provisional decision 88206): the same volumes are further apart, either
+- `mesh.volume-mismatch` (`MeshDiagnostics.VolumeMismatch`, provisional decision 3800): the same volumes are further apart, either
   way, than a mesh within its deflection could put them: by more than one and a half times the mesh's area times the deflection. The
   mesh is then off the solid's faces somewhere, or the solid itself is wrong (a face folded over, faces that pass through
   each other). It isn't said beside `mesh.volume-short` or `mesh.open` of the same solid. Its values are `volume`, `mesh-volume`,
   `deflection`, `bound` and `solid`.
-- `mesh.open` (provisional, decision 84406): a closed solid's mesh is open: its faces' triangles leave a gap between two faces or a
+- `mesh.open` (provisional, decision 3954): a closed solid's mesh is open: its faces' triangles leave a gap between two faces or a
   hole in one, though every face has some. Its values are `count`, how many sides have no other triangle beside, and `solid`.
   Another deflection may close it. The writers and `Triangulate` give it as they do the others. An open shell isn't warned of.
 

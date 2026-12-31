@@ -1,4 +1,4 @@
-// Kerf: a copy, for the tests only, of BernsteinForm.Evaluate as it was before decision 84207.
+// Kerf: a copy, for the tests only, of BernsteinForm.Evaluate as it was before decision 4112.
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Numerics;

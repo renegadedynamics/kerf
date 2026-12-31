@@ -14,7 +14,7 @@ using static Kerf.Topology.Orientation;
 
 namespace Kerf.Engine.Fillets;
 
-// Kerf (lane MEC, decision 87303): the corner where four or more straight edges between planes meet and all are rounded by one radius,
+// Kerf (lane MEC, decision 3938): the corner where four or more straight edges between planes meet and all are rounded by one radius,
 // built as what the rolling ball leaves, in the place of OCCT's plate. Not a port.
 //
 // The ball's centre keeps to the faces moved in by the radius. Where every face touches one ball they still meet in one point, and the
@@ -31,7 +31,7 @@ internal partial class FilletBuilderBase
     // Points nearer than this are one, and a corner whose shape has an arc or an edge between this and nothing isn't built this way
     private const double BallCornerPoint = 1e-6;
 
-    /// <summary>Whether such corners are built so; not, and they are filled with OCCT's plate (decision 87309).</summary>
+    /// <summary>Whether such corners are built so; not, and they are filled with OCCT's plate (decision 3944).</summary>
     internal bool BallCorners { get; set; } = true;
 
     /// <summary>How many were.</summary>
@@ -368,7 +368,7 @@ internal partial class FilletBuilderBase
 
     // A frame for a ball's piece whose corners are these ways out from its centre, with the poles and the seam off the piece. They are in the
     // plane across the way that is nearest to every corner's: all the corners of a pointed solid's lie in the half before it, and so does
-    // the piece. The mean of the corners' ways needn't have them so: at a sharp, uneven tip a pole fell inside the piece (decision 87309)
+    // the piece. The mean of the corners' ways needn't have them so: at a sharp, uneven tip a pole fell inside the piece (decision 3944)
     private static Frame3D PolesOutside(Vector3D[] corners, Point3D centre)
     {
         double Nearest(Vector3D way) => corners.Min(c => c.Dot(way));

@@ -92,7 +92,7 @@ public class LoftOffsetTests
         List<Shape> aTubes = [.. aLoftEdges.SelectMany(e => anAlgo.Generated(e)).Where(s => s.Type == ShapeKind.Face)];
         Assert.Equal(14, aTubes.Count);
         Assert.All(aTubes, t => Assert.Contains(aResultFaces, f => f.IsSame(t)));
-        // that one is still an edge: the one the offsets of its two faces share (decision 74003), all along it the offset away on
+        // that one is still an edge: the one the offsets of its two faces share (decision 3896), all along it the offset away on
         // the faces' normal there, which is where the edge itself went
         Shape aSeam = Assert.Single(aLoftEdges, e => !anAlgo.Generated(e).Any(s => s.Type == ShapeKind.Face));
         Shape aMoved = Assert.Single(anAlgo.Generated(aSeam));

@@ -10,7 +10,7 @@ using Kerf.Topology;
 namespace Kerf.Offsets;
 
 /// <summary>
-/// Cuts away the part of an offset that folded over itself (decision 87502). A face moved past the radius of a hollow bend turns
+/// Cuts away the part of an offset that folded over itself (decision 3996). A face moved past the radius of a hollow bend turns
 /// back on itself in a swallow's tail; the true offset there is a crease, where the two sides of the bend meet. The crease is the
 /// curve along which the moved face passes through itself.
 /// </summary>

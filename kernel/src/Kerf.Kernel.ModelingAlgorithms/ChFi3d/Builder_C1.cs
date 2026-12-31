@@ -169,8 +169,8 @@ internal partial class FilletBuilderBase
             stat = spine.LastStatus();
         }
         bool onsame = (stat == State.OnSame) || wall is not null;
-        // Kerf (decision 88701): the contact in the air ends on a smooth edge at the vertex, short of it (an ordinary end on the face fv), or
-        // on that edge carried on past the vertex (decision 88702)
+        // Kerf (decision 4061): the contact in the air ends on a smooth edge at the vertex, short of it (an ordinary end on the face fv), or
+        // on that edge carried on past the vertex (decision 4062)
         TangentEnd? tangentEnd = wall is null && !prepareOnSame ? EndsOnTangentEdge(vtx, spine, Fd, isfirst) : null;
         onsame = tangentEnd is { } smooth ? smooth.Past : onsame;
         Face fv = new(), fad = new(), fop = new();
@@ -338,7 +338,7 @@ internal partial class FilletBuilderBase
             }
             if (wall is not null)
             {
-                // Kerf (decision 87801): the wall's next edge isn't on the face opposite, on which the wall's surface cuts a new
+                // Kerf (decision 3783): the wall's next edge isn't on the face opposite, on which the wall's surface cuts a new
                 // edge from the vertex. That edge runs on the face opposite the other way from on the wall, as in any solid
                 oArcprolop = global::Kerf.Engine.Topology.TopAbs.Compose(
                     global::Kerf.Engine.Topology.TopAbs.Reverse(global::Kerf.Engine.Topology.TopAbs.Compose(oArcprolv, inSolid)), FaceOrientation(arcspine, fop));
@@ -970,7 +970,7 @@ internal partial class FilletBuilderBase
             Curve3D? zob3d = null;
             Curve2D? zob2dop = null, zob2dv = null;
             // double tolreached;
-            if (tangentEnd is { } carried) // Kerf (decision 88702): the two faces only touch there, along the edge carried on
+            if (tangentEnd is { } carried) // Kerf (decision 4062): the two faces only touch there, along the edge carried on
             {
                 (zob3d, zob2dop, zob2dv) = CarriedOn(carried, vtx, fop, fv);
                 tolreached = Tool.Tolerance(arcprol);
@@ -3868,7 +3868,7 @@ internal partial class FilletBuilderBase
 
         oksurf = false;
 
-        // Kerf (decision 88706): the walk went on past the end over the end face itself. That is surplus, which PerformOneCorner removes
+        // Kerf (decision 4066): the walk went on past the end over the end face itself. That is surplus, which PerformOneCorner removes
         if (nbsurf != 1 && inters && RunsOnEnd(fd, fv))
         {
             return false;
@@ -4797,7 +4797,7 @@ internal static class Builder_C1
         double uf = fIop.FirstParameter();
         double ul = fIop.LastParameter();
         CurveAdaptor? hc3df = null;
-        if (c3dFI.IsPeriodic && !within) // Kerf: only on the contact for a wall's end (decision 87801)
+        if (c3dFI.IsPeriodic && !within) // Kerf: only on the contact for a wall's end (decision 3783)
         {
             hc3df = new CurveAdaptor(c3dFI);
         }

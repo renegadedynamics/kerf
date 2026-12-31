@@ -10,12 +10,12 @@ using EngineFuse = Kerf.Engine.Booleans.Api.Fuse;
 namespace Kerf.Booleans;
 
 // The last ways of making again a Boolean proved wrong: its tools one after another, and its inputs' seams moved (decisions
-// 87401 to 87403)
+// 4116 to 4118)
 public static partial class BooleanOperations
 {
     // A Boolean of several tools made with half of them, then with the other half on what that made, each a checked Boolean of its
     // own, made again its own ways where it is wrong: a crossing lost with one tool then costs only that tool's Boolean the other
-    // ways, not all of them at once (decision 87402). Halves, not one by one, so that a hundred tools with one bad among them
+    // ways, not all of them at once (decision 4117). Halves, not one by one, so that a hundred tools with one bad among them
     // cost seven failures. A common keeps what lies in any of its tools, so it isn't made of parts
     private static Result<ShapeWithHistory<Shape>>? InTurn(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools,
                                                 BooleanOptions? options, CancellationToken cancellationToken)
@@ -47,7 +47,7 @@ public static partial class BooleanOperations
     }
 
     // A Boolean made with the seams of the inputs' curved faces, and the poles of their spheres, away from the other side, in one
-    // place and then another (decision 87401). As with the spheres of decision 86703, the Boolean it is compared with has the
+    // place and then another (decision 4116). As with the spheres of decision 3909, the Boolean it is compared with has the
     // same crossings, so it is kept only on a proof by points of these very inputs
     private static Result<ShapeWithHistory<Shape>>? WithSeamsTurned(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools,
                                                          BooleanOptions? options, CancellationToken cancellationToken)
@@ -89,7 +89,7 @@ public static partial class BooleanOperations
     }
 
     // How large a part of a result's size the tolerance of one of its edges or vertices may be before the result is made again,
-    // though it passed the check (decision 87403)
+    // though it passed the check (decision 4118)
     private const double LooseOfSize = 1e-3;
 
     // The least volume wrong that counts, of the smallest input's: what the check itself calls wrong of a body that size
@@ -100,8 +100,8 @@ public static partial class BooleanOperations
     private const double WrongOfShared = 1e-3, WrongOfSmallest = 1e-2;
 
     // A result that passed the check with an edge or a vertex whose tolerance the Boolean grew past 300 times its inputs' and past a
-    // thousandth of the smallest input's size, or of a face's beside it, is asked about at points round it (decisions 87403 and
-    // 87407): the check asks nothing within a tolerance of the result's boundary, so it can't see what such an edge or vertex
+    // thousandth of the smallest input's size, or of a face's beside it, is asked about at points round it (decisions 4118 and
+    // 4122): the check asks nothing within a tolerance of the result's boundary, so it can't see what such an edge or vertex
     // hides. A ball whose pole was 5e-5 from the seam of a tube was cut from it along an edge of 0.39, 8% of what it takes missing,
     // and a cone's tip in a ring was lost whole under a vertex of 1.98. Where the points say so, the Boolean is made again with the
     // inputs' poles and seams moved, or its tools in turn, and that one is given where it's proved right without the growth;
@@ -141,7 +141,7 @@ public static partial class BooleanOperations
     // The volume a loose result is wrong by, as points say, and whether it is too much to give. They are classified in a copy of
     // it with no tolerance past the slack, as one within the tolerance of a vertex is on the boundary: all the cone's tip took lay
     // so near the vertex of 1.98. Unlike a proof, this needs no side's solids to lie clear of each other: a cone inside two rods
-    // that overlap was kept beside them, its vertex 9.75 loose (decision 87406)
+    // that overlap was kept beside them, its vertex 9.75 loose (decision 4121)
     private static double HiddenVolume(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, List<PointProof.Spot> spots,
                                        BooleanOptions? options, CancellationToken cancellationToken, out bool counts, out bool sure)
     {
@@ -204,7 +204,7 @@ public static partial class BooleanOperations
     private static readonly MassOptions Finely = new() { Tolerance = 1e-9 };
     private const double Noise = 1e-9;
 
-    // How much of the volume a result gives is what fills the gaps its faces leave at its loosest place (decision 87407): the
+    // How much of the volume a result gives is what fills the gaps its faces leave at its loosest place (decision 4122): the
     // faces' own volume about a point there leaves the gaps out, and the public measure closes them across the edges' tolerance
     // (decision 3407), rightly for most. The points see nothing of it: the ball of 0.46 cut from a tube on a plate of 600 was
     // right at all of them but 0.0004, and its volume 0.07 out of the 0.19 it takes
@@ -240,7 +240,7 @@ public static partial class BooleanOperations
 
     // The places of a result that a tolerance may hide a part of it at, the loosest first. How loose is too loose is by the size
     // of what the tolerance could hide, the smallest input's or that of a face beside the edge or vertex, never the result's: a ball of 0.46 cut
-    // from a tube 1000 high lost 60% of what it takes under an edge of 0.12, a ten-thousandth of the tube's size (decision 87407)
+    // from a tube 1000 high lost 60% of what it takes under an edge of 0.12, a ten-thousandth of the tube's size (decision 4122)
     private static List<PointProof.Spot> LooseSpots(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result)
     {
         var spots = new List<PointProof.Spot>();
@@ -298,7 +298,7 @@ public static partial class BooleanOperations
     }
 
     // Whether a result proved by points still has an edge or a vertex too loose to keep: past 300 times its inputs' tolerance and a
-    // thousandth of the smallest input's size, never looser than IsLoose allows a first attempt's (decision 87403). The strict limit
+    // thousandth of the smallest input's size, never looser than IsLoose allows a first attempt's (decision 4118). The strict limit
     // of the ways nothing proves, 300 times alone, refused a ball in a bar's side, right to 1e-6, for sections fitted to 4.2e-5
     private static bool TooLoose(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result)
     {

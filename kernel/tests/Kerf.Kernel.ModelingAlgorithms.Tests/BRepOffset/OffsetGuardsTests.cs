@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// The checks of a hollow that few parts come to, each with a part or a planted result that it alone stops (decisions 189301, 89302, 89305 and 89307).
+/// The checks of a hollow that few parts come to, each with a part or a planted result that it alone stops (decisions 3884, 3885, 3887 and 3889).
 /// </summary>
 public class OffsetGuardsTests
 {
@@ -67,7 +67,7 @@ public class OffsetGuardsTests
     }
 
     // The side of a step lower than the wall, opened: the walls of the top and the foot fill all behind it, so the room never comes to it. The slabs make the wall
-    // as if nothing were open, 13,687.8 for 0.3 high, and the opening stays shut; it is refused instead (decision 89302)
+    // as if nothing were open, 13,687.8 for 0.3 high, and the opening stays shut; it is refused instead (decision 3885)
     [Theory]
     [InlineData(0.3, JoinKind.Arc)]
     [InlineData(0.3, JoinKind.Intersection)]
@@ -95,7 +95,7 @@ public class OffsetGuardsTests
         Assert.Contains(made.Diagnostics, static d => d.Message.Contains("not square to it", StringComparison.Ordinal));
     }
 
-    // Refused for another reason before a strip was looked for (decision 89308): the strip is said first, and the code stays the refusal's own, as callers go by it. A boss lower
+    // Refused for another reason before a strip was looked for (decision 3890): the strip is said first, and the code stays the refusal's own, as callers go by it. A boss lower
     // than the wall, whose wall is joined to nothing, and a bore with a wider one beneath, opened at its floor. Neither carries what was made
     [Theory]
     [InlineData(false, 2)]

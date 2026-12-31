@@ -252,7 +252,7 @@ internal static partial class NetworkBuilder
         (Face, NetworkSurfaceReport) Tried() => continuous ? Continuous(request, sections, rails, applied, cornerGap, shapes, token, form, compact)
             : Exactly(request, sections, rails, all, applied, crossed, tips, crossings, cornerGap, shapes, token, form, compact);
 
-        // Every check below is the surface's own. A surface made smooth (kernel decision 84101) that fails one gives way to the
+        // Every check below is the surface's own. A surface made smooth (kernel decision 3981) that fails one gives way to the
         // creased one it took the place of, held to the same checks, so no network is refused for having been smoothed; what
         // was warned of the one given up goes with it. Where neither passes, the refusal is the creased one's
         using (var trial = WarningLog.Trying())
@@ -275,7 +275,7 @@ internal static partial class NetworkBuilder
     }
 
     /// <summary>The kernel's surfaces used so far, and whether the creased one is to be used wherever it made a smooth one
-    /// (decision 84110).</summary>
+    /// (decision 3990).</summary>
     private sealed class Form
     {
         public List<GordonSurface> Used { get; } = [];
@@ -412,7 +412,7 @@ internal static partial class NetworkBuilder
             WarnOfCrease(surface, final, sections, rails, creased, canFit: !all.Any(c => c.ClosedWithin(tolerance)));
         if (gordon.IsApproximate)
         {
-            // A fit is asked for to have a smaller surface: one that takes more poles than the exact one says so (decision 84104)
+            // A fit is asked for to have a smaller surface: one that takes more poles than the exact one says so (decision 3984)
             long? exactPoles = compact is null ? null : ExactPoles(sections, rails, crossed, tolerance, poleCount);
             string larger = exactPoles is { } fewer && fewer < poleCount
                 ? string.Create(CultureInfo.InvariantCulture, $" It takes {poleCount} poles, more than the {fewer} the surface built exactly (NetworkFit.Exact) needs, or up to {4 * fewer} where that is smoothed between its curves: a looser Tolerance takes fewer.") : "";
@@ -593,7 +593,7 @@ internal static partial class NetworkBuilder
 
     /// <summary>
     /// The poles of the surface built exactly at its curves' own degree, where a fit of this many may be larger; the smooth
-    /// form of it (kernel decision 84101) takes up to four times as many. Counted from the curves' knots and crossings, not
+    /// form of it (kernel decision 3981) takes up to four times as many. Counted from the curves' knots and crossings, not
     /// built, as building it takes several times as long as a small fit. Rational curves', whose degree the
     /// construction settles only as it goes, and those running on past the outermost across them, are built to be counted.
     /// </summary>
@@ -1180,7 +1180,7 @@ internal static partial class NetworkBuilder
     // narrow tooth's too), kept in its range; the nearest foot. A foot is a point of the curve, so the distance never
     // understates; seeded on every span, it doesn't overstate by settling on a far local nearest. The chords are for a tight
     // bend, as of a rail that crosses a narrow strip at a slant: the nearest of the points can lie on the bend's other
-    // side, and the steps from it stay there (decision 84108)
+    // side, and the steps from it stay there (decision 3988)
     private static double MeasuredDistanceToCurve(Strand strand, Point3D p)
     {
         int chord = 0;

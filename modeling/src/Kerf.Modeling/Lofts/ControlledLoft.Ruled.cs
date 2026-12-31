@@ -142,7 +142,7 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// A straight curve in parameters from one point to another over a range: the line through them where the range is as
-    /// long as they are apart, as on a primitive's faces (decision 86402), else a degree-1 B-spline, as a line runs at unit
+    /// long as they are apart, as on a primitive's faces (decision 3915), else a degree-1 B-spline, as a line runs at unit
     /// speed. A segment ends where the face does, and moving a face's neighbor carries its edges on past there.
     /// </summary>
     private static Curve2D Segment2D(Point2D from, Point2D to, double t0, double t1)

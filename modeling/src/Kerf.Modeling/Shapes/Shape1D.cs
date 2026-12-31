@@ -172,7 +172,7 @@ public static partial class Shape1DExtensions
 
         /// <summary>
         /// A direction of the curve at a position; or at a point, the one it has at every place the curve passes the point
-        /// (decision 73002), given the curve of the edge there, its parameter, and whether the edge runs with it.
+        /// (decision 4059), given the curve of the edge there, its parameter, and whether the edge runs with it.
         /// </summary>
         /// <exception cref="ModelingException">It differs between those places.</exception>
         private Vector3D AtPosition(CurvePosition position, PositionMode mode, string what, Func<(EdgeCurve Curve, double Param, bool Forward), Vector3D> of)
@@ -180,7 +180,7 @@ public static partial class Shape1DExtensions
             if (position.Value is { } value)
                 return of(self.OcctParamAt(value, mode));
             var point = position.Point!.Value;
-            // A degenerate edge (a cone's tip) has no direction: the point is on the edges that meet there (decision 73001)
+            // A degenerate edge (a cone's tip) has no direction: the point is on the edges that meet there (decision 4058)
             var (edges, closed) = self.Walked();
             if (CurvePlaces.Several(edges, closed, point, out int nearest) is { } places)
             {
@@ -429,7 +429,7 @@ public static partial class Shape1DExtensions
                 // Points in a line have no normal, so no valid common plane
                 Frame3D? candidate = zDir.Magnitude == 0.0 || !double.IsFinite(zDir.Magnitude) ? null
                     : Frame3D.At(((e0.ToVector() + e1.ToVector() + e2.ToVector()) * (1.0 / 3)).ToPoint(), zDirection: zDir);
-                // Points along a wire miss its short edges, so every corner and curve is asked too (decision 81215); and where the
+                // Points along a wire miss its short edges, so every corner and curve is asked too (decision 4035); and where the
                 // plane those few points gave doesn't hold them all, the plane is found from them all
                 var every = allLines.SelectMany(Corners).ToList();
                 bool Holds(Frame3D? plane) => plane is { } c && points.All(p => c.Contains(p, reach)) && every.All(p => c.Contains(p, reach));

@@ -13,8 +13,8 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// What one attempt at a Boolean keeps for the next: the crossings of its pairs of faces (decision 89213) and what each face
-/// contributes to the check's volumes (decision 89214). What is read back must be, to the bit, what is made afresh.
+/// What one attempt at a Boolean keeps for the next: the crossings of its pairs of faces (decision 4094) and what each face
+/// contributes to the check's volumes (decision 4095). What is read back must be, to the bit, what is made afresh.
 /// </summary>
 public class KeptWorkTests
 {

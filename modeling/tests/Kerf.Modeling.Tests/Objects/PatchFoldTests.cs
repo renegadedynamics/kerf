@@ -1,5 +1,5 @@
 // Coons patches that fold, pass through themselves or turn back over themselves (issue 135), patches of wide arcs (issue
-// 137), tangency along part of a face's edge (issue 164) and edges whose speed jumps (issue 166); decisions 84301 to 84305.
+// 137), tangency along part of a face's edge (issue 164) and edges whose speed jumps (issue 166); decisions 4003 to 4008.
 using Kerf.Construction;
 using Kerf.Measurement;
 using static Kerf.Modeling.Operations;
@@ -219,7 +219,7 @@ public class PatchFoldTests
     }
 
     // A network surface's fill passes such an edge over, as before, and is the same surface as one asked tangent along the
-    // whole edge alone: only patches' change was agreed (decision 84303)
+    // whole edge alone: only patches' change was agreed (decision 4006)
     [Fact]
     public void A_network_holds_only_the_whole_edge_as_before()
     {
@@ -354,7 +354,7 @@ public class PatchFoldTests
     }
 
     // Its two ends meet at 344 degrees. From 336 to 354 the fill doesn't take the loop, for its corners or as touching
-    // itself; 355 is the first it would make past that, and its mesh crossed itself while it was made (decision 84306)
+    // itself; 355 is the first it would make past that, and its mesh crossed itself while it was made (decision 4005)
     [Theory]
     [InlineData(355)]
     [InlineData(390)]
@@ -414,7 +414,7 @@ public class PatchFoldTests
         Assert.DoesNotContain(made.Diagnostics, d => d.Message.Contains("Tolerance of"));
     }
 
-    // Its end stops short of its middle: sound, and made. Within its tolerance of itself, that is said (decision 84306)
+    // Its end stops short of its middle: sound, and made. Within its tolerance of itself, that is said (decision 4005)
     [Theory]
     [InlineData(-0.3, 0.05, false)]
     [InlineData(0, 0.05, true)]
@@ -532,7 +532,7 @@ public class PatchFoldTests
         })];
     }
 
-    // The quick proof (decision 84308) never says yes where the kernel's doesn't, on patches that cross and on patches near
+    // The quick proof (decision 4010) never says yes where the kernel's doesn't, on patches that cross and on patches near
     // it, and says it for nearly all that don't
     [Theory]
     [InlineData(false)]
@@ -594,7 +594,7 @@ public class PatchFoldTests
     }
 
     // Sound exact patches that the grid of normals takes for folded and the kernel's proof can't decide on are made, as the
-    // older blends of the same loops were (decision 84302)
+    // older blends of the same loops were (decision 4004)
     [Fact]
     public void An_exact_patch_no_check_finds_a_fault_in_is_made()
     {
@@ -608,7 +608,7 @@ public class PatchFoldTests
     }
 
     // Here neither proof can tell, and the grid of normals sees a fold that a far finer one doesn't: the exact patch is made
-    // and said not to be proved, not given up for the blend (decision 84302)
+    // and said not to be proved, not given up for the blend (decision 4004)
     [Fact]
     public void An_exact_patch_the_proof_cannot_decide_on_is_looked_at_more_finely()
     {

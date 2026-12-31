@@ -33,7 +33,7 @@ public partial class Part
 
     /// <summary>
     /// This part fused with walls that ran into it, each what the part left of one (Record: how it was made of the whole wall): what the
-    /// walls brought is the step's own, and so are the edges where they meet the part, which the plain sum of the two would take for the walls' (decision 81217).
+    /// walls brought is the step's own, and so are the edges where they meet the part, which the plain sum of the two would take for the walls' (decision 4037).
     /// </summary>
     internal Part With(IReadOnlyList<(Shape Wall, ModelHistory? Record)> walls, string name) =>
         Run(() =>
@@ -523,7 +523,7 @@ internal static class ShapeAlgebra
         if (cleaned.IsSame(result))
             return cleaned;
         // Valid isn't enough: an oval bar's common with a ring, right as made and refused this clean by BoolOp's check, was given
-        // here with a volume of -2.07 (kernel decision 87404)
+        // here with a volume of -2.07 (kernel decision 4119)
         bool valid = cleaned.IsValid || !result.IsValid;
         if (valid && SameVolume(cleaned, result))
             return cleaned;

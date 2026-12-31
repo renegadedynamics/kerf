@@ -180,7 +180,7 @@ public class SplineHullTests(ITestOutputHelper output)
     }
 
     // Asked of a stretch of a line, an edge is kept away only where no point of it is within the distance of the stretch, and
-    // some beside the line past the stretch's ends are, which asked of the whole line aren't (decision 89212)
+    // some beside the line past the stretch's ends are, which asked of the whole line aren't (decision 4093)
     [Fact]
     public void An_edge_beside_the_line_past_the_ends_of_the_stretch_asked_of_is_kept_away()
     {
@@ -223,7 +223,7 @@ public class SplineHullTests(ITestOutputHelper output)
     }
 
     // A file's edge may end a few units in the last place past its spline's last knot (bug30395_s1): it is halved all the same,
-    // and not one that ends well past it (decision 78004)
+    // and not one that ends well past it (decision 3805)
     [Theory]
     [InlineData(4e-16, true)]
     [InlineData(1e-6, false)]

@@ -10,7 +10,7 @@ namespace Kerf.Kernel.DataExchange.Tests.StepGen;
 /// </summary>
 public sealed class StepGenTests(StepGenTests.Generated generated) : IClassFixture<StepGenTests.Generated>
 {
-    /// <summary>The generator's output, made once for the two tests that read it (decision 71002), and deleted after them.</summary>
+    /// <summary>The generator's output, made once for the two tests that read it (decision 4126), and deleted after them.</summary>
     public sealed class Generated : IDisposable
     {
         private readonly string myRoot = Directory.CreateTempSubdirectory("stepgen-").FullName;

@@ -277,7 +277,7 @@ internal static partial class ChamferMeet
     /// </summary>
     internal const long MostSteps = 100_000;
 
-    // The steps that a pair of pieces of two edges is worth, past the first 1,024 the fuse looks at of those edges (decision 95857): two edges
+    // The steps that a pair of pieces of two edges is worth, past the first 1,024 the fuse looks at of those edges (decision 3830): two edges
     // side by side at their tolerance were cut into pieces for minutes in one step. One search worth more than the whole limit, at 7,424 pairs,
     // spends the budget; the most met in 519 chamfers that were built and in the suites' chamfers is 2,148. The searches aren't added up, as a
     // part with the same corner many times has each of its searches as many times
@@ -1036,7 +1036,7 @@ internal static partial class ChamferMeet
             }
         }
         // Each other edge and vertex to its pieces on the faces kept, where the fuse knows them; what it doesn't is left unsaid
-        // (decision 74001)
+        // (decision 3894)
         var present = new HashSet<Shape>(ShapeHasher.Instance);
         Exploration.MapShapes(shell, present);
         foreach (Shape s in shape.AllEdges().Select(static e => (Shape)e).Concat(shape.AllVertices().Select(static v => (Shape)v)))

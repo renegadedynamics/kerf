@@ -105,7 +105,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         TagsAsBuilt(log.Tagged);
     }
 
-    // Made round shapes as they are, outside any step: as sure as the least sure object they were selected from (decision 84502)
+    // Made round shapes as they are, outside any step: as sure as the least sure object they were selected from (decision 3770)
     private protected void Around<T>(IEnumerable<T> shapes) where T : IShape => _assurance = ShapeAssurance.Around(shapes);
 
     private protected void AroundObjects(IEnumerable<ModelShape> objects) =>
@@ -147,7 +147,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         // What the step makes is no surer than this object (decision 3430)
         WarningLog.ReadAssurance(_assurance ?? ShapeAssurance.Unstated);
         WarningLog.ReadShape(_shape, _madeIn);
-        // A tagged object, or one made from tagged ones: what the step makes says what became of its tags (decision 77001)
+        // A tagged object, or one made from tagged ones: what the step makes says what became of its tags (decision 3968)
         if (_tags is { IsBare: false })
             WarningLog.ReadTagged(this);
     }
@@ -183,7 +183,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// figures, tolerances and checks that step stated, and its inputs' assurances. What the step already computed: reading
     /// it costs nothing. <see cref="ShapeAssurance.Unstated"/> (Unverified) where no step stated anything, as for an object
     /// made around a kernel shape. One made around a selection from objects (<c>new Part(part.Solids())</c>), or an assembly, is
-    /// as sure as the least sure of them (decision 84502).
+    /// as sure as the least sure of them (decision 3770).
     /// </summary>
     /// <remarks>
     /// A kernel shape given to an operation where an object goes (a face selected from a part) carries no assurance: the
@@ -478,8 +478,8 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// <param name="name">The operation, for messages: "Join", "Fillet".</param>
     /// <param name="madeFromGone">Input sub-shapes whose own kind the step generated, and whose images are its own though
     /// they are gone from the result: an outward shell's openings (the owner's exception to rule B, decision 2758), and
-    /// the corners a 2D fillet or chamfer cuts away, whose new ends are its own (kernel decision 74004).</param>
-    /// <param name="trust">How far the record is believed about what had a tag (decision 77002).</param>
+    /// the corners a 2D fillet or chamfer cuts away, whose new ends are its own (kernel decision 3897).</param>
+    /// <param name="trust">How far the record is believed about what had a tag (decision 3969).</param>
     /// <param name="partial">A record the operation keeps from the object, as it leaves some sub-shapes out: tags read it, where
     /// <paramref name="history"/> is null, one by one.</param>
     /// <param name="moved">Where the operation puts a point, where the result is a transformed copy.</param>
@@ -556,7 +556,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         var tracked = new ModelHistory.TrackedMemo();
         // Where the record starts from all of it and only says that some fates aren't known (an edge an offset can't tell from
         // another), what it names is right all the same: only what it names nowhere, of a kind with one of those, is unknown
-        // (kernel decision 74004)
+        // (kernel decision 3897)
         HashSet<ShapeKind>? unsaidKinds = null;
         if (rule != CreditRule.ConsumeAll && record.Unaccounted(inputs.Select(i => i._shape), made._shape, tracked) is { Count: > 0 } unsaid)
         {
@@ -1757,7 +1757,7 @@ public class Assembly : ModelShape
     /// </summary>
     /// <remarks>
     /// Until 0.14 a pair whose check warned (a loose input, a common made again) threw the warning as a failure, so an
-    /// assembly holding one such pair got no answer (decision 84505). A check that fails still throws.
+    /// assembly holding one such pair got no answer (decision 3773). A check that fails still throws.
     /// </remarks>
     /// <exception cref="ModelingException">A pair's common couldn't be found.</exception>
     public IntersectingChildren FindIntersectingChildren(bool includeParent = false, double? tolerance = null)

@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Offsets and hollows with a room filled in (decision 89303): the results here are right, refused, or say they couldn't be checked. A pass is
+/// Offsets and hollows with a room filled in (decision 4088): the results here are right, refused, or say they couldn't be checked. A pass is
 /// no proof: some lost rooms aren't seen. The volumes are sums over sections, worked out here from the sizes and not measured from Kerf.
 /// </summary>
 public class LostRoomsTests
@@ -268,7 +268,7 @@ public class LostRoomsTests
 
     // A box of 40 x 30 x 25 with every edge rounded by 2, its top opened, walls of 3, and most of the space from the opening down to the walls' thickness filled
     // in, 1958 mm3 too much. It passes, with nothing said, and with round joins smaller fills there do
-    [Fact(Skip = "Not seen by the check (decision 89303), for 0.15.0: a room filled in between a flat opening with a round beside it and the thickness beneath, with either join, and with round ones and three faces open too")]
+    [Fact(Skip = "Not seen by the check (decision 4088), for 0.15.0: a room filled in between a flat opening with a round beside it and the thickness beneath, with either join, and with round ones and three faces open too")]
     public void A_room_filled_in_just_beneath_an_opening_with_rounded_edges_is_found()
     {
         Shape box = Solid.Box(new Point3D(-20, -15, 0), new Point3D(20, 15, 25)).Value.Shape;
@@ -293,7 +293,7 @@ public class LostRoomsTests
     }) < 1.5))];
 
     // Two or three openings with rounds between them (top, east, north) are carried out apart, and where the wall reaches past the round the corner between
-    // them stays, further from every face kept than the thickness (decisions 75003 and 89314): refused once, for the wall there. At a sharp edge the
+    // them stays, further from every face kept than the thickness (decisions 3998 and 4090): refused once, for the wall there. At a sharp edge the
     // corner goes, and openings across from each other have none
     [Theory]
     [InlineData("te", 7.24, JoinKind.Arc)]
@@ -329,7 +329,7 @@ public class LostRoomsTests
 
     // The same box and openings with something of the room filled in: all of it, what is carried out to one opening, a block low in the middle,
     // or one against the corner that stays, beneath either opening or neither. The corner hides none of it.
-    // Round joins only: with mitred ones most of these aren't seen, nor are thin fills beneath a rounded opening with either (decision 89303)
+    // Round joins only: with mitred ones most of these aren't seen, nor are thin fills beneath a rounded opening with either (decision 4088)
     [Theory]
     [InlineData("te")]
     [InlineData("ten")]

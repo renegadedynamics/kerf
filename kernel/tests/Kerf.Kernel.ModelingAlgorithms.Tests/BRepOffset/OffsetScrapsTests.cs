@@ -9,7 +9,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepOffset;
 
-/// <summary>The scraps an offset inwards leaves beside what it should make, dropped only where that is proved (decision 96152).</summary>
+/// <summary>The scraps an offset inwards leaves beside what it should make, dropped only where that is proved (decision 3934).</summary>
 public class OffsetScrapsTests
 {
     private static Shape Box(double x0, double y0, double z0, double x1, double y1, double z1) =>

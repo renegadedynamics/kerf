@@ -5,7 +5,7 @@ using Xunit;
 namespace Kerf.Tests.Shared;
 
 /// <summary>
-/// A test that only times things (decision 71003): it asks nothing of a result that another test doesn't, and its figures
+/// A test that only times things (decision 4127): it asks nothing of a result that another test doesn't, and its figures
 /// mean little on a machine running the suites, so it is skipped, and says so, but in the quiet run before a release,
 /// <c>kernel/tools/timing-tests.sh</c>. That finds it by <c>[Trait("Category", "Timing")]</c>, which goes beside this. A
 /// test that also guards a result, or that something ends at all, is a plain fact.

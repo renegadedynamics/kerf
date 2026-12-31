@@ -4,7 +4,7 @@ using Kerf.Measurement;
 
 namespace Kerf.Modeling;
 
-/// <summary>How far an operation's record can be believed about what became of a tagged sub-shape (decision 77002).</summary>
+/// <summary>How far an operation's record can be believed about what became of a tagged sub-shape (decision 3969).</summary>
 [Flags]
 internal enum TagTrust
 {
@@ -113,7 +113,7 @@ internal sealed partial class TagTable
         [.. Placed.TryGetValue(tag, out var keys) ? keys : [], .. (Marks.TryGetValue(tag, out var marks) ? marks : []).Select(m => m.Edge)];
 
     /// <summary>
-    /// The tags of the objects an operation was given, carried to what it made by its record (decision 77001; the kernel's,
+    /// The tags of the objects an operation was given, carried to what it made by its record (decision 3968; the kernel's,
     /// never by position). For each sub-shape with a tag:
     /// <list type="number">
     /// <item>what it is in the result has the tag: itself, every piece it was rebuilt into, one of its own kind made from it
@@ -131,7 +131,7 @@ internal sealed partial class TagTable
     /// <param name="trust">How far the record is believed.</param>
     /// <param name="moved">Where a transformed copy puts a point, for the points along edges; null where nothing is moved.</param>
     /// <param name="cut">What a cut was made in, tagged or not: a tag of the tools goes to nothing it already had (decision
-    /// 77007). Null for any other operation.</param>
+    /// 3974). Null for any other operation.</param>
     internal static TagTable Carried(IReadOnlyList<Source> sources, Shape result, ModelHistory? record, string step, TagTrust trust, Transform3D? moved = null,
                                      IReadOnlyList<Shape>? cut = null)
     {
@@ -296,7 +296,7 @@ internal sealed partial class TagTable
                     return ([], false);
             }
             // Where solids that share it come apart, each has its own, but the record may name one only, or none where another still has
-            // it in place: told only of as many as had it (decisions 77011, 77013)
+            // it in place: told only of as many as had it (decisions 3978, 3980)
             bool shared = trust != TagTrust.Sure && images.Count > 0 && SolidsOf(sub) > 1;
             if (shared && trust.HasFlag(TagTrust.Replaces) && images.Sum(there.SolidsWith) < SolidsOf(sub))
                 told = false;

@@ -19,7 +19,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 /// </summary>
 public class FilletThroughRound2Tests
 {
-    // Told to go on past a face too narrow for it, which a chamfer is refused for otherwise (decision 89624)
+    // Told to go on past a face too narrow for it, which a chamfer is refused for otherwise (decision 3822)
     private static readonly ChamferOptions GoOn = new() { NarrowFaces = NarrowFaceChamfer.Continue };
 
     private static Shape Box(double x, double y, double z, double l, double w, double h) =>
@@ -527,7 +527,7 @@ public class FilletThroughRound2Tests
         Shape cube = Fuse(Shelved(out _), Box(x, -4.8, -5.5, 1, 1, 0.6));
         var made = cube.Fillet(AlongX(cube, -5, -5), 2.5);
         Assert.False(made.IsSuccess);
-        // The boss named (decision 86101), the algorithm's own failure after it
+        // The boss named (decision 4048), the algorithm's own failure after it
         Assert.Equal(FilletDiagnostics.ReachesFeature, made.Error!.Code);
         Assert.Contains(made.Diagnostics, static d => d.Code == FilletDiagnostics.OffRound);
         var chamfered = cube.Chamfer(AlongX(cube, -5, -5), 2.5);

@@ -7,7 +7,7 @@ using static Kerf.Modeling.Operations;
 namespace Kerf.Modeling.Tests.Operations;
 
 /// <summary>
-/// Rounds that need more of the part than there is (kernel decisions 88714 to 88716): past the end of a face beside the edge, at the mouth of
+/// Rounds that need more of the part than there is (kernel decisions 4074 to 4076): past the end of a face beside the edge, at the mouth of
 /// a pocket in a rounded block, and at the foot of a boss that touches a wall. Every volume is worked out by hand.
 /// </summary>
 public class FilletCarriedOnTests

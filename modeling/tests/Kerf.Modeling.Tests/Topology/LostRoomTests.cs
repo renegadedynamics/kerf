@@ -8,7 +8,7 @@ namespace Kerf.Modeling.Tests.Topology;
 using Kerf.Modeling;
 
 /// <summary>
-/// Hollows and offsets that lost a room, valid and with nothing said, until the kernel's decision 89303. The right volumes are worked out here from the
+/// Hollows and offsets that lost a room, valid and with nothing said, until the kernel's decision 4088. The right volumes are worked out here from the
 /// sizes; points inside and outside the walls, near corners too, are asked as well, as a right volume alone doesn't show the shape is.
 /// </summary>
 public class LostRoomTests

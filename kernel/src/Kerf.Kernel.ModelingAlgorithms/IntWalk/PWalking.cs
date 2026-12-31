@@ -40,7 +40,7 @@ internal partial class PWalking
 
     private const int DefaultMostPoints = 250000;
 
-    // Kerf (decision 84801): the points a walk may take before it's stopped. A walk that is only tried, over a seam, is given
+    // Kerf (decision 3778): the points a walk may take before it's stopped. A walk that is only tried, over a seam, is given
     // fewer, and one stopped there isn't used, so nothing is said of it
     internal int MostPoints { get; init; } = DefaultMostPoints;
 

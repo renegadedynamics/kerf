@@ -2394,7 +2394,7 @@ no more than about 120 times the faces' tolerance) the operation succeeds with t
 in the warnings scope, rather than as if it had been checked.
 
 An edge of the result with a tolerance larger than the distance is measured against the faces it bounds, and one that really
-lies off them fails with `kerf.invalid-result`, saying how far and where (kernel decision 189901). Two bosses on a block, their
+lies off them fails with `kerf.invalid-result`, saying how far and where (kernel decision 3777). Two bosses on a block, their
 centres 1.5 radii apart, hollowed by 4.9 with mitred joins came back as 148,136.25 where 141,290.22 is right. A tolerance that
 large on an edge that does lie on its faces is no fault, and only warns (`kerf.tolerance-grown`).
 
@@ -2809,7 +2809,7 @@ face) carries no class, so the result reads `Unverified` however exact the opera
 `Rectangle`, the `Line`, the `Part`) to carry its class on. Nothing reads surer than its weakest input: copies, moves,
 labels and colours keep the class; a matrix or spline transformation states nothing and reads `Unverified`.
 
-**A sketch made from curves** (`FindRegions`, `FillOutline`; decision 84501) is judged by the faces that came out against
+**A sketch made from curves** (`FindRegions`, `FillOutline`; decision 3769) is judged by the faces that came out against
 the curves given. It is `Exact` where every edge is a line or an arc lying all along lines or arcs given, ends at its
 corners, lies in its flat face, and has no tolerance above the default 1e-7, each to rounding (50 ε of the coordinates, a
 wide arc's centre and radius among them, and 1e-9 at most), not to a tolerance. So a gap past 1e-9 that the operation closes
@@ -2817,14 +2817,14 @@ makes it `Unverified`, and on a sketch of 10 at the origin one past 1.1e-13 does
 so near an edge (2e-6) that it may have been taken as it, with a `Reason` saying which. Where its edges are still pieces of the curves given, `Verify()` proves them and reads `Proved`;
 where they were made anew (a gap in a side bridged, a spline's pieces joined again) it stays `Unverified`.
 
-**A wrapper** (`new Part(solids)`, `new Sketch(faces)`, `new Curve(edges)`, `new Assembly(parts)`; decision 84502) is as sure
+**A wrapper** (`new Part(solids)`, `new Sketch(faces)`, `new Curve(edges)`, `new Assembly(parts)`; decision 3770) is as sure
 as the least sure of the objects its shapes came from. An assembly has the objects; the others are told by the list, so
 pass the selection itself: `new Part(part.Solids())`, or `a.Solids().AddRange(b.Solids())` for several. A shape picked out
 of a list, or a list made afresh (`[solid]`, LINQ's `Select`), has lost its object and reads `Unverified`, as one from
 elsewhere does. The same goes for a list of edges given to `FindRegions` or `FillOutline`: `circle.Edges()` carries the
 circle's class.
 
-`Verify()`'s `Reason` says what is missing where an input holds the class down (decision 84503): "an extrusion: exact by
+`Verify()`'s `Reason` says what is missing where an input holds the class down (decision 3771): "an extrusion: exact by
 representation; no surer than what it was made from: …", with that input's own reason.
 
 ```csharp
@@ -2836,7 +2836,7 @@ foreach (var edge in audit.Value.Edges)
     Console.WriteLine(edge.Distance);                // "1.0E-07 (Proved)" ...
 ```
 
-**The general checks** (kernel decisions 88201 to 88205). Besides an operation's own checks, a few that suit any result are made
+**The general checks** (kernel decisions 3795 to 3799). Besides an operation's own checks, a few that suit any result are made
 on what the outermost operation gives:
 
 | Code | Looks for | If found |

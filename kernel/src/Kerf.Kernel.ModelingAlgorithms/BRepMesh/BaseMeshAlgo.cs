@@ -38,7 +38,7 @@ internal abstract class BaseMeshAlgo : MeshAlgo
     private List<Point3D>? _nodesMap;
     private Dictionary<int, int>? _usedNodes;
     // Kerf: the deflection the face's mesh is measured against once made: the one asked, not raised by the edges' tolerances
-    // (decision 84401)
+    // (decision 3949)
     private double _limit;
     // Kerf: the mesh first made of a face whose deflection its edges' tolerances raise, while it's made again to the one asked
     private Triangulation? _first;
@@ -131,7 +131,7 @@ internal abstract class BaseMeshAlgo : MeshAlgo
 
     /// <summary>
     /// Kerf: whether the face is being made again to the deflection asked, its first mesh having strayed at the one its edges'
-    /// tolerances raise (decision 84401): an edge's node is then taken where the surface is at its parameters by a control
+    /// tolerances raise (decision 3949): an edge's node is then taken where the surface is at its parameters by a control
     /// that measures the triangles, as no node added brings a triangle nearer than its edge.
     /// </summary>
     protected bool ToAsked { get; private set; }
@@ -384,7 +384,7 @@ internal abstract class BaseMeshAlgo : MeshAlgo
         CollectNodes(triangulation);
 
         // Kerf: a triangulation with a hole or a fold about the face's internal edges is made again on the same nodes (decision
-        // 84405); where it can't be, the face has no mesh, and is said to have none
+        // 3953); where it can't be, the face has no mesh, and is said to have none
         (HashSet<(int, int)> inside, HashSet<(int, int)> outline) = InternalLinks();
         if (inside.Count > 0)
         {
@@ -409,7 +409,7 @@ internal abstract class BaseMeshAlgo : MeshAlgo
             triangulation = MeshRefinement.Unfolded(_dFace!.GetSurface(), Checker(), triangulation, EdgeLinks(), _made) ?? triangulation;
         }
 
-        // Kerf: triangles of no width at a cone's tip are taken out (decision 84404)
+        // Kerf: triangles of no width at a cone's tip are taken out (decision 3952)
         if (HasTip() && MeshRefinement.Widened(_dFace!.GetSurface(), Checker(), triangulation, EdgeLinks()) is { } wide)
         {
             triangulation = wide;
@@ -429,12 +429,12 @@ internal abstract class BaseMeshAlgo : MeshAlgo
         if (again)
         {
             // Kept to the deflection its edges' tolerances raise, it strays from the one asked: made again to that, the first
-            // kept in case it can't be (decision 84401)
+            // kept in case it can't be (decision 3949)
             (_first, _firstMeasure) = (triangulation, measure);
         }
         else if (measure.Strays && _limit > 0)
         {
-            // Kerf: what the algorithm's passes couldn't bring within the deflection is split until it is (decision 84402)
+            // Kerf: what the algorithm's passes couldn't bring within the deflection is split until it is (decision 3950)
             long most = Math.Min(4L * triangulation.TriangleCount + 1000, int.MaxValue);
             while (_parameters.Budget is { } budget && most > triangulation.TriangleCount && !budget.Fits(0.5 * most))
             {
@@ -566,7 +566,7 @@ internal abstract class BaseMeshAlgo : MeshAlgo
     // Kerf: the triangulation, or it made again, where it is sound by the outline the face's wires have; null where neither is.
     // The structure keeps a link once however many edges have it, and where one of an inner wire repeats another's it is marked as
     // an internal edge's (as OCCT marks it, against holes about a wire of no area). An outline beside whose links an internal edge
-    // runs, too near for the nodes to be told apart, is then not closed as InternalLinks has it (decision 84450)
+    // runs, too near for the nodes to be told apart, is then not closed as InternalLinks has it (decision 3955)
     private Triangulation? MadeByWires(Triangulation triangulation, Point2D[] at)
     {
         (HashSet<(int, int)> inside, HashSet<(int, int)> outline) = WireLinks();

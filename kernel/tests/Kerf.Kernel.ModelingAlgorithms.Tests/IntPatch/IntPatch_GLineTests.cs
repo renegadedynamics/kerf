@@ -84,7 +84,7 @@ public class IntPatch_GLineTests
         Assert.Equal(3.0, aLine.LastPoint().ParameterOnLine());
     }
 
-    /// <summary>A line with very many vertices, which a tolerance as large as the part gives, went through them all for each one it removed, whatever was asked (decision 88405).</summary>
+    /// <summary>A line with very many vertices, which a tolerance as large as the part gives, went through them all for each one it removed, whatever was asked (decision 3871).</summary>
     [Fact]
     public void ALineOfManyVerticesObeysTheToken()
     {

@@ -262,7 +262,7 @@ public class HoleTests
     public void A_hole_from_a_bore_is_cleaned_without_a_warning_whichever_way_it_points()
     {
         // The clean joins the hole's wall into one face whose seam steps round it; points on such a face were read as off it, so
-        // the check took a right result for a wrong one (kernel decision 87408), only where the hole pointed along x
+        // the check took a right result for a wrong one (kernel decision 4123), only where the hole pointed along x
         var tube = new Cylinder(10, 20, align: new(Align.Center, Align.Center, Align.Minimum)) - new Cylinder(5, 20, align: new(Align.Center, Align.Center, Align.Minimum));
         var removed = Integrate(y => 2 * Math.Sqrt(1 - y * y) * (Math.Sqrt(100 - y * y) - Math.Sqrt(25 - y * y)), -1, 1);
         for (var i = 0; i < 12; i++)
@@ -284,7 +284,7 @@ public class HoleTests
     public void A_cleaned_hole_from_a_bore_is_empty_where_it_should_be(double outer, double inner, double height, double z, double radius)
     {
         // In a hole along x the wall's face is wider than one turn and its wire passes a point three times: the walk of it stopped
-        // short, and points in the open hole were told to be in the part (kernel decision 87409)
+        // short, and points in the open hole were told to be in the part (kernel decision 4124)
         var up = new Alignment(Align.Center, Align.Center, Align.Minimum);
         var tube = new Cylinder(outer, height, align: up) - new Cylinder(inner, height, align: up);
         double Volume(double r) => (outer * outer - inner * inner) * Math.PI * height

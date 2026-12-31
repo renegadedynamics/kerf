@@ -51,7 +51,7 @@ public class VariableFilletTests
         using (AssuranceOptions.Use(new AssuranceOptions { Require = AssuranceClass.Measured }))
         {
             Assert.True(Fillet(block, [Front(block)], RadiusLaw.Smooth(2, 5)).IsSuccess);
-            // One radius given edge by edge is the plain fillet, and is held back as it is (decision 81114)
+            // One radius given edge by edge is the plain fillet, and is held back as it is (decision 4174)
             Assert.False(Fillet(block, [new EdgeFillet(Front(block), 2)]).IsSuccess);
             Assert.False(Fillet(block, [Front(block)], 2).IsSuccess);
             Assert.True(Fillet(block, [new EdgeFillet(Front(block), 2, 5)]).IsSuccess);

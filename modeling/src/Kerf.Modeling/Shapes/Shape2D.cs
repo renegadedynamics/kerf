@@ -272,7 +272,7 @@ public static partial class Shape2DExtensions
                 throw Failures.Expected(ModelingDiagnostics.OffsetFailed, $"The offset of the {typeof(TSelf).Name} by {Formatting.Number(amount)} failed.",
                                         offsetResult);
             const string kernel = "The kernel's Offset(distance, options) of Kerf.Offsets returns what it made, as a Result.";
-            // A face moved past the radius of a bend in it folds over itself, and the fold wasn't cut away (kernel decision 87501)
+            // A face moved past the radius of a bend in it folds over itself, and the fold wasn't cut away (kernel decision 3995)
             if (offsetResult.Diagnostics.FirstOrDefault(d => d.Code == Kerf.Offsets.OffsetDiagnostics.TooLarge && d.Severity == Severity.Warning) is { } folded)
                 throw Failures.Failed([folded with { Severity = Severity.Error, Message = $"{folded.Message} {kernel}" }]);
             Failures.RaiseWarnings(offsetResult.Diagnostics);

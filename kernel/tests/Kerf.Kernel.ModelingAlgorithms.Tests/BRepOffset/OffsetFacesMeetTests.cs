@@ -283,7 +283,7 @@ public class OffsetFacesMeetTests(ITestOutputHelper output)
     }
 
     // A boss's top moved down onto the plate it stands on: walls of no height, valid and with the right volume, which was refused; now it
-    // becomes one with the plate's top (decision 86602)
+    // becomes one with the plate's top (decision 3992)
     [Fact]
     public void A_boss_moved_down_to_nothing_is_gone()
     {
@@ -340,7 +340,7 @@ public class OffsetFacesMeetTests(ITestOutputHelper output)
         Assert.False(hollow.OffsetFaces([On(hollow, p => Is(p.Z, 20))], -12).IsSuccess);
     }
 
-    // Into the cavity, and not past it, the pocket's floor opens it (decision 88301)
+    // Into the cavity, and not past it, the pocket's floor opens it (decision 3923)
     [Fact]
     public void A_pocket_s_floor_moved_into_a_cavity_opens_it()
     {
@@ -419,7 +419,7 @@ public class OffsetFacesMeetTests(ITestOutputHelper output)
         Made(s, [wall], distance, 48000 + 10 * Math.PI * (4 + distance) * (4 + distance));
     }
 
-    // A pin higher than the boss is taken in, its tip left standing on it (decision 88301; a solid that lost the tip was made on the way)
+    // A pin higher than the boss is taken in, its tip left standing on it (decision 3923; a solid that lost the tip was made on the way)
     [Fact]
     public void A_boss_grown_over_a_higher_pin_leaves_its_tip()
     {
@@ -456,7 +456,7 @@ public class OffsetFacesMeetTests(ITestOutputHelper output)
     }
 
     // Two bosses that overlap share two edges, and neither is moved: the top goes past the lower one, alone or with a side. With a section
-    // for each edge (decision 87901) between faces that stay where they are, the lower boss came back upside down and the move was refused
+    // for each edge (decision 3898) between faces that stay where they are, the lower boss came back upside down and the move was refused
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]

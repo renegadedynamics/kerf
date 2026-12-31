@@ -57,7 +57,7 @@ internal static class BooleanParallel
     {
         OsdParallel.For(0, solverVector.Count, index =>
         {
-            Cancellation.ThrowIfRequested(); // Kerf: between one job and the next (decision 86704)
+            Cancellation.ThrowIfRequested(); // Kerf: between one job and the next (decision 3910)
             solverVector[index].Perform();
         }, !isRunParallel);
     }
@@ -68,7 +68,7 @@ internal static class BooleanParallel
     {
         OsdParallel.For(0, solverVector.Count, index =>
         {
-            Cancellation.ThrowIfRequested(); // Kerf: between one job and the next (decision 86704)
+            Cancellation.ThrowIfRequested(); // Kerf: between one job and the next (decision 3910)
             solverVector[index].Perform();
         }, !isRunParallel);
     }

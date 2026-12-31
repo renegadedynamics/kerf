@@ -176,7 +176,7 @@ internal class FaceDiscret : ModelAlgo
     /// ends of those edges joined to its outline where they share a vertex with it. The first mesh stays, bit for bit, until
     /// another has proved better: closed along the face's edges, and its area no further from the face's own than the first's
     /// was, or than the deflection allows. A face left with a hole, or with an area the deflection doesn't allow, is said to be.
-    /// A mesh that closes by folding over itself never gets here as whole: the algorithm makes it again or gives none (84405).
+    /// A mesh that closes by folding over itself never gets here as whole: the algorithm makes it again or gives none (3953).
     /// </summary>
     private void Retry(FaceModel dFace, double deflection, ProgressRange range)
     {
@@ -243,7 +243,7 @@ internal class FaceDiscret : ModelAlgo
                     return false;
                 }
 
-                // (measured by the algorithm, whatever it was made with, against the deflection asked: decision 84401)
+                // (measured by the algorithm, whatever it was made with, against the deflection asked: decision 3949)
                 _parameters.Budget?.Commit(dFace.MadeTriangulation!.TriangleCount - (first.Mesh?.TriangleCount ?? 0));
                 dFace.Holed = !(error <= allowed);
                 return true;
@@ -273,7 +273,7 @@ internal class FaceDiscret : ModelAlgo
     }
 
     // Kerf: meshes a face left with no triangles once more and keeps those that fold about its internal edges, where their area was
-    // about the face's own (decision 84453). It has a mesh that covers it nearly once instead of none, and is said not to be sound
+    // about the face's own (decision 3958). It has a mesh that covers it nearly once instead of none, and is said not to be sound
     private void KeepFolded(FaceModel dFace, double deflection, ProgressRange range)
     {
         if (!dFace.FoldedDropped || dFace.MadeTriangulation is { TriangleCount: > 0 } || dFace.EdgesOffSurface || !range.More())
@@ -305,12 +305,12 @@ internal class FaceDiscret : ModelAlgo
         dFace.Holed = dFace.FoldedKept;
     }
 
-    /// <summary>Kerf: whether the mesh's area is within 2 per cent of the face's own (decision 84453).</summary>
+    /// <summary>Kerf: whether the mesh's area is within 2 per cent of the face's own (decision 3958).</summary>
     internal static bool HasOwnArea(FaceModel dFace, Triangulation mesh) =>
         OwnArea(dFace) is { } own && Math.Abs(Area(mesh) - own) <= 0.02 * own;
 
     /// <summary>
-    /// Kerf: whether a face still open, or with no sound mesh, is better for its second mesh (decision 84454): the first is missing or over 2
+    /// Kerf: whether a face still open, or with no sound mesh, is better for its second mesh (decision 3959): the first is missing or over 2
     /// per cent off the face's own area, and the second nearer it, by this share of the first's distance.
     /// </summary>
     internal static bool IsNearer(FaceModel first, FaceModel second, double times = 1.0) =>
@@ -322,13 +322,13 @@ internal class FaceDiscret : ModelAlgo
 
     /// <summary>
     /// Kerf: whether the face's mesh has over twice its own area, as where a narrow ring is filled as the disc it goes round is
-    /// (decision 84455).
+    /// (decision 3960).
     /// </summary>
     internal static bool IsSheet(FaceModel dFace) => OwnArea(dFace) is { } own && Area(dFace) > 2 * own;
 
     /// <summary>
     /// Kerf: gives a face the mesh made of the same one in another model of the shape, where neither has points the other doesn't,
-    /// so that it isn't made twice; whether it did (decision 84406). Where the models differ in the face's edges it doesn't, and
+    /// so that it isn't made twice; whether it did (decision 3954). Where the models differ in the face's edges it doesn't, and
     /// the face is meshed.
     /// </summary>
     internal static bool Take(FaceModel dFace, FaceModel from, MeshBudget? budget)

@@ -13,7 +13,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.IntTools;
 
 /// <summary>
-/// Two edges that run beside one another at the tolerance or just past it (decision 95853). Halved by their boxes alone, which stand off along each axis, a
+/// Two edges that run beside one another at the tolerance or just past it (decision 3826). Halved by their boxes alone, which stand off along each axis, a
 /// pair at a slant was cut down to pieces of the tolerance all along: minutes to hours.
 /// </summary>
 public class EdgeEdgeApartTests
@@ -32,7 +32,7 @@ public class EdgeEdgeApartTests
 
     private static Edge Circle(double radius) => new MakeEdge(new Circle3D(Slanted, radius)).Edge();
 
-    // What a construction with a work budget is told (decision 95857): the pairs one search has looked at, every 256 past the first 1,024, from nothing
+    // What a construction with a work budget is told (decision 3830): the pairs one search has looked at, every 256 past the first 1,024, from nothing
     // for the next search; and it can stop the search there
     [Fact]
     public void The_pairs_looked_at_are_counted_past_the_first_1024()

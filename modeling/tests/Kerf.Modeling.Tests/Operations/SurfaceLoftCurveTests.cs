@@ -1,4 +1,4 @@
-// SurfaceLoft of curves of one edge (decision 84105, issue 154): an arc, a line or a spline, as an object or as its edge,
+// SurfaceLoft of curves of one edge (decision 3985, issue 154): an arc, a line or a spline, as an object or as its edge,
 // is the wire of that edge. An object doesn't show whether it holds an edge or a wire, so the difference threw.
 using Kerf.Construction;
 using Kerf.Healing;

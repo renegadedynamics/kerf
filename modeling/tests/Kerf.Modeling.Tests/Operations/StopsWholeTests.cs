@@ -1,4 +1,4 @@
-// The third review's findings on where an extrusion and a rib stop (lane PFA, decisions 87201 to 87203): domes and bowls whose pole has no normal, and what is kept
+// The third review's findings on where an extrusion and a rib stop (lane PFA, decisions 4040 to 4042): domes and bowls whose pole has no normal, and what is kept
 // and what is dropped being the whole of the way there. Truths are sums over rays or worked by hand
 using static Kerf.Modeling.Operations;
 using static Kerf.Modeling.Tests.Operations.PartFeatureWorlds;

@@ -1,7 +1,7 @@
 ### Fixed: offsets past the radius of a hollow bend folded over themselves (lane OHB)
 
 - **Fixed: `Offset` and `Hollow` of a part by more than the radius of a hollow bend** (a dip in a spline's side, a freeform top)
-  gave a valid part that folded over itself, nearer than asked and without a word (kernel decisions 87501 and 87502). The fold
+  gave a valid part that folded over itself, nearer than asked and without a word (kernel decisions 3995 and 3996). The fold
   is now cut away, leaving a crease where the two sides of the bend meet. Extruded, revolved and doubly curved shapes work.
 - **What can't be cut away is refused** with `offset.too-large`, naming the face, the place and the bend's radius: a dish round
   both ways alike, two folds that run into each other, most mitred joins.

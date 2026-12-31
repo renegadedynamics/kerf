@@ -11,7 +11,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
-/// <summary>Fillets past tight corners (decision 195201; docs/fillet-corners.md): what's built, against closed forms worked out here from
+/// <summary>Fillets past tight corners (decision 4147; docs/fillet-corners.md): what's built, against closed forms worked out here from
 /// the outline alone, and what's refused.</summary>
 public class FilletTightCornersTests
 {
@@ -271,7 +271,7 @@ public class FilletTightCornersTests
     [InlineData(6, 6, 11.9)]
     public void A_plates_edge_and_a_bosss_foot_nearer_than_their_rounds(double edge, double foot, double gap)
     {
-        // The convex round first, and the foot's on it (decision 88712), as the default does just above r = R: the volume goes on across it
+        // The convex round first, and the foot's on it (decision 4072), as the default does just above r = R: the volume goes on across it
         Result<ShapeWithHistory<Shape>> At1(double r, FilletOptions options, bool inTurn, out double was)
         {
             (double X, double Y)[] inner = [(gap, gap), (60 - gap, gap), (60 - gap, 40 - gap), (gap, 40 - gap)];
@@ -318,7 +318,7 @@ public class FilletTightCornersTests
     [InlineData(12, 1, false)]
     public void A_foot_that_meets_the_rounds_end_runs_out_over_it_as_by_default(double high, double foot, bool flush)
     {
-        // The front and left edges of the lower half, and the riser's foot over them (decisions 88712 and 95102): the same either side of r = R.
+        // The front and left edges of the lower half, and the riser's foot over them (decisions 4072 and 3962): the same either side of r = R.
         // A riser wider than the plate has uprights beside the foot that nobody asked for, and they stay
         (Result<ShapeWithHistory<Shape>> Made, double Change) At1(double r, FilletOptions options)
         {

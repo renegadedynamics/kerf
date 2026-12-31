@@ -379,7 +379,7 @@ internal partial class UnifySameDomain : Transient
             {
                 continue;
             }
-            Kerf.Cancellation.ThrowIfRequested(); // Kerf: a part of many faces takes seconds to unify (decision 89215)
+            Kerf.Cancellation.ThrowIfRequested(); // Kerf: a part of many faces takes seconds to unify (decision 4096)
 
             Surface? baseSurface = ClearRts(Tool.Surface(face));
             // Bug 33894: Prevent crash when face has no surface
@@ -1506,7 +1506,7 @@ internal partial class UnifySameDomain : Transient
                     internalWires.Append(internalWire);
                 }
 
-                // Kerf (decision 86902): on a surface closed both ways the loops may all be holes: every seam went, none is
+                // Kerf (decision 4100): on a surface closed both ways the loops may all be holes: every seam went, none is
                 // crossed by a loop, and so nothing in the walk above asks for one again. OCCT leaves a face bounded by its
                 // holes alone, the inside of a hole instead of the ring round it
                 if (newFaces.IsEmpty() && uperiod != 0.0 && vperiod != 0.0 && !(newWires.IsEmpty() && internalWires.IsEmpty())

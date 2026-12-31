@@ -5,7 +5,7 @@ using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests.Operations;
 
-/// <summary>Review of rounds past the end of a face (decision 88714): what a round takes past the end of its own edge.</summary>
+/// <summary>Review of rounds past the end of a face (decision 4074): what a round takes past the end of its own edge.</summary>
 public class FilletCarriedOnReviewTests
 {
     private static readonly Alignment Low = new(Align.Minimum, Align.Minimum, Align.Minimum), Centered = new(Align.Center, Align.Center, Align.Minimum);
@@ -19,8 +19,8 @@ public class FilletCarriedOnReviewTests
     // left of the edge on the other side, from 0 to 20.8, wasn't asked for. Its round is 6.2 long and at most 9 (1 - pi / 4) = 1.93 across at
     // radius 3, and what is level with the edge between them, behind the hole, is under 9 more: over 25 has taken the far part as well
     [Theory]
-    [InlineData(2)] // Past the rib's thickness: refused before decision 88714, so this one is new
-    [InlineData(10)] // Within it: decision 95008
+    [InlineData(2)] // Past the rib's thickness: refused before decision 4074, so this one is new
+    [InlineData(10)] // Within it: decision 3882
     public void A_round_that_goes_on_past_a_round_notch_into_the_rest_of_the_edge_says_so(double thick)
     {
         Part part = Block(0, 0, 0, 40, 30, 10) + Block(5, 0, 10, 5 + thick, 30, 14) - Rod(5 + thick, 22.3, -1, 1.5, 40);

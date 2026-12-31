@@ -106,7 +106,7 @@ public class PrismCylinderCutTests
         if (s < 0.01)
         {
             // The section is walked to 5e-6 whatever the size, and here the common part is only 0.001 across: its edges truly lie up to 3.5e-6 off its
-            // faces, 0.35% of its size, which it says (kerf.tolerance-grown, kernel decision 88202). The cut part is 0.05 long, and needn't
+            // faces, 0.35% of its size, which it says (kerf.tolerance-grown, kernel decision 3796). The cut part is 0.05 long, and needn't
             var said = Assert.Single(common.Diagnostics, d => d.Severity == Severity.Warning);
             Assert.Equal("kerf.tolerance-grown", said.Code.Value);
             double size = common.Value.Bounds().Value is var box ? box.Minimum.DistanceTo(box.Maximum) : 0;

@@ -11,7 +11,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
 /// Chamfers and fillets whose contact touches, or runs a little past, a hole that cuts into a boss's foot: the hole and the boss are one feature, neither
-/// a solid added nor one cut, and a right chamfer was refused as if the boss were in its way (decision 189608). The volume taken is a sum over the
+/// a solid added nor one cut, and a right chamfer was refused as if the boss were in its way (decision 3818). The volume taken is a sum over the
 /// strip's circles, the blend's depth there times what of the circle isn't over a hole.
 /// </summary>
 public class BlendTouchesHoleTests

@@ -9,7 +9,7 @@ namespace Kerf.Offsets;
 
 /// <summary>
 /// A cylinder's, cone's, ball's or ring's face as it lies about its axis: the line or arc that sweeps it, as distance from the axis and
-/// place along it. Two about one axis can't meet where those don't (decision 88205), which tells the walls of a turned part, a tube
+/// place along it. Two about one axis can't meet where those don't (decision 3799), which tells the walls of a turned part, a tube
 /// or a bored hole apart without a mesh.
 /// </summary>
 internal sealed class RoundFace

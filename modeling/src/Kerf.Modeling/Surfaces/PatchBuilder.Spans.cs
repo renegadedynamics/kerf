@@ -20,7 +20,7 @@ internal static partial class PatchBuilder
 
     /// <summary>
     /// <see cref="DenseMeasure.Largest"/> for the patch's measures, whose breaks can be one knot found two ways (the patch
-    /// edge's own, and the loop's edge's carried onto it): 1e-13 apart, with a part's samples between them (decision 84307).
+    /// edge's own, and the loop's edge's carried onto it): 1e-13 apart, with a part's samples between them (decision 4009).
     /// Rounding makes one of those the largest of its neighbors, which was then refined between samples 1e-14 apart, and a
     /// peak just beside the knot was never looked for. So a peak is sought between places apart; the samples left out are
     /// still measured, for the largest of them. The largest found, as before, not a bound. Peaks sampled under

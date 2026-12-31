@@ -48,7 +48,7 @@ internal sealed record GltfWriterOptions
     /// <summary>
     /// The distance the parts' meshes were made to, in the model's unit: a part whose points single precision moves further is
     /// written about a point near it, or its solids each about one near theirs, and one that still loses more is said
-    /// (<see cref="GltfTreeWriter.Lost"/>; Kerf, decision 83018). Null to ask nothing.
+    /// (<see cref="GltfTreeWriter.Lost"/>; Kerf, decision 3837). Null to ask nothing.
     /// </summary>
     public double? MeshTolerance { get; init; }
 

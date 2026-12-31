@@ -434,7 +434,7 @@ internal sealed class FaceClassifier2D
             if (nbEdges != 0)
             {
                 //-- count ++ with normal explorer and -- with Wire Explorer
-                // Kerf (decision 87409): the walk left edges out, so the bounds are of a part only, and a closed surface's face
+                // Kerf (decision 4124): the walk left edges out, so the bounds are of a part only, and a closed surface's face
                 // may lie a turn past them, where no point would be tried: they are taken from every edge
                 if (surf.IsUPeriodic || surf.IsVPeriodic)
                 {

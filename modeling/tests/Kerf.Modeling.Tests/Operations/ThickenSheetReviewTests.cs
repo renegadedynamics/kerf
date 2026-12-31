@@ -43,7 +43,7 @@ public class ThickenSheetReviewTests
     }
 
     // A roll whose turns are 2 apart, thickened by 1.1 each way: the first flat's one side runs into the last's other side, 0.2 deep for
-    // 18. The sheet's two sides then share more than the sheet, so their volumes' sum (decision 88805) counts that twice: the right fuse
+    // 18. The sheet's two sides then share more than the sheet, so their volumes' sum (decision 4154) counts that twice: the right fuse
     // was refused for it, and the faces sewn in its place gave a solid through itself, not valid, with nothing said
     [Theory]
     [InlineData(1.1)]
@@ -136,7 +136,7 @@ public class ThickenSheetReviewTests
     }
 
     // Six flat faces of a box with a notch and a pocket, thickened both ways: each side builds, but their fuse fails, and its failure is
-    // given instead of the sewing or the slabs decision 88805 falls back to. Before the sheets were joined it built
+    // given instead of the sewing or the slabs decision 4154 falls back to. Before the sheets were joined it built
     [Fact]
     public void Where_the_two_sides_dont_fuse_the_fallbacks_are_still_tried()
     {
@@ -213,7 +213,7 @@ public class ThickenSheetReviewTests
         RightOrSaid(Thicken([first, next], 1, new() { BothDirections = true }), 2400, 2400 - 30 * Math.Tan(a / 2));
     }
 
-    // Four arcs turned about z (the lane's probe, seed 85), whose one side runs into its other by 14.681: decision 88805 took the fuse, 31871.969,
+    // Four arcs turned about z (the lane's probe, seed 85), whose one side runs into its other by 14.681: decision 4154 took the fuse, 31871.969,
     // for a Boolean that loses volume. By the profile, cut into 6000 strips by hand, the two sides together are 31871.976: the fuse was right,
     // and the sheet given in its place counts the shared part twice, valid and with nothing said
     [Fact]
@@ -238,7 +238,7 @@ public class ThickenSheetReviewTests
     }
 
     // Review 2: the same two flats, drawn one by one, so that they lie edge to edge but share no edge. One looks the other way, so they are
-    // thickened to opposite sides of the sheet. Decision 88808 says that of faces that share the edge; of these nothing was said, as before
+    // thickened to opposite sides of the sheet. Decision 4157 says that of faces that share the edge; of these nothing was said, as before
     // the lane: two solids, or one that joins on the wrong side
     [Theory]
     [InlineData(5, 1)]
@@ -265,7 +265,7 @@ public class ThickenSheetReviewTests
     }
 
     // A sheet of seven faces, one of them round, holds the same thickened down as the sheet turned over does thickened up: only the way it is
-    // given to the kernel differs (decision 88811)
+    // given to the kernel differs (decision 4160)
     [Fact]
     public void A_sheet_thickened_down_holds_what_it_does_turned_over_and_thickened_up()
     {
@@ -280,7 +280,7 @@ public class ThickenSheetReviewTests
 
     // A flap hanging from one side of an inner corner of a plate, thickened away from the corner: the join outside its bend ends flat against the
     // plate's own wall beside it, back to back with it. The volume is right and each face is valid, but the two walls are there, touching, where
-    // the solid has none. Neither the volume nor the general check of a result sees that (decision 88806)
+    // the solid has none. Neither the volume nor the general check of a result sees that (decision 4155)
     [Fact]
     public void A_sheet_whose_bend_ends_against_its_own_wall_isnt_given_with_the_two_walls_back_to_back()
     {

@@ -241,7 +241,7 @@ public class BRepLibMeshTests
     [Fact]
     public void EnsureNormalConsistency_of_a_placed_shape_is_the_drawn_ones()
     {
-        // Decision 83012: the normals were stored as the placed face has them, in a mesh its readers place again
+        // Decision 3832: the normals were stored as the placed face has them, in a mesh its readers place again
         Shell aRoof = MeshedRoof(0.05);
         List<Face> aDrawn = BRepGPropTestShapes.Faces(aRoof);
         Placement aTurn = Placement.Translation(100, 200, 300) * Placement.Rotation(Angle.FromDegrees(90), Angle.FromDegrees(20), Angle.FromDegrees(40));
@@ -354,7 +354,7 @@ public class BRepLibMeshTests
     [Fact]
     public void PointCloudShape_by_density_puts_points_where_a_surface_with_its_own_placement_is()
     {
-        // Decision 83012: a face can hold its surface in a frame of its own; the points were put where the surface is drawn
+        // Decision 3832: a face can hold its surface in a frame of its own; the points were put where the surface is drawn
         Placement aLoc = Placement.Translation(100, 200, 300) * Placement.Rotation(Angle.FromDegrees(31), Angle.Zero, Angle.Zero);
         Shape aBox = BrepTools.CopyForWrite(TestShapes.Frozen(TestShapes.Box(1, 1, 1)), out _);
         var aB = new BrepBuilder();

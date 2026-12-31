@@ -1,4 +1,4 @@
-// Kerf: what writing a mesh's points in single precision loses (not a port of an OCCT file; decision 83017).
+// Kerf: what writing a mesh's points in single precision loses (not a port of an OCCT file; decision 3836).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Globalization;
@@ -8,7 +8,7 @@ namespace Kerf.Exchange;
 
 /// <summary>
 /// The warning of a mesh whose points STL, 3MF or glTF hold in single precision, where that moves them by more than the mesh
-/// was allowed to be off (decision 83017): a coordinate of 1e6 is rounded to 0.06, so a part of 30 mm a kilometre off comes out
+/// was allowed to be off (decision 3836): a coordinate of 1e6 is rounded to 0.06, so a part of 30 mm a kilometre off comes out
 /// with its facets bent. Judged by how far the points written are moved and nothing else: two small parts far apart in one mesh
 /// lose as much as one far off, and a sliver of a triangle left flat by a move far below the tolerance loses nothing.
 /// </summary>

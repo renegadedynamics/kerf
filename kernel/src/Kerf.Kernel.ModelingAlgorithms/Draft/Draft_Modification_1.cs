@@ -33,7 +33,7 @@ internal sealed partial class DraftModification
 {
     //=================================================================================================
 
-    // Kerf (decision 86408): OCCT calls itself for each face an edge leads to, so a ring or a column of many smooth sides overflows
+    // Kerf (decision 3921): OCCT calls itself for each face an edge leads to, so a ring or a column of many smooth sides overflows
     // the stack. The faces on the way are kept in a stack of the walk's own instead, and taken in OCCT's order.
     private bool InternalAdd(in Face f, in Direction3D direction, double angle, in Plane3D neutralPlane, bool flag = true)
     {
@@ -320,7 +320,7 @@ internal sealed partial class DraftModification
                     }
                     else
                     {
-                        // Kerf (decision 86407): or a joint between bands, kept in its plane
+                        // Kerf (decision 3920): or a joint between bands, kept in its plane
                         newC = KeptJointCurve(edg, c, newS) ?? NewCurve(c, s, oris, direction, angle, neutralPlane);
                         if (newC is null)
                         {

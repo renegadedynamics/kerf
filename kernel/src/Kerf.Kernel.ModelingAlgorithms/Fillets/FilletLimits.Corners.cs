@@ -106,7 +106,7 @@ internal static partial class FilletLimits
             double from = Corner.IsConvex || cutFirst ? Reach(First, p1, p2, -1) : First.At, to = Corner.IsConvex || cutLast ? Reach(Last, p1, p2, 1) : Last.At;
             Shape tool = Cut.PrismTool(from, to, On);
 
-            // Added, a slanted end is cut where the edge's own fillet ends: on the next face's plane carried on (decision 88707)
+            // Added, a slanted end is cut where the edge's own fillet ends: on the next face's plane carried on (decision 4067)
             Shape[] beyond = [.. new[] { (End: First, Cut: cutFirst, Sign: -1), (End: Last, Cut: cutLast, Sign: 1) }.Where(static e => e.Cut).Select(e => Beyond(e.End, e.Sign, 4 * (to - from + On)))];
             return beyond.Length == 0 ? tool
                 : Boolean(new Kerf.Engine.Booleans.Api.Cut(), tool, beyond, out _) ?? throw new InvalidOperationException("The slanted end of an edge's tool couldn't be cut.");
@@ -251,7 +251,7 @@ internal static partial class FilletLimits
 
     /// <summary>The ball pivoting on an edge, between two selected edges whose sides are square to their common face: the section of
     /// either, turned about the edge through the angle outside the corner. The ball is under the face at a re-entrant corner of it, where
-    /// what is outside the ball goes, and on it at the foot of a wall's sharp edge, where that is added (decision 88707).</summary>
+    /// what is outside the ball goes, and on it at the foot of a wall's sharp edge, where that is added (decision 4067).</summary>
     /// <param name="Vertex">The corner.</param>
     /// <param name="At">Where it is.</param>
     /// <param name="Away">Along the edge turned about, from the ball's side of the common face to the other.</param>

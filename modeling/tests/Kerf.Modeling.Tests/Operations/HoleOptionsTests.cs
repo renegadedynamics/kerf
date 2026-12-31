@@ -1,4 +1,4 @@
-// Drill points and heads on the far side (lane PFA, decisions 81207 and 81208), against volumes worked by hand: a plate 40 x 30 x 10, 12000
+// Drill points and heads on the far side (lane PFA, decisions 4027 and 4028), against volumes worked by hand: a plate 40 x 30 x 10, 12000
 using static Kerf.Modeling.Operations;
 using static Kerf.Modeling.Tests.Operations.PartFeatureWorlds;
 

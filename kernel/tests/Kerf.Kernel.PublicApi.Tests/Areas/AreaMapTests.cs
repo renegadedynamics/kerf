@@ -7,7 +7,7 @@ namespace Kerf.Kernel.PublicApi.Tests.Areas;
 
 /// <summary>
 /// Kerf.Kernel.ModelingAlgorithms keeps to the areas of <c>ModelingAlgorithms.areas.txt</c> and their order, but for the
-/// links listed in <c>ModelingAlgorithms.wrong-links.txt</c>, which only gets shorter (decision 72001;
+/// links listed in <c>ModelingAlgorithms.wrong-links.txt</c>, which only gets shorter (decision 4129;
 /// kernel/docs/areas.md). Kerf.Modeling's own test is in its suite.
 /// </summary>
 public class AreaMapTests(ITestOutputHelper output)

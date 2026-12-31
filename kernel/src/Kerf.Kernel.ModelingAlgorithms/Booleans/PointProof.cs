@@ -9,7 +9,7 @@ namespace Kerf.Booleans;
 
 /// <summary>
 /// A Boolean's result asked for at points: points are classified in the inputs and in the result, and the result must hold
-/// just what the operation says (decision 86703). It shares nothing with the Boolean's own intersections, so it sees a
+/// just what the operation says (decision 3909). It shares nothing with the Boolean's own intersections, so it sees a
 /// crossing lost by every Boolean of the same inputs, whose volumes agree with one another: a ball two fifths in a ring,
 /// whose common came out the whole ball, and whose cut lost as much. It proves only what its points reach, so it says no
 /// wherever they don't reach enough: each solid of one side and each of the other whose boxes meet have points of their own,
@@ -120,7 +120,7 @@ internal static class PointProof
 
     /// <summary>
     /// The volume by which points say <paramref name="result"/> is wrong about its loose places, where it holds what the operation
-    /// says it shouldn't or lacks what it should, clear of the inputs' faces (decisions 87403 and 87407): measured by the points'
+    /// says it shouldn't or lacks what it should, clear of the inputs' faces (decisions 4118 and 4122): measured by the points'
     /// shares, so good to a factor of two or so, 0 where it is under <paramref name="least"/>, and no more than is needed to pass
     /// <paramref name="enough"/>. Infinity where <see cref="Against"/> points of the boxes its solids share, further than
     /// <paramref name="slack"/> from the inputs' faces, say so. 0 isn't a proof: the points may not reach what is wrong.
@@ -387,7 +387,7 @@ internal static class PointProof
             }
             bool few = Lowest() < Hits;
             // A part too thin for those to fall in often is asked for just inside each solid's own faces, where it lies (decision
-            // 87401): a ball of 5 in a ring's tube of 5, all but 0.014 of its 524
+            // 4116): a ball of 5 in a ring's tube of 5, all but 0.014 of its 524
             foreach (int grid in (ReadOnlySpan<int>)[Coarse, Fine])
             {
                 if ((Math.Min(both, first) < Hits && !UnderFaces(one, other, grid, ref both, ref first))

@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Decision 89215: the work around a long Boolean's walks looks at cancellation as it goes: uniting faces, measuring an edge,
+/// Decision 4096: the work around a long Boolean's walks looks at cancellation as it goes: uniting faces, measuring an edge,
 /// fitting a curve and searching a spline edge's nearest points. Looks are counted, not timed, on a clock only a look reads, so
 /// the machine's load can't fail these tests.
 /// </summary>

@@ -81,7 +81,7 @@ internal static partial class PatchBuilder
         options.VariationalFirst && sides >= 3 && (sides != 4 || tangent) && sides <= FillMostSides && options.Points.IsEmpty;
 
     // The parameters where a run's curve changes speed at once, smooth in space though it is there (a network's exact edge at
-    // its knots; decision 84304): its arc length and its curve on the domain are parted there
+    // its knots; decision 4007): its arc length and its curve on the domain are parted there
     private static List<double> SpeedJumps(Curve3D curve, Interval range)
     {
         var jumps = new List<double>();
@@ -496,7 +496,7 @@ internal static partial class PatchBuilder
             return null;
         }
         double limit = tolerance * SettledTolerance;
-        // The settings that the last two grids would have met, said with the refusal (decision 84305): the finer within half
+        // The settings that the last two grids would have met, said with the refusal (decision 4008): the finer within half
         // of each, the coarser within it, and the inside's move between them within half the tolerance
         string Loosened()
         {
@@ -898,7 +898,7 @@ internal static partial class PatchBuilder
     // A C1 cubic B-spline through f's points and derivatives at equal steps over [t0, t1] (Hermite), the steps halved until
     // it is within `tolerance` of f between them, or 4096 steps; and how far from f it is at the last. Where f's derivative
     // jumps (`jumps`, inside the range, ascending) it is parted, each part in its own equal steps, with a corner in the
-    // parameter there and none in space (decision 84304)
+    // parameter there and none in space (decision 4007)
     private static (BSplineCurve2D Curve, double Off) Hermite(Func<double, (Point2D P, Vector2D D)> f, double t0, double t1, double tolerance, List<double> jumps)
     {
         double[] parts = [t0, .. jumps, t1];

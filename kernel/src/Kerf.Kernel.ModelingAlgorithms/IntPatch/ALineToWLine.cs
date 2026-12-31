@@ -471,7 +471,7 @@ internal class ALineToWLine
             double prevParam = parameter;
             for (; !isLast; parameter += step)
             {
-                Cancellation.ThrowIfRequested(); // Kerf: each point is solved for on both surfaces (decision 86704)
+                Cancellation.ThrowIfRequested(); // Kerf: each point is solved for on both surfaces (decision 3910)
 
                 PntOn2S pOn2S = new();
 

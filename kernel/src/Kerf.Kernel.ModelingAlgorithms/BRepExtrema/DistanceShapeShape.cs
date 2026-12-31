@@ -809,7 +809,7 @@ internal sealed class DistanceShapeShape
     }
 
     /// <summary>
-    /// Kerf (decision 95903): keeps what a computation works out of the second shape's faces alone (<see cref="DistanceWork"/>), until another is loaded, for one
+    /// Kerf (decision 4082): keeps what a computation works out of the second shape's faces alone (<see cref="DistanceWork"/>), until another is loaded, for one
     /// asked from many first shapes in turn. The answers are the same.
     /// </summary>
     public void KeepS2()

@@ -12,7 +12,7 @@ namespace Kerf.Modeling.Tests.Exchange;
 using Kerf.Modeling;
 
 /// <summary>
-/// Issue 225 (the kernel's decision 84406): a post lofted to a circle, with a cap a little narrower than it on top, came out of
+/// Issue 225 (the kernel's decision 3954): a post lofted to a circle, with a cap a little narrower than it on top, came out of
 /// the mesher open all round the step between them, and nothing said so. Its mesh is closed now, and where a closed solid's
 /// mesh is open after all, the mesh and every file written say so with <c>mesh.open</c>.
 /// </summary>
@@ -79,8 +79,8 @@ public class MeshOpenWarningTests
     }
 
     // Issue 237: a post lofted from ovals of 11 by 10.9 to 10 by 9.9, with a cap a hair smaller on it and no pin. Its mesh was
-    // open at every deflection, and at 0.2 and 0.05 held 23.6% too much, with nothing said; and with 84406 alone the ring between
-    // them still wasn't meshed at some, which was said (decision 84451)
+    // open at every deflection, and at 0.2 and 0.05 held 23.6% too much, with nothing said; and with 3954 alone the ring between
+    // them still wasn't meshed at some, which was said (decision 3956)
     [Theory]
     [InlineData(0.0005)]
     [InlineData(0.001)]
@@ -100,7 +100,7 @@ public class MeshOpenWarningTests
     }
 
     // Where two edges leave their vertex along each other, its two points on them are a rounding apart, and the chords cross there
-    // however often they are halved: that isn't a crossing (decision 84452)
+    // however often they are halved: that isn't a crossing (decision 3957)
     [Theory]
     [InlineData(5, 3, 180)]
     [InlineData(5, 2, 37)]
@@ -164,7 +164,7 @@ public class MeshOpenWarningTests
         mesh.Triangles.SelectMany(t => new[] { (t[0], t[1]), (t[1], t[2]), (t[2], t[0]) }).CountBy(e => (Math.Min(e.Item1, e.Item2), Math.Max(e.Item1, e.Item2))).Count(e => e.Value % 2 == 1);
 
     // Issues 245 and 251: a post standing on a foot its outline touches from inside, at one point or at two. The meshes were
-    // open where they touch, and nothing said so; with 84406 alone it was said (decisions 84451 and 84452)
+    // open where they touch, and nothing said so; with 3954 alone it was said (decisions 3956 and 3957)
     [Theory]
     [InlineData("oval", 10, 9)]
     [InlineData("oval", 10, 9.5)]
@@ -341,7 +341,7 @@ public class MeshOpenWarningTests
     }
 
     // Posts of three and of eight tiers, each a hair narrower than the one under it, so that a ring lies between them. Some stay open, and
-    // that is said, but none is filled as the disc it goes round, which put up to 19% too much in the volume (decisions 84454 and 84455)
+    // that is said, but none is filled as the disc it goes round, which put up to 19% too much in the volume (decisions 3959 and 3960)
     [Theory]
     [InlineData("oval", 0.09370540123859407)]
     [InlineData("spline", 0.0132270877550418)]

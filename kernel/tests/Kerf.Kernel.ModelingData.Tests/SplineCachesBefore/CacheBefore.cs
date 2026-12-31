@@ -1,4 +1,4 @@
-// Kerf: a copy, for the tests only, of BSplCLib/Cache.cs as it was before decisions 84207 and 84208.
+// Kerf: a copy, for the tests only, of BSplCLib/Cache.cs as it was before decisions 4112 and 4113.
 // Port of: src/FoundationClasses/TKMath/BSplCLib/BSplCLib_Cache.hxx
 // Port of: src/FoundationClasses/TKMath/BSplCLib/BSplCLib_Cache.cxx
 // Open CASCADE Technology V8_0_1 (b8f597c6). Copyright (c) 1991-1999 Matra Datavision; 1999-2026 OPEN CASCADE SAS.

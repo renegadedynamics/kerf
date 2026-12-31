@@ -18,8 +18,8 @@ using EngineFuse = Kerf.Engine.Booleans.Api.Fuse;
 
 namespace Kerf.Fillets;
 
-// Chamfers cut as the region they take (lane CRN; decisions 189601 to 189604): what ChFi3d and the constructions before this refuse where a
-// chamfer uses up a face beside it, or meets others at a corner of sharp edges whose walls lean differently. Past a face's end it stays refused (189602).
+// Chamfers cut as the region they take (lane CRN; decisions 3811 to 3814): what ChFi3d and the constructions before this refuse where a
+// chamfer uses up a face beside it, or meets others at a corner of sharp edges whose walls lean differently. Past a face's end it stays refused (3812).
 //
 // The region. A chamfer on a convex straight edge between two planes takes the wedge between them and its own plane, as far along as
 // the edge goes: to the plane of the third face at each end, on the side of it the edge is on. Where two chamfered edges meet, the
@@ -84,13 +84,13 @@ internal static partial class FilletLimits
         public required List<(HalfSpace Plane, int[] Bevels)> Walls { get; init; }
 
         // Ends at a wall that stops short of the chamfer's far side, where nothing else stands in its way: the wall's plane carried on ends it there. Not a wall square to the edge,
-        // whose plane is where the edge ends (87808)
+        // whose plane is where the edge ends (3790)
         public List<(Edge Edge, Vertex End, Face Wall, double Most)> CarriedOn { get; } = [];
     }
 
     /// <summary>The chamfer cut as its region, where the edges are convex and straight between planes, each end a corner of three planar
     /// faces, and the result passes <see cref="Accepted"/>; null otherwise. Only asked where the chamfer has been refused, or goes on past the end of
-    /// a face as asked (goesOn, decision 89624).</summary>
+    /// a face as asked (goesOn, decision 3822).</summary>
     internal static EngineOutcome? ChamferByRegion(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options, bool goesOn = false)
     {
         if (options.Mode != ChamferMode.ByDistances)
@@ -164,7 +164,7 @@ internal static partial class FilletLimits
             }
             (Shape part, EdgeChamfer[] own, Face[] faces) = (shape, chains.Specs, chains.Faces);
 
-            // Walls that are flat but splines, as a loft makes them, read as planes (189603)
+            // Walls that are flat but splines, as a loft makes them, read as planes (3813)
             var flat = FlatSplines.Read(shape, own.Select(static s => s.Edge));
             if (flat is { } read)
             {
@@ -201,7 +201,7 @@ internal static partial class FilletLimits
 
     /// <summary>What a chamfer comes to where its region doesn't build it, and null where the region isn't asked for. It's asked for where the chamfer was
     /// refused, but not for its work limit or an edge left out; where it was built with an edge shorter than the tolerance, the strip of a face used
-    /// up but for a hair; where it runs on past its edge's end into a wall, which the region stops at (87801, 87802); and where it was built with a corner it takes away left standing, which is wrong, so that comes to a refusal (189605).</summary>
+    /// up but for a hair; where it runs on past its edge's end into a wall, which the region stops at (3783, 3784); and where it was built with a corner it takes away left standing, which is wrong, so that comes to a refusal (3815).</summary>
     internal static Result<ShapeWithHistory<Shape>>? RegionAsked(Shape shape, EdgeChamfer[] specs, Result<ShapeWithHistory<Shape>> chamfered)
     {
         if (chamfered.IsFailure)
@@ -595,7 +595,7 @@ internal static partial class FilletLimits
             }
             if (here.Count == 1)
             {
-                // The end face's own way out, or a wall the edge runs into (87801): the chamfer stops at its plane either way. An arc's wall has to
+                // The end face's own way out, or a wall the edge runs into (3783): the chamfer stops at its plane either way. An arc's wall has to
                 // be square to it; an end that leans away under it is reached by turning on (ArcPiece)
                 bool wall = sine[0] > LeastEndSine;
                 if (bevels[here[0]].IsArc && wall && Math.Abs(sine[0]) < 1 - 1e-9)
@@ -608,7 +608,7 @@ internal static partial class FilletLimits
                     region.Walls.Add((other[0], [here[0]]));
 
                     // A wall narrower than the chamfer is wide: on to the next side of what stands there, or to the face's own end beyond, isn't built here
-                    // (87808). Asked of each face: a wall that ends the chamfer's line on one may be passed on the other. Not of an arc, whose wall is square to it and ends it
+                    // (3790). Asked of each face: a wall that ends the chamfer's line on one may be passed on the other. Not of an arc, whose wall is square to it and ends it
                     Bevel bevel = bevels[here[0]];
                     double? most = null;
                     bool square = Math.Abs(sine[0]) >= 1 - 1e-9; // square to the edge, its plane is where the edge ends
@@ -788,7 +788,7 @@ internal static partial class FilletLimits
     }
 
     // Where a line along a chamfer's edge is in a cell, as places along the edge, or null. The slack is for planes the line runs beside: where it
-    // crosses one is exact, as otherwise a plane it meets at a slant would hide more of it than the slack (189602)
+    // crosses one is exact, as otherwise a plane it meets at a slant would hide more of it than the slack (3812)
     private static (double From, double To)? Along(TakenCell cell, Bevel bevel, int side, double slack)
     {
         Point3D origin = bevel.ContactAt(side, 0);
@@ -1041,7 +1041,7 @@ internal static partial class FilletLimits
     /// the face, or whatever the face runs down to where it ends at a concave edge.</item>
     /// <item>Every chamfer meets both its faces all along its contacts, which haven't closed up. A contact may lie on a face's far edge, but not
     /// past it by more than the tolerance, measured in the face, however the face beyond slants: the half-spaces would build that as if the face
-    /// went on, and past what 3183 covers that isn't decided (189602). No chamfer has an edge under ten tolerances long.</item>
+    /// went on, and past what 3183 covers that isn't decided (3812). No chamfer has an edge under ten tolerances long.</item>
     /// <item>Every piece taken away meets a chamfered edge.</item>
     /// <item>The chamfers open no space behind a wall: the faces they border are known by themselves, not by their planes (OpensBehind).</item>
     /// <item>The volume left and the volume taken, by a second Boolean, make up the shape's, and the result is valid (Checked).</item>
@@ -1371,7 +1371,7 @@ internal static partial class FilletLimits
 
     // Whether a chamfer's contacts, as they are to be, lie on its faces as they were, to within the tolerance. This is the one place that decides what is done
     // past the end of a face: it refuses. The region itself would build that, as if the face went on; an option to do
-    // so is ruled but not built (189602), and would be switched here
+    // so is ruled but not built (3812), and would be switched here
     private static bool FitsFaces(TakenRegion region, int i, double tolerance)
     {
         Bevel bevel = region.Bevels[i];

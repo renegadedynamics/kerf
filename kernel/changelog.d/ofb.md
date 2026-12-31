@@ -1,7 +1,7 @@
 ### Fixed: `OffsetFaces` changed parts the move doesn't reach, and refused many it could make (lane OFB)
 
 - **Fixed: `OffsetFaces` could lose the edge where two bores cross off centre, though neither was moved** (issue 231, decision
-  86601). The solid was valid, its volume wrong (13.1947 too small in the issue's example) and nothing was said. The faces moved, and
+  3991). The solid was valid, its volume wrong (13.1947 too small in the issue's example) and nothing was said. The faces moved, and
   the edges and corners on them, are now moved in place, and all else in the solid is left as it was.
 - **Fixed: a flat face with a ball's dimple or dome in it, or with a bore broken out of it, moved past the round's middle** carried the round
   face on straight. It now runs on round, as does a groove's: an O-ring's groove in a plate, its top moved 1, was 7.63 too small. Where a
@@ -11,11 +11,11 @@
   warning. Nearly all are now right.
 - **Many moves that were refused are made:** any face of a block with a boss or notch over its edge, of a solid with a shut cavity, or of a D-shaped
   bar, and a block's outside with a thread in its bore.
-- **A flat face moved exactly level with the next that looks the same way becomes one with it** (decision 86602): a step brought
+- **A flat face moved exactly level with the next that looks the same way becomes one with it** (decision 3992): a step brought
   up to the next, a pocket's floor to the top, a boss's top down to the plate. It was refused.
 - **Refusals say where the move stopped,** naming the faces at the edge or corner, and why each way of making it failed.
 - **Whether a moved face meets another is settled faster** where one is a torus, or a slanting bore is inside a round wall (decision
-  86604): often in under a second where it took 4 to 20, and with no warning that it couldn't be told.
+  3994): often in under a second where it took 4 to 20, and with no warning that it couldn't be told.
 - **Results change:** a moved edge or corner is *modified* in the history, where it was *generated*. Faces that aren't reached are the input's
   own shapes. An edge between two curved surfaces may be a different spline of the same curve.
 - **Figures:** of 6,361 random moves held to the same part drawn afresh, 3,706 are now right where 1,712 were, and 2,537 are refused where

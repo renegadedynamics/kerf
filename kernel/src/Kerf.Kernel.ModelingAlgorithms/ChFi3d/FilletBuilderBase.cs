@@ -319,7 +319,7 @@ internal abstract partial class FilletBuilderBase
             }
             catch (Exception exception) when (Refusal.IsFailure(exception))
             {
-                // Kerf (decisions 195901 and 95904)
+                // Kerf (decisions 4080 and 4083)
                 if (_missedMitres.Count > 0)
                 {
                     RefuseMissedMitres();
@@ -710,7 +710,7 @@ internal abstract partial class FilletBuilderBase
                     ShapeFixFixer.SameParameter(f, false, sameParTol);
                 }
             }
-            RefusePatchesOffTheBall(); // Kerf (decision 86505)
+            RefusePatchesOffTheBall(); // Kerf (decision 3843)
         }
     }
 
@@ -719,7 +719,7 @@ internal abstract partial class FilletBuilderBase
     // purpose  : Load vertex and degenerated edges.
     //=======================================================================
 
-    // Kerf (lane VRF, decision 81122): a chain that ends at the vertex it starts at is listed there twice, first by its start and then by
+    // Kerf (lane VRF, decision 4182): a chain that ends at the vertex it starts at is listed there twice, first by its start and then by
     // its end; OCCT asked after its start both times
     private static int EndAt(in Vertex vtx, Stripe stripe, HashSet<Stripe> seen, out bool isfirst)
     {
@@ -814,7 +814,7 @@ internal abstract partial class FilletBuilderBase
             // SurfData and its CommonPoints,
             int num = EndAt(vtx, stripe, seen, out isfirst);
             fd = stripe.SetOfSurfData().Value(num);
-            CloseSmoothEnd(vtx, sp, fd, isfirst); // Kerf (decision 88705)
+            CloseSmoothEnd(vtx, sp, fd, isfirst); // Kerf (decision 4065)
             CommonPoint cv1 = fd.Vertex(isfirst, 1);
             CommonPoint cv2 = fd.Vertex(isfirst, 2);
             // Is it always degenerated ?
@@ -848,14 +848,14 @@ internal abstract partial class FilletBuilderBase
             nba=nba/2;*/
         int nba = ChFi3d_NumberOfSharpEdges(vtx, _veMap, _efMap);
 
-        // Kerf (decision 87303): every edge of a corner of planes rounded alike, built as the ball leaves it
+        // Kerf (decision 3938): every edge of a corner of planes rounded alike, built as the ball leaves it
         // (an edge nearly smooth, which nba leaves out, among them: the corner itself counts its edges)
         if (nondegenere && i > 3 && PerformBallCorner(index))
         {
             return;
         }
 
-        // Kerf (lane VRF, decision 81122): one chain whose two ends meet here, one of them closed to a point, is a corner of two
+        // Kerf (lane VRF, decision 4182): one chain whose two ends meet here, one of them closed to a point, is a corner of two
         if (nondegenere || (!toujoursdegenere && i == 2 && seen.Count == 1 && nba <= 3))
         { // Normal processing
             switch (i)
@@ -867,7 +867,7 @@ internal abstract partial class FilletBuilderBase
                     }
                     if (_stopsAtWalls && WallAtEnd(vtx, stripe) is { } wall)
                     {
-                        PerformOneCorner(index, false, wall); // Kerf (decision 87801)
+                        PerformOneCorner(index, false, wall); // Kerf (decision 3783)
                     }
                     else if (nba > 3)
                     {

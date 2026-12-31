@@ -111,7 +111,7 @@ internal sealed partial class FaceFoldProof
             }
     }
 
-    // The proofs this thread has started, for the tests that hold their number down (decision 95452)
+    // The proofs this thread has started, for the tests that hold their number down (decision 4115)
     [ThreadStatic]
     internal static int s_proofs;
 

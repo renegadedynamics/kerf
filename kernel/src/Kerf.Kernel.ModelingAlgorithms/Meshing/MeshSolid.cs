@@ -15,7 +15,7 @@ namespace Kerf.Meshing;
 /// <summary>The codes of what keeps a mesh from bounding a solid, and of what was turned round to make it (decision 2804).</summary>
 public static class MeshDiagnostics
 {
-    /// <summary>An error: an edge with one triangle, a hole in the surface: <c>mesh.open</c>, with <c>count</c> and the first <c>triangle</c> (from 1). A warning where a closed solid's mesh, just made, is open (decision 84406), with <c>count</c> and the solid's place, <c>solid</c>.</summary>
+    /// <summary>An error: an edge with one triangle, a hole in the surface: <c>mesh.open</c>, with <c>count</c> and the first <c>triangle</c> (from 1). A warning where a closed solid's mesh, just made, is open (decision 3954), with <c>count</c> and the solid's place, <c>solid</c>.</summary>
     public static DiagnosticCode Open { get; } = new("mesh.open");
 
     /// <summary>An error: an edge of more than two triangles, or a point whose triangles make more than one fan:
@@ -103,7 +103,7 @@ public static class MeshDiagnostics
 
     /// <summary>
     /// A closed solid's mesh holds more or less than the solid by more than a mesh within its deflection could:
-    /// <c>mesh.volume-mismatch</c> (decision 88206), a warning naming the solid (<c>Shapes</c>), where it is off by more than half as much
+    /// <c>mesh.volume-mismatch</c> (decision 3800), a warning naming the solid (<c>Shapes</c>), where it is off by more than half as much
     /// again as its area times the deflection. Either the mesh is off the solid's faces somewhere, or the solid itself is wrong (a
     /// face folded over, or faces that pass through each other), as its volume isn't what its faces enclose. Its values:
     /// <c>volume</c> (the solid's), <c>mesh-volume</c>, <c>deflection</c> (relative where the mesh's is), <c>bound</c> (that area times the
@@ -1215,7 +1215,7 @@ public sealed record MeshParts
 
         return total ?? new Kerf.Engine.Measurement.Properties();
 
-        // Summed about the first part's centre (decision 83013): about the world's origin, the moments of parts far from it
+        // Summed about the first part's centre (decision 3833): about the world's origin, the moments of parts far from it
         // lose their digits in the square of the distance
         void Add(Kerf.Engine.Measurement.Properties part) =>
             (total ??= new Kerf.Engine.Measurement.Properties(part.CentreOfMass())).Add(part);

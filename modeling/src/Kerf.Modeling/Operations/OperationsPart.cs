@@ -40,7 +40,7 @@ public static partial class Operations
 
         GeometryKind[] validGeomTypes = [GeometryKind.Plane, GeometryKind.Cylinder, GeometryKind.Cone];
         var unsupported = faceList.Where(f => !validGeomTypes.Contains(f.GeometryKind)).ToList();
-        // An extruded outline's whole side is drafted as the outline, whatever its curves (decision 88303)
+        // An extruded outline's whole side is drafted as the outline, whatever its curves (decision 3925)
         string? why = null;
         if (unsupported.Count > 0 && Math.Abs(angle) < 90 && target.Solids() is [var only]
             && OutlineDraft.Make(only, faceList, neutralPlane, angle, out why) is { } outlined)
@@ -243,14 +243,14 @@ public static partial class Operations
             Assured.Inputs(given);
         // A straight prism of a profile that is itself right by construction: each edge of its outline gives one flat or round wall,
         // square to the profile, so two walls meet only where their edges do, and the caps are the profile and its copy, an ordinary
-        // height apart (kernel decision 88207)
+        // height apart (kernel decision 3801)
         if (made.OnePrism && ShapeBuilders.OrdinarySizes(Math.Abs(amount!.Value)) && given?.Take(2).ToList() is [ModelShape profile]
             && GeneralChecks.ByConstruction(profile.AssuranceHeld) is { } plain)
             WarningLog.ByConstruction("it is a straight extrusion of a plain outline, which how it is built can't give the fault",
                                       Math.Min(plain.Least, Math.Abs(amount.Value)), Math.Max(plain.Most, Math.Abs(amount.Value)));
         // A flat face moved straight along a line that leaves its plane sweeps each point of space at most once, so two walls meet only where two edges of
         // the outline do, and a wall and an end only along an edge: the outline's own check, which was made, has said that its edges don't cross
-        // (kernel decision 88207)
+        // (kernel decision 3801)
         else if (made.StraightPrisms)
             WarningLog.CannotCross($"it is a straight extrusion of {(faces.Count == 1 ? "a flat face, whose outline was" : "flat faces, whose outlines were")} checked, so its walls can't cross"
                                    + (faces.Count == 1 ? "" : "; its bodies weren't asked of each other"), Math.Abs(amount!.Value), Math.Abs(amount.Value));
@@ -290,7 +290,7 @@ public static partial class Operations
         // in another order. Only where the prism needs no clean (lines and circles along the normal, none in line with the
         // next): a profile the clean would merge (a circle in two arcs) came out of the fuse's clean less merged, so it, and
         // an unclean extrusion, are built as before, two prisms fused
-        // The sides said one by one: two of their own, or from a start offset (decision 81203)
+        // The sides said one by one: two of their own, or from a start offset (decision 4023)
         bool sided = walled is not null || options.StartOffset != 0 || options.SecondAmount is not null || options.SecondTaper is not null;
         bool sidesPrism = sided && amount is not null && taper == 0 && (options.SecondTaper ?? options.Taper).Degrees == 0;
         bool onePrism = !sided && both && amount is not null && taper == 0 && faces.Count == 1 && clean
@@ -416,7 +416,7 @@ public static partial class Operations
             throw new LayerArgumentException("EndOffset is from the face an extrusion runs up to, and this one is by an amount: change the amount instead.", nameof(options));
         if (options.ExtendTarget && !until)
             throw new LayerArgumentException("ExtendTarget is for an extrusion up to a target, and this one is by an amount.", nameof(options));
-        // A side that ends at a target has no length to taper by: it came out straight, without a word (decision 81214)
+        // A side that ends at a target has no length to taper by: it came out straight, without a word (decision 4034)
         if (until && options.Taper.Degrees != 0 && options.SecondAmount is null)
             throw new LayerArgumentException("An extrusion up to a target isn't tapered: leave Taper out, or extrude by an amount.", nameof(options));
         if (until && options.Taper.Degrees != 0)
@@ -426,7 +426,7 @@ public static partial class Operations
     }
 
     // One of two sides, ended by a target: its end faces, which the target gave it, as made from the profile, as those of a side by an amount are. With the profile gone
-    // between the two sides, a tag on it is then on both ends (decision 87206)
+    // between the two sides, a tag on it is then on both ends (decision 4045)
     private static Shape NamingEnds(Shape side, Face profile, Func<Point3D, Vector3D> way)
     {
         if (side.History is not { } record)
@@ -559,9 +559,9 @@ public static partial class Operations
         // Phase 5: in builder mode the profiles default to the pending faces, and the result is combined with mode
         var profileList = profiles?.ToList() ?? [];
 
-        // None, or past a full turn, is refused (decision 87601): whole turns were taken off, and 361° made a sliver of 1°
+        // None, or past a full turn, is refused (decision 3752): whole turns were taken off, and 361° made a sliver of 1°
         var swept = SweptAngle.Degrees(angle, nameof(angle), "A revolution");
-        // Two sides are one revolution through them both, from the profile turned back by the second (decision 81205)
+        // Two sides are one revolution through them both, from the profile turned back by the second (decision 4025)
         if (options.SecondAngle is not null && options.BothDirections)
             throw new LayerArgumentException("SecondAngle gives the second side its own angle and BothDirections gives it the first's: give one of them.", nameof(options));
         double sign = Math.Sign(swept), second = options.BothDirections ? Math.Abs(swept) : options.SecondAngle?.Degrees ?? 0;
@@ -590,7 +590,7 @@ public static partial class Operations
         if (options.Clean)
             newSolids = [.. newSolids.Select(s => s.Clean())];
 
-        // Of two sides the profile is inside: its tag goes to both ends, as an extrusion's both ways does (decision 77001)
+        // Of two sides the profile is inside: its tag goes to both ends, as an extrusion's both ways does (decision 3968)
         return new Made(newSolids, static s => new Part(s), Recorded([.. profileFaces], newSolids), CreditRule.ConsumeAll, "Revolve")
         {
             Trust = back != 0 ? TagTrust.Replaces : TagTrust.Sure,
@@ -790,7 +790,7 @@ public static partial class Operations
     /// <summary>
     /// Solids made from the faces of a face, sketch or shell, which may be non-planar, by thickening them along their
     /// normals by <paramref name="amount"/> (its sign giving the direction). <see cref="ModelThickenOptions.NormalOverride"/>
-    /// says which way is up. Faces that meet at bends are thickened as one sheet, mitred there (decision 88801); where one can't
+    /// says which way is up. Faces that meet at bends are thickened as one sheet, mitred there (decision 4150); where one can't
     /// be, a warning says so (<see cref="ModelingDiagnostics.ThickenCornerNotJoined"/>,
     /// <see cref="ModelingDiagnostics.ThickenCornerRounded"/>).
     /// </summary>
@@ -865,7 +865,7 @@ public static partial class Operations
     }
 
     // The pieces of an operation fused, with their records and the fuse's. Theirs are read first: pieces that don't meet are
-    // the same solids in the result, which the fuse's record is then noted of (decision 77010)
+    // the same solids in the result, which the fuse's record is then noted of (decision 3977)
     internal static Shape FusedAfterSteps(Shape first, IEnumerable<Shape> rest, IReadOnlyList<Shape> pieces)
     {
         List<(Shape, ModelHistory?)> records = [.. pieces.Select(p => (p, p.History))];
@@ -886,7 +886,7 @@ public static partial class Operations
         double[][] ways = [.. way.Select(w => both ? new[] { w, -w } : [w])];
         // Faces that lie edge to edge at a corner without sharing the edge are sewn, to be one sheet
         double reach = faces.Count < 2 ? tolerance : Math.Min(tolerance, Sewing.Tolerance(null, [.. faces], state: false));
-        // Where it isn't said to which side each goes, faces beside each other whose normals disagree are told of (decision 88808)
+        // Where it isn't said to which side each goes, faces beside each other whose normals disagree are told of (decision 4157)
         List<(int First, int Second, Edge Edge)>? disagree = both || normalOverride is not null ? null : [];
         var touching = ThickenCorners.Touching(faces, ways, tolerance, reach, disagree);
         var sewn = ThickenSheets.Sewn(faces, touching, reach);
@@ -902,7 +902,7 @@ public static partial class Operations
         var slabs = new List<Shape>?[faces.Count];
         List<Shape> SlabsOf(int i) => slabs[i] ??= Slabs(faces[i]);
         // What each face is thickened to: its slabs; or, at a sheet's first face, the whole sheet, and nothing at its others
-        // (decision 88801)
+        // (decision 4150)
         var whole = new List<Shape>?[faces.Count];
         void Put(ThickenSheets.Sheet sheet, Shape joined)
         {
@@ -1004,7 +1004,7 @@ public static partial class Operations
             {
                 var slab = Failures.Doing(() => "thicken", () => SolidExtensions.ThickenCore(face, amount, faceNormal * sign, tolerance));
                 // The walls, which the kernel's record says nothing of, told from what it does say (decision 2759), before a fuse
-                // or a clean-up takes away the edges they are told by (decision 77008)
+                // or a clean-up takes away the edges they are told by (decision 3975)
                 made.Add(slab.History is { } kernels ? slab.MadeBy(kernels.NamingWalls([face], slab)) : slab);
             }
             return made;

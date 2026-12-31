@@ -64,7 +64,7 @@ public abstract record ModelSweepFrame
 }
 
 /// <summary>What a sweep does at a corner of its path, a join where the path turns or a turn at a knot inside one of its
-/// edges (<see cref="ModelSweepOptions.Corners"/>; kernel decisions 3385 and 84606). A slight corner inside an edge, up to 5.7°
+/// edges (<see cref="ModelSweepOptions.Corners"/>; kernel decisions 3385 and 4142). A slight corner inside an edge, up to 5.7°
 /// under <see cref="Refuse"/> and up to 10.3° under the others, may be swept through: the warning
 /// <c>geometry.conversion-inexact</c> says how far it is smoothed over. For a corner that must be cut, give its legs as edges of their own.</summary>
 public enum SweepCorners

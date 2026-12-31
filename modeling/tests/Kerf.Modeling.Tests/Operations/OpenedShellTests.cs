@@ -34,7 +34,7 @@ public class OpenedShellTests
 
     // A disc 20 by 10 with a boss of 5 up to 30, their top rims rounded 1 and the boss's foot by foot, the underside open. A wall twice
     // the foot's round came out with the round moved past its centre and turned inside out, on its own surface again (kernel decision
-    // 75006, issue 238). The volumes are Pappus's sums
+    // 4001, issue 238). The volumes are Pappus's sums
     [Theory]
     [InlineData(1, 6878.3641)]
     [InlineData(1.5, 10875.4795)]
@@ -88,7 +88,7 @@ public class OpenedShellTests
         Assert.Contains(made.Diagnostics, d => d.Message.Contains("came out covered whole", StringComparison.Ordinal));
     }
 
-    // Mitred, the engine covers the opening whole, and the wall is made another way (kernel decision 89302)
+    // Mitred, the engine covers the opening whole, and the wall is made another way (kernel decision 3885)
     [Fact]
     public void A_pads_side_is_opened_with_mitred_joins()
     {
@@ -426,7 +426,7 @@ public class OpenedShellTests
     }
 
     // The round is one face on both sides of a slanting groove, so it meets the opening, but its wall beyond the groove isn't the
-    // opening's and rises past the opening's plane: these were refused as walls that ran on past it (kernel decision 75004). The
+    // opening's and rises past the opening's plane: these were refused as walls that ran on past it (kernel decision 3999). The
     // volumes are the whole offset's, cut off over the opening as far as the groove's line
     [Theory]
     [InlineData(25, 2.5, 25, 5, 2, 8907.0653)]

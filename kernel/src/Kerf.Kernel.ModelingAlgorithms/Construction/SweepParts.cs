@@ -19,7 +19,7 @@ using Kerf.Topology;
 namespace Kerf.Construction;
 
 /// <summary>
-/// Kerf (decision 84610): whether a sweep crosses itself at a corner of its path: a rounded corner, or the tip of a mitred one,
+/// Kerf (decision 4146): whether a sweep crosses itself at a corner of its path: a rounded corner, or the tip of a mitred one,
 /// through another part of it. <see cref="SweepCrossing"/> looks at the faces swept along the path's edges only, and takes a leg
 /// to end where the path does, and <see cref="SurfaceFolds"/> samples the corners' faces and doesn't see a small crossing beside
 /// a face's edge.

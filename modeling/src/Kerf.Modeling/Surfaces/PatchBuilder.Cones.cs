@@ -4,7 +4,7 @@ namespace Kerf.Modeling;
 
 /// <summary>
 /// A quick proof that a Coons patch neither folds nor passes through itself, for most of those that don't (decision
-/// 84308): the kernel's proof (<see cref="Kerf.Construction.Surfaces.Folds(Face, CancellationToken)"/>), which bounds its
+/// 4010): the kernel's proof (<see cref="Kerf.Construction.Surfaces.Folds(Face, CancellationToken)"/>), which bounds its
 /// rounding rigorously and works span by span, is left for the rest. It only ever says yes or that it doesn't know.
 /// </summary>
 /// <remarks>

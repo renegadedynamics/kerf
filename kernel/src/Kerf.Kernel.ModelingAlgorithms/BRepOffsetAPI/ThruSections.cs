@@ -68,7 +68,7 @@ internal class ThruSections : MakeShape
     private bool _mutableInput;
     private Generator? _bfGenerator;
 
-    /// <summary>Kerf (decision 86403): a ruled loft's edges between sections as lines by their length (<see cref="Generator.LinesByLength"/>); off, OCCT's.</summary>
+    /// <summary>Kerf (decision 3916): a ruled loft's edges between sections as lines by their length (<see cref="Generator.LinesByLength"/>); off, OCCT's.</summary>
     internal bool LinesByLength { get; init; }
     private ThruSectionErrorStatus _status;
     private WorkingOverlay? _overlay; // Kerf: the overlay the sections were written in, finished (unit 10H3)

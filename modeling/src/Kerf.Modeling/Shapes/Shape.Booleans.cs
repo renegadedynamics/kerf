@@ -51,7 +51,7 @@ public static partial class ShapeExtensions
         // sub-shape came through untouched, which is what the shortcuts above produce
         var history = new ModelHistory(arg, tool);
         // Whether the kernel gave the result only because it proved it, after an attempt met a curve that ran away: another made
-        // in its place is kept only if the kernel says the same of it (kernel decisions 86705 and 87407)
+        // in its place is kept only if the kernel says the same of it (kernel decisions 3911 and 4122)
         bool proved = false;
         if (topoResult is not { } result)
         {
@@ -117,7 +117,7 @@ public static partial class ShapeExtensions
         // split lane's review 5, M1: spheres 1e-3 apart, the common the whole first sphere); only the turning's (review 6, S1)
         if (turned is { } faultedTurn && Failures.Faulted(faultedTurn, () => $"{TopoUtil.BooleanName(operation)} of {Names(argList)} with {Names(toolList)}") is { } fault)
             throw fault;
-        // The first result couldn't be proved right after the retry met a curve that ran away (kernel decision 86705)
+        // The first result couldn't be proved right after the retry met a curve that ran away (kernel decision 3911)
         if (turned is { } unproved && unproved.TryGetInvalid(out _))
             throw Failures.Wrong(result, unproved.Error!);
         if (turned is { } turnedResult && turnedResult.TryGetValue(out var turnedBuilt))

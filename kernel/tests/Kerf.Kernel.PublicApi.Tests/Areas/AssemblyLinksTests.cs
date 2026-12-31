@@ -9,7 +9,7 @@ using Kerf.Tests.Shared;
 namespace Kerf.Kernel.PublicApi.Tests.Areas;
 
 /// <summary>
-/// The area test sees every kind of link (decision 72001): each sample below uses <see cref="Target"/> in one way only,
+/// The area test sees every kind of link (decision 4129): each sample below uses <see cref="Target"/> in one way only,
 /// and is read from this test assembly as the kernel's types are from theirs.
 /// </summary>
 public class AssemblyLinksTests

@@ -1,5 +1,5 @@
 // Kerf: what a surface's cache keeps from one evaluation to the next at the same parameter gives a fresh cache's bits
-// (decision 84208).
+// (decision 4113).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Collections;

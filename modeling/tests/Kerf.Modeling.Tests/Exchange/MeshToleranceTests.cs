@@ -78,7 +78,7 @@ public class MeshToleranceTests
         var blob = (Shape)Blob();
         double worst = Worst(made.Value, (_, p) => blob.DistanceTo(global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(p.X, p.Y, 0))));
         // It was up to 10.7 times its tolerance off, with a warning; its triangles are split until they're within (the
-        // kernel's decision 84402)
+        // kernel's decision 3950)
         Assert.InRange(worst, 0.5 * tolerance, tolerance);
         Assert.DoesNotContain(made.Diagnostics, d => d.Code.Value == Code);
     }
@@ -116,7 +116,7 @@ public class MeshToleranceTests
             : FilletedCylinder();
         var made = Fine(shape, tolerance);
         double worst = Worst(made.Value, ToFace, Math.Max(1, made.Value.TriangleCount / 20000));
-        // Each warned; the triangles over are split until they're within (the kernel's decision 84402)
+        // Each warned; the triangles over are split until they're within (the kernel's decision 3950)
         Assert.DoesNotContain(made.Diagnostics, d => d.Code.Value == Code);
         Assert.InRange(worst, 0.5 * tolerance, tolerance);
     }
@@ -241,7 +241,7 @@ public class MeshToleranceTests
     // furthest points, whose distance to the point of the surface it reached was said as their distance ("a point of it is
     // 2.55 from it", where none is further than 0.39). A point that isn't footed is said only as at most that far, and a
     // point footed only after its nearest over the whole surface is searched for from the poles, as at least that far. A least
-    // size of 20 keeps it to those four: otherwise they are split until it is within (the kernel's decision 84402)
+    // size of 20 keeps it to those four: otherwise they are split until it is within (the kernel's decision 3950)
     [Fact]
     public void A_point_that_cant_be_footed_isnt_said_as_its_distance()
     {

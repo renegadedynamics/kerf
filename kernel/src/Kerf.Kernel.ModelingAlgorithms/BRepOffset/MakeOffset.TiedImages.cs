@@ -7,7 +7,7 @@ using static Kerf.Topology.Orientation;
 
 namespace Kerf.Engine.Offsets;
 
-// Kerf: which edge or vertex of the result stands for one the offset binds no image to (decision 74003). A round join
+// Kerf: which edge or vertex of the result stands for one the offset binds no image to (decision 3896). A round join
 // intersects the offsets of the faces beside a concave edge (any edge, for a solid's offset inwards that is convex), and
 // makes a new edge there that OCCT names from nothing, calling the old one deleted
 internal sealed partial class MakeOffset

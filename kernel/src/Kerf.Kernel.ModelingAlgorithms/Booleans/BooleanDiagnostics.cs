@@ -29,7 +29,7 @@ public static class BooleanDiagnostics
 
     /// <summary>
     /// An error: an object's face and a tool's, each of a closed solid, cross at an angle inside both, and the result as made
-    /// has no edge there that its faces meet along, so a piece of it is missing or it isn't divided (decisions 3342 and 84802):
+    /// has no edge there that its faces meet along, so a piece of it is missing or it isn't divided (decisions 3342 and 3779):
     /// <c>boolean.section-edge-lost</c>. Where two solids' boundaries cross so, a common, a cut, a fuse, a split and a partition
     /// each have their boundary along the crossing; an unchecked section fails so where its curve stops while the faces go on
     /// crossing. The message names
@@ -41,7 +41,7 @@ public static class BooleanDiagnostics
 
     /// <summary>
     /// A warning: two faces cross where the result has no edge that divides it, as for <see cref="SectionEdgeLost"/>, but no
-    /// points about the crossing could be found that show whether it is wrong (decision 84802):
+    /// points about the crossing could be found that show whether it is wrong (decision 3779):
     /// <c>boolean.section-edge-undecided</c>. The message names the faces and the point.
     /// </summary>
     public static DiagnosticCode SectionEdgeUndecided { get; } = new("boolean.section-edge-undecided");
@@ -90,25 +90,25 @@ public static class BooleanDiagnostics
     public static DiagnosticCode RetriedWithSpheresTurned { get; } = new("boolean.retried-with-spheres-turned");
 
     /// <summary>A warning: the first attempt was wrong, and this result was made with the seams of the inputs' curved faces moved
-    /// away from where the inputs cross, the same solids (decision 87401). The result's curved faces have new seams, so its edges
+    /// away from where the inputs cross, the same solids (decision 4116). The result's curved faces have new seams, so its edges
     /// and vertices on them differ from the inputs', an edge may come back split where a new seam crosses it, and each old seam's
     /// image in the history is the new one: <c>boolean.retried-with-seams-turned</c>.</summary>
     public static DiagnosticCode RetriedWithSeamsTurned { get; } = new("boolean.retried-with-seams-turned");
 
     /// <summary>A warning: the first attempt, with all of its tools at once, was wrong, and this result was made with them one
-    /// group after another (decision 87402): <c>boolean.retried-one-after-another</c>.</summary>
+    /// group after another (decision 4117): <c>boolean.retried-one-after-another</c>.</summary>
     public static DiagnosticCode RetriedOneAfterAnother { get; } = new("boolean.retried-one-after-another");
 
     /// <summary>A warning: an attempt at this Boolean met a curve that runs round a surface many times over and was stopped, and
     /// the result, made without it, was found right at points of the inputs, with no tolerance grown enough to hide a part of
-    /// them; one that can't be shown so fails instead (decision 86705):
+    /// them; one that can't be shown so fails instead (decision 3911):
     /// <c>boolean.curve-ran-away</c>.</summary>
     public static DiagnosticCode CurveRanAway { get; } = new("boolean.curve-ran-away");
 
     /// <summary>A warning: the result's edges' tolerance grew far past its inputs' (decision 2955), so its faces meet, and its volume
     /// and area are sure, only to within that tolerance; the message names both: <c>boolean.tolerance-grown</c>. Inputs nearly
     /// coincident, as spheres 1e-3 apart (OCCT #1766), make such results. Or points beside such an edge or vertex say the result is
-    /// wrong, by too little beside what the operation changes to refuse it, and the message says by about what volume (decision 87407).</summary>
+    /// wrong, by too little beside what the operation changes to refuse it, and the message says by about what volume (decision 4122).</summary>
     public static DiagnosticCode ToleranceGrown { get; } = new("boolean.tolerance-grown");
 
     /// <summary>

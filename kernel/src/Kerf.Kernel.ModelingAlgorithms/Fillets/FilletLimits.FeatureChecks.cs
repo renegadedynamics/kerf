@@ -11,7 +11,7 @@ using Kerf.Topology;
 
 namespace Kerf.Fillets;
 
-// The checks of a blend beside features that need no blend of the part without them (lane PIN; decisions 86106 and 86107).
+// The checks of a blend beside features that need no blend of the part without them (lane PIN; decisions 4053 and 4054).
 internal static partial class FilletLimits
 {
     // An edge a ball rolled along, its faces' whole surfaces, and which way it turns
@@ -23,7 +23,7 @@ internal static partial class FilletLimits
     private static bool IsElementary(FaceSurfaceAdaptor surface) =>
         surface.GetType() is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus;
 
-    // Points' feet on a surface that isn't elementary. Its projector keeps its grid of samples from one point to the next (decision 84202), and the same
+    // Points' feet on a surface that isn't elementary. Its projector keeps its grid of samples from one point to the next (decision 4107), and the same
     // point is asked about for several blended edges with a face in common
     private sealed class SurfaceFeet(Surface surface)
     {
@@ -154,9 +154,9 @@ internal static partial class FilletLimits
     /// side, or of one of them and an end of the other's that isn't a feature's, but for faces that touch no feature; nothing is left of the
     /// edges; and every point the features are known by is on the result, or was in the corner the ball cleared or filled. A ball at rest on the
     /// rim of a hole that is cut through the round touches one of the two and the feature, and doesn't pass; against a pin beside a convex edge
-    /// it does, as that stands (decision 86105), if the faces it left meet. False says only that it isn't known (decision 86107).
+    /// it does, as that stands (decision 4052), if the faces it left meet. False says only that it isn't known (decision 4054).
     /// Beside another round it's held to a distance given (within) and not to what ChFi3d fits, as the ball just gone on up that round is less
-    /// off than that (decision 87103). The hollows whose rim a ball rests on are added to a list given (decision 95007): where the ball is off the face
+    /// off than that (decision 3852). The hollows whose rim a ball rests on are added to a list given (decision 3881): where the ball is off the face
     /// by no more than is allowed it only grazes the rim, and none is.
     /// </summary>
     private static bool Rolled(Shape shape, Shape made, List<Feature> features, Neighbours neighbours, Asked blend, double? within, List<Feature>? hollows = null)
@@ -315,7 +315,7 @@ internal static partial class FilletLimits
             }
 
             // Or it came to rest against what stands beside a convex edge, or a hollow beside a concave one, for which no other answer is known
-            // (decisions 3186 and 86105): not on a foot that slopes or is rounded, as the ball rests above it
+            // (decisions 3186 and 4052): not on a foot that slopes or is rounded, as the ball rests above it
             if (features.Find(f => f.Volume > 0 == roll.Turn < 0 && f.Leaning.Count == 0
                 && f.Feet.Any(x => x.Support.IsSame(narrow) && Ends(x.Foot).Any(e => Rests(e)))) is not { } on)
             {
@@ -370,7 +370,7 @@ internal static partial class FilletLimits
     /// <summary>
     /// Whether the faces a ball at rest against a feature left meet: no corner or edge of what it made is looser than a small part of the ball, or
     /// than the shape was. Where two pins run into each other the ball stops against one and starts against the other further on, and the two faces
-    /// were joined at a corner 0.3 wide; the solid checks as valid, and is open there, so points over the top were inside it (decision 86106).
+    /// were joined at a corner 0.3 wide; the solid checks as valid, and is open there, so points over the top were inside it (decision 4053).
     /// </summary>
     private static bool Meets(Shape shape, Shape made, Asked blend) => Loose(shape, made, blend).Count == 0;
 
@@ -406,7 +406,7 @@ internal static partial class FilletLimits
     /// A failure where a fillet's faces don't meet beside what its ball came to rest against: a corner or an edge it made, looser than <see
     /// cref="Meets"/> takes, on an edge at the foot of what stands beside a convex edge blended, or of what is sunk beside a concave one. For all of a
     /// part that isn't a feature that can be taken off, as two pins across a cylinder's seam, and where the results agreed: a post a
-    /// thousandth of the radius nearer than clear leaves a corner 0.003 wide, too little for the volumes to tell (decision 86110).
+    /// thousandth of the radius nearer than clear leaves a corner 0.003 wide, too little for the volumes to tell (decision 4057).
     /// </summary>
     private static Diagnostic? OpenAtFoot(Shape shape, Shape made, Asked blend)
     {
@@ -445,7 +445,7 @@ internal static partial class FilletLimits
     }
 
     // A point of the foot of what a gone face is part of, where that stood on some face, beside the edges or not, and isn't a blend's to take; else
-    // null (decision 81116). What the faces gone make up, taken apart at concave edges, stands where all it meets the rest at is concave edges
+    // null (decision 4176). What the faces gone make up, taken apart at concave edges, stands where all it meets the rest at is concave edges
     // and smooth ones it rises from. A blend of convex edges takes material only from the corners behind both faces of an edge and
     // between the ends of its chain, so what stands there is its to take, as a post on the floor of a slot across the edge, if all of it is in one
     private static Point3D? StandsOut(Neighbours neighbours, HashSet<Shape> beside, HashSet<Shape> gone, Face from, Asked blend)
@@ -523,7 +523,7 @@ internal static partial class FilletLimits
         SpotsOn(face, new HashSet<Shape>(ShapeHasher.Instance)) is not { } spots || spots.Any(s => Above(from, edge, s.At));
 
     // A hole's floor meets its wall as a boss's side meets the face it stands on. What is gone from rim to rim goes into the part, and its
-    // hole with it, where it meets the rest at convex edges only, or smooth ones it goes down from (review 4; decision 88401)
+    // hole with it, where it meets the rest at convex edges only, or smooth ones it goes down from (review 4; decision 3867)
     private static bool GoesIn(Neighbours neighbours, HashSet<Shape> beside, HashSet<Shape> gone, IReadOnlyCollection<Shape> group)
     {
         var all = new HashSet<Shape>(group, ShapeHasher.Instance);

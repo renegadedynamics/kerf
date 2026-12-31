@@ -1,6 +1,6 @@
 // Moved inwards by more than it is deep, a solid leaves nothing. The kernel's offset can make two faces laid on
 // each other then, valid and of volume 0, and Offset returned them (the pump housing trj4_s1-pe-203 of OCCT's data set, solid 1, by 2.8;
-// 0.13.1 too). Kernel decision 89310. The parts here were refused before the rule too, by later checks and in other words: no small part that
+// 0.13.1 too). Kernel decision 4186. The parts here were refused before the rule too, by later checks and in other words: no small part that
 // came back was found, and the two discs themselves are given to the check in the kernel's OffsetHoldsNothingTests.
 namespace Kerf.Modeling.Tests;
 

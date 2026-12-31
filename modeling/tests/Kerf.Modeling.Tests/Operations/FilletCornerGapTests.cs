@@ -1,4 +1,4 @@
-// Two rounds that meet at a corner and touch the upright edge there at heights a little apart (kernel decision 86501,
+// Two rounds that meet at a corner and touch the upright edge there at heights a little apart (kernel decision 3839,
 // placeholder). A gap of 10 to about 30 times the fit tolerance was refused, or built with a face too many.
 namespace Kerf.Modeling.Tests;
 
@@ -179,7 +179,7 @@ public class FilletCornerGapTests
 
     // A cylinder of 10.9 cut by a plane leaning 3 degrees: rounds of 2.5 on the cut's upright edge and the rim end on different edges
     // at the corner, where the patch put in was 0.7 of the radius off the ball. No way to build it is known here, so it's refused; the
-    // pair whose patch lies on the ball builds (decision 86505)
+    // pair whose patch lies on the ball builds (decision 3843)
     [Fact]
     public void A_patch_off_the_ball_is_refused_and_one_on_it_is_kept()
     {
@@ -210,7 +210,7 @@ public class FilletCornerGapTests
     }
 
     // Slabs under a surface fitted in patches with creases between. Where the walk of a round ends on the corner it is known to about
-    // 5e-4 only, and the two contacts there are 2e-5 to 2e-4 apart: they are taken as one point (decision 86506). At the default
+    // 5e-4 only, and the two contacts there are 2e-5 to 2e-4 apart: they are taken as one point (decision 3844). At the default
     // tolerance the corner had a patch too many
     [Theory]
     [InlineData("bump-7x7-creased", 0.1, new[] { 2, 5 }, 799.95653, 1e-4)]
@@ -233,8 +233,8 @@ public class FilletCornerGapTests
         FilletOperations.Fillet((global::Kerf.Topology.Shape)body, edges, new FilletOptions { Tolerances = new FilletTolerances { Approximation3D = tolerance } });
 
     // All three edges of a triangle on a hull of seven points: at 0.0589 the mitre at its corner of three edges was mended, and OCCT's
-    // blends at its two corners of six edges came with it, 0.2 of the radius off, where the fillet had been refused (decision 86508).
-    // They can't be mitred (decision 87302): one of the rounds ends in a patch there alone too
+    // blends at its two corners of six edges came with it, 0.2 of the radius off, where the fillet had been refused (decision 3846).
+    // They can't be mitred (decision 3937): one of the rounds ends in a patch there alone too
     [Fact]
     public void A_mended_miter_does_not_let_through_a_wrong_corner_of_six_edges()
     {
@@ -250,7 +250,7 @@ public class FilletCornerGapTests
     }
 
     // The patch where one of two big rounds ends alone was 0.73 of the radius off (0.10 off the round's own cylinder on the hull): no mitre of
-    // them is right either (decisions 86505, 87306), and the refusal says why
+    // them is right either (decisions 3843, 3941), and the refusal says why
     [Theory]
     [InlineData("cone-cut-tilted", 3, 7.969010038750083, 5, 10.359713050375108, 1.0, 5.7e-6)]
     [InlineData("hull-7", 5, 0.7060162664743919, 10, 0.7060162664743919, 1.0, 1.34e-6)]
@@ -265,9 +265,9 @@ public class FilletCornerGapTests
         Assert.True(RoundEach(part, tolerance, Of(first, r1 / 20), Of(second, r2 / 20)).IsSuccess);
     }
 
-    // Two rounds that widen by 1.4 along their edges, whose corner's patch was 3.9 of the radius off: their mitre now (decision 87306). Every
+    // Two rounds that widen by 1.4 along their edges, whose corner's patch was 3.9 of the radius off: their mitre now (decision 3941). Every
     // point of each round near the corner has a ball, of a radius that round has, that touches it and rests on the two faces beside its edge. The
-    // big round goes on past its edge's end as far as the mitre, where its radius keeps growing as it did: up to 1.45 (decision 81125)
+    // big round goes on past its edge's end as far as the mitre, where its radius keeps growing as it did: up to 1.45 (decision 4185)
     [Fact]
     public void Widening_rounds_meet_in_the_miter()
     {
@@ -323,7 +323,7 @@ public class FilletCornerGapTests
     }
 
     // Two chamfers a and b along the top of a cube take off (a^2 + b^2) L / 2 less what they share, a^2 b / 2 - a^3 / 6. Contacts a
-    // few 1e-4 apart were joined at the first chamfer's, which the second cuts away or not, by their order: a fifth of a off (decision 86507)
+    // few 1e-4 apart were joined at the first chamfer's, which the second cuts away or not, by their order: a fifth of a off (decision 3845)
     [Theory]
     [InlineData(0.0014, 0.0018, false)]
     [InlineData(0.0014, 0.0018, true)]

@@ -5,7 +5,7 @@ namespace Kerf.Modeling.Tests.Issues;
 
 /// <summary>
 /// GitHub issues 254 and 270: a profile as wide as the target, past its side or beside it, extruded up to it. It ran far on beyond the target, or stopped
-/// at the wrong face, with nothing said (decisions 81213 and 81214).
+/// at the wrong face, with nothing said (decisions 4033 and 4034).
 /// </summary>
 public class ExtrudeUntilIssue254Tests
 {

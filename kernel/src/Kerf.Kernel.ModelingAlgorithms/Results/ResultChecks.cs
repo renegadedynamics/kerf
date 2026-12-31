@@ -49,7 +49,7 @@ public sealed record GeneralCheck(DiagnosticCode Code, CheckOutcome Outcome, Fig
 }
 
 /// <summary>
-/// The checks that suit the result of any operation, whatever made it (decisions 88201 to 88203): each looks for a fault the
+/// The checks that suit the result of any operation, whatever made it (decisions 3795 to 3797): each looks for a fault the
 /// validity check (<c>Validate</c>) can't see. Kerf.Modeling makes them on what each of its operations returns; a caller of the kernel's
 /// operations can make the same ones here.
 /// </summary>

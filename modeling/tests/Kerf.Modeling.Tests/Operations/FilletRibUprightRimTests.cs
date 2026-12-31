@@ -4,7 +4,7 @@ using static Kerf.Modeling.Operations;
 namespace Kerf.Modeling.Tests.Operations;
 
 /// <summary>
-/// A rib's foot, the upright at one end of it and the rim of a hole near it, rounded in one call. Before kernel decision 95271 the foot at the rib's end was
+/// A rib's foot, the upright at one end of it and the rim of a hole near it, rounded in one call. Before kernel decision 4084 the foot at the rib's end was
 /// rounded too, without a word, and the five where the rib is as long as the plate were refused; 0.13.1 was right wherever it built. The rounds of the foot and the rim overlap:
 /// the ball rolls over the rim's round and dips. What the rim adds was integrated from the ball's path, without Kerf, to 1e-3; the corner of foot and
 /// upright is Kerf's own, the same in every version asked for those two alone.

@@ -8,7 +8,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepClass3d;
 
 /// <summary>
-/// Decision 78002: a line's crossings with a face on a surface of revolution or extrusion, found along its swept curve
+/// Decision 3803: a line's crossings with a face on a surface of revolution or extrusion, found along its swept curve
 /// (<see cref="SweptProof"/>). Judged without the kernel's intersectors: the side of a point is read from a polygon of the
 /// closed curve, round the axis or along the sweep.
 /// </summary>
@@ -152,7 +152,7 @@ public class SweptProofTests
         Assert.True(crossings > lines / 2, $"{crossings} crossings");
     }
 
-    // Decision 198101: the offset of either, inward and outward, judged by a polygon of the profile moved along its normal
+    // Decision 3807: the offset of either, inward and outward, judged by a polygon of the profile moved along its normal
     [Theory]
     [InlineData("circle", true, 0.5)]
     [InlineData("circle", true, -0.4)]
@@ -291,7 +291,7 @@ public class SweptProofTests
     }
 
     // On a line square to the axis the height gives the curve's parameter in a step or two, while the line's own still moves:
-    // settled by the first alone, the crossing was put off a face that is part of a turn, and dropped (decision 78005).
+    // settled by the first alone, the crossing was put off a face that is part of a turn, and dropped (decision 3806).
     // Judged by the profiles' formulas, whose sign changes along the line are the crossings
     [Theory]
     [InlineData("circle")]

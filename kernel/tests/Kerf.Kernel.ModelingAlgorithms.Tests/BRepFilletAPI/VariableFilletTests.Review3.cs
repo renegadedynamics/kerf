@@ -56,7 +56,7 @@ public partial class VariableFilletTests
 
     // The blocker (H1): a boss or a lug on the face that ENDS the chain, in what the round cuts out of that face or across the cut,
     // was deleted without a word, the result the round of the plain box, valid, its figure 2.9e-13. Round 2's rule looked only at
-    // the faces beside the edges. A round takes away only what lies in its own region (decision 81116): refused, by name
+    // the faces beside the edges. A round takes away only what lies in its own region (decision 4176): refused, by name
     [Theory]
     [InlineData("boss on the end face, in the cut", "two radii")]
     [InlineData("boss on the end face, in the cut", "linear")]
@@ -147,7 +147,7 @@ public partial class VariableFilletTests
 
     // A chain of tangent edges round a bend, picked by its first edge: the faces of its other edges and the faces that end it are
     // the round's bounds as much as the picked edge's. A CONSTANT radius lost the same boss on the chain's end face (on the base and
-    // on 0.13 too: decision 81107 said a constant refused such parts, which was true of one straight edge only), and two radii and
+    // on 0.13 too: decision 4167 said a constant refused such parts, which was true of one straight edge only), and two radii and
     // a law lost a boss anywhere along the far leg
     [Theory]
     [InlineData("boss on the end face x=0", 3.0, 3.0)]
@@ -263,7 +263,7 @@ public partial class VariableFilletTests
     // The regression (H2): two radii on an edge that is where two surfaces cross, a spline of degree 8 with knots, built on the
     // base in 18 cases of 18 and were refused in 14 here, the round's face a fit of 58 to 218 spans with needles of 1e-8 beside the
     // edge's knots, 0.001 to 0.03 off. The cause was the parameter at a length along the edge, which stood still across each knot
-    // (decision 81117). Each now builds, on its balls, its face with no span under a thousandth of its length
+    // (decision 4177). Each now builds, on its balls, its face with no span under a thousandth of its length
     [Theory]
     [InlineData(10, 3, true, 0.5, 0.8)]
     [InlineData(10, 3, true, 0.5, 1.5)]
@@ -367,7 +367,7 @@ public partial class VariableFilletTests
     }
 
     // M1: the scale said to fit didn't build beside a round wall (38 of the review's 38, each refused as crossing itself), where
-    // it did beside a straight one. What is said to fit is now built before it is said (decision 81118)
+    // it did beside a straight one. What is said to fit is now built before it is said (decision 4178)
     [Theory]
     [InlineData(20, 4, 1, 3.9, 7.1)]
     [InlineData(12, 5, 1.5, 3, 8)]
@@ -528,7 +528,7 @@ public partial class VariableFilletTests
 
     // One of two instances of a part in a compound, far away. (Review 3: a law on it was refused as off its round, 0.02 to 1.2,
     // from 1e6 away, though the part alone was built: the instances are compounds in a compound, which the copy made near the
-    // origin without placements (decision 81110) didn't pair, so that the copy was made as before, under its placement.) Built as
+    // origin without placements (decision 4170) didn't pair, so that the copy was made as before, under its placement.) Built as
     // the part alone is, with the same figure
     [Theory]
     [InlineData(1e6)]

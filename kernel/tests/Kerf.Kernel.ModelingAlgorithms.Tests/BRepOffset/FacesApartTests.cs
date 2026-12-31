@@ -10,7 +10,7 @@ using Xunit.Abstractions;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepOffset;
 
-/// <summary>The proof that two flat or round faces lie apart (decision 86604): it finds the pairs that do, and never one that meets.</summary>
+/// <summary>The proof that two flat or round faces lie apart (decision 3994): it finds the pairs that do, and never one that meets.</summary>
 public class FacesApartTests(ITestOutputHelper output)
 {
     private const double Reach = 2e-7;

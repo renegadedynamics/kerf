@@ -332,7 +332,7 @@ internal partial class FilBuilder
             _done = PerformTwoCornerbyInter(index);
             if (RefuseMissedMitre(index))
             {
-                return; // refused at this vertex: a patch filled in place of the mitre would stand off both rounds (Kerf, decision 86502)
+                return; // refused at this vertex: a patch filled in place of the mitre would stand off both rounds (Kerf, decision 3840)
             }
 
 
@@ -357,7 +357,7 @@ internal partial class FilBuilder
             _done = PerformTwoCornerbyInter(index);
             if (RefuseMissedMitre(index))
             {
-                return; // refused at this vertex: a patch filled in place of the mitre would stand off both rounds (Kerf, decision 86502)
+                return; // refused at this vertex: a patch filled in place of the mitre would stand off both rounds (Kerf, decision 3840)
             }
 
             if (!_done)

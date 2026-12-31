@@ -50,7 +50,7 @@ internal sealed class RollingChain
     }
 
     /// <summary>
-    /// The parameter of a curve at a length along it, as smooth as the curve itself (review 3's H2; decision 81117). The engine's
+    /// The parameter of a curve at a length along it, as smooth as the curve itself (review 3's H2; decision 4177). The engine's
     /// <see cref="AbscissaPoint"/> answers with a knot of a B-spline for every length within 1e-7 of that knot's own, sometimes
     /// 1e-9: the parameter stood still across each knot and jumped at either side of it, so a ball's place wasn't a continuous
     /// function of its station there, and a station looked for by Newton's method inside such a step wasn't found. Here the length

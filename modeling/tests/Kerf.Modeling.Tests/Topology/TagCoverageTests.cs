@@ -7,7 +7,7 @@ using Kerf.Modeling;
 using Outcome = WarningsReachObjectsTests.Outcome;
 
 /// <summary>
-/// What every public member that makes an object of objects does with their tags (decision 77005): it carries them, or says it
+/// What every public member that makes an object of objects does with their tags (decision 3972): it carries them, or says it
 /// can't tell, and never drops one in silence. Each is called with stand-in arguments (<see cref="WarningsReachObjectsTests"/>'
 /// sweep) on objects with a tag on each vertex, edge and face, and what it does is listed in
 /// <c>Reference/Tags/tag-operations.tsv</c>. A new member not listed fails, as does one whose row no longer holds:

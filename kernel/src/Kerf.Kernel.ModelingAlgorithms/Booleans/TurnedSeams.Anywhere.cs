@@ -9,7 +9,7 @@ using Kerf.Topology;
 
 namespace Kerf.Booleans;
 
-// The seams moved for a Boolean that no way of making again got right (decision 87401). Two curved faces' section that passes
+// The seams moved for a Boolean that no way of making again got right (decision 4116). Two curved faces' section that passes
 // near a seam, crosses it at a small angle or ends on it is cut there into pieces that the pave filler can lose or join to the
 // wrong ones; the same two solids with their seams elsewhere cross in one plain curve. Unlike the turning before an operation
 // (decision 3351), which only moves a seam that runs along a plane, this moves every seam of a face near the other side.
@@ -31,7 +31,7 @@ internal static partial class TurnedSeams
     /// <summary>
     /// How many of the ways are tried where a cone's tip lies on the other side (<see cref="TipOnOther"/>). The crossing runs
     /// through the tip, which stays where it is; of 13 such Booleans that a way makes right 12 are at the first and one at the
-    /// fifth, and the sixth took most of the time of issue 233, which none does (decision 87407).
+    /// fifth, and the sixth took most of the time of issue 233, which none does (decision 4122).
     /// </summary>
     internal const int WaysAtATip = 5;
 

@@ -14,7 +14,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Decision 88501: the distances between an edge's 3D curve and its curves on surfaces kept during a healing are, to the bit,
+/// Decision 3912: the distances between an edge's 3D curve and its curves on surfaces kept during a healing are, to the bit,
 /// those worked out afresh, whatever is changed in place on the edge or the face between two questions, and a healing that
 /// keeps them gives what one keeping none gives.
 /// </summary>

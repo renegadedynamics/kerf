@@ -1804,7 +1804,7 @@ internal class Walking
 
         while (!arrive)
         {
-            Kerf.Cancellation.ThrowIfRequested(); // Kerf: OCCT walks on whatever is asked (decision 88405)
+            Kerf.Cancellation.ThrowIfRequested(); // Kerf: OCCT walks on whatever is asked (decision 3871)
             _hguide.D1(_param, out ptOnGuide, out tgOnGuide);
             // Check deflection on guide
             cosi = prevTgOnGuide.Dot(tgOnGuide);

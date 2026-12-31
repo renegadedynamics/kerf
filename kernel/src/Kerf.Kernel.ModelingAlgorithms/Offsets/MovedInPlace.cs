@@ -15,7 +15,7 @@ namespace Kerf.Offsets;
 
 /// <summary>
 /// Some faces of a solid moved along their normals where the solid keeps its faces, edges and corners and only their places change
-/// (decision 86601): the moved faces go onto their surfaces' offsets, the corners and edges on them are found again where the
+/// (decision 3991): the moved faces go onto their surfaces' offsets, the corners and edges on them are found again where the
 /// surfaces now meet, and the edges that end at such a corner are run on or cut back along their own curves. Every other face, edge
 /// and corner is the solid's own, not made again, so features clear of the move can't be harmed by it.
 /// </summary>

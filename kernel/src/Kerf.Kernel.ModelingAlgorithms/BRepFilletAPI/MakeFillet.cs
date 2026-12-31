@@ -450,7 +450,7 @@ internal class MakeFillet : LocalOperation
         Take();
     }
 
-    /// <summary>What <see cref="Build"/> does with near patches kept, after one that refused the fillet for them alone (Kerf, decision 95903).</summary>
+    /// <summary>What <see cref="Build"/> does with near patches kept, after one that refused the fillet for them alone (Kerf, decision 4082).</summary>
     internal void KeepNearPatches()
     {
         _builder.KeepNearPatches();
@@ -465,7 +465,7 @@ internal class MakeFillet : LocalOperation
             _shape = _builder.InternalShape();
 
             // creation of the Map. Kerf: of every sub-shape of the result; OCCT's holds its faces only, so IsDeleted
-            // called every edge and vertex left alone deleted (decision 74001)
+            // called every edge and vertex left alone deleted (decision 3894)
             Exploration.MapShapes(_shape, _map);
         }
     }
@@ -572,7 +572,7 @@ internal class MakeFillet : LocalOperation
             }
         }
         // A face, edge or vertex kept whole that the computation wrote into (a vertex's tolerance raised) is in the result as
-        // the overlay's new TShape: modified into it (Kerf; decisions 1136, 3201 and 74001)
+        // the overlay's new TShape: modified into it (Kerf; decisions 1136, 3201 and 3894)
         if (_generated.IsEmpty() && KeptAs(F) is { IsDefault: false } kept)
         {
             _generated.Append(kept);
@@ -585,7 +585,7 @@ internal class MakeFillet : LocalOperation
     /// <summary>
     /// True if the face, edge or vertex <paramref name="f"/> is neither in the result, itself or as the new TShape the
     /// computation's overlay gave it, nor split (decision 1136: a face kept whole whose vertex's tolerance was raised is in the
-    /// result as its copy; decision 74001: so are that vertex and its edges).
+    /// result as its copy; decision 3894: so are that vertex and its edges).
     /// </summary>
     public override bool IsDeleted(in Shape f)
     {
@@ -593,7 +593,7 @@ internal class MakeFillet : LocalOperation
         {
             return false;
         }
-        // An edge split where nothing of it was kept has a split and no piece: gone (decision 74001)
+        // An edge split where nothing of it was kept has a split and no piece: gone (decision 3894)
         foreach (Shape piece in InternalModified(f))
         {
             if (_map.Contains(piece))
@@ -606,7 +606,7 @@ internal class MakeFillet : LocalOperation
 
     // The new TShape the computation's overlay gave the caller's face, edge or vertex f, where it's in the result (Kerf;
     // decisions 1136 and 3201: 10H5's overlay had left this out, so such a face was called deleted and Modified named
-    // nothing; the same of its edges and vertices, decision 74001)
+    // nothing; the same of its edges and vertices, decision 3894)
     private Shape KeptAs(in Shape f)
     {
         Shape now = _builder.Final(f);

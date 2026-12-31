@@ -10,7 +10,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.Results;
 
-/// <summary>The checks of any operation's result (decision 88201) on what Kerf.Modeling can't make; its GeneralChecksTests hold the rest.</summary>
+/// <summary>The checks of any operation's result (decision 3795) on what Kerf.Modeling can't make; its GeneralChecksTests hold the rest.</summary>
 public class ResultChecksTests
 {
     [Fact]

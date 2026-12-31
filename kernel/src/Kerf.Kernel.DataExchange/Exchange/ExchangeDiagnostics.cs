@@ -99,7 +99,7 @@ public static class ExchangeDiagnostics
 
     /// <summary>
     /// The warning of a mesh so far from the origin, or so wide, that the single precision STL, 3MF and glTF hold their points in
-    /// moves one by more than the mesh's own tolerance: <c>exchange.precision-lost</c> (decision 83017). It carries, in the
+    /// moves one by more than the mesh's own tolerance: <c>exchange.precision-lost</c> (decision 3836). It carries, in the
     /// file's unit, <c>distance</c>, how far from the origin the mesh reaches, <c>moved</c>, the furthest a point was moved,
     /// <c>limit</c>, the tolerance, and <c>count</c>, the triangles left flat or turned over. The cure is to write the part, or
     /// each of its pieces, near the origin, or as STEP.

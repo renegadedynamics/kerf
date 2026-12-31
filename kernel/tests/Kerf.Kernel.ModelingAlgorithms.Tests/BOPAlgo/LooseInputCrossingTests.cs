@@ -10,7 +10,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// A solid whose tolerances are a thousandth of its size, met by a small ring (decision 84802). The check of the crossings
+/// A solid whose tolerances are a thousandth of its size, met by a small ring (decision 3779). The check of the crossings
 /// trusts a grown tolerance only so far, and refused these right results for a piece within it; the points about the crossing
 /// show the result is divided, so it is kept.
 /// </summary>

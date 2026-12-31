@@ -165,7 +165,7 @@ internal class LineOn2S : Transient
         _bxyz.Open(BoxSides.Whole, BoxOpening.Everything);
     }
 
-    /// <summary>Kerf (decision 88407): removes the points from one index to another, both included, at once: one at a time from the front, each removal moved every point after it.</summary>
+    /// <summary>Kerf (decision 3873): removes the points from one index to another, both included, at once: one at a time from the front, each removal moved every point after it.</summary>
     public void RemovePoints(int from, int to)
     {
         if (from <= to)

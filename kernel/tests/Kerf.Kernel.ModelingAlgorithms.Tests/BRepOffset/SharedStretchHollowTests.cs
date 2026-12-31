@@ -55,7 +55,7 @@ public class SharedStretchHollowTests
         Assert.InRange(wall.Value.Shape.IntegrateVolumeOrThrow(), 1633.628 - 0.2, 1633.628 + 0.2);
     }
 
-    // A D shaft with an ordinary flat, its top open, which the engine can't hollow, is made another way (decision 89302)
+    // A D shaft with an ordinary flat, its top open, which the engine can't hollow, is made another way (decision 3885)
     [Fact]
     public void A_shaft_with_a_flat_is_hollowed()
     {

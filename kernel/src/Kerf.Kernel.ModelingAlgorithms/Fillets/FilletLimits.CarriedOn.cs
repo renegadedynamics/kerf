@@ -17,7 +17,7 @@ using EngineFuse = Kerf.Engine.Booleans.Api.Fuse;
 
 namespace Kerf.Fillets;
 
-// Rounds that need more of the part than there is (lane RCF; decisions 88714 and 88715). The part is changed only where it is short, the same edges are
+// Rounds that need more of the part than there is (lane RCF; decisions 4074 and 4075). The part is changed only where it is short, the same edges are
 // rounded on that by the public operation with its own checks, and what that round added or took, and nothing else, is applied to the part
 // as it was. Two ways of being short: a face beside the edge that ends before the round's contact, carried on past its far edge (decision
 // 3183's round, on edges its own cut can't take); and an inside edge that ends at the rim of a rounded opening, with no face there to end on.
@@ -40,7 +40,7 @@ internal static partial class FilletLimits
 
     private static Result<ShapeWithHistory<Shape>>? Carrying(Shape shape, EdgeFillet[] specs, Func<Shape, EdgeFillet[], Result<ShapeWithHistory<Shape>>> build)
     {
-        // What it warns of is of a shape the caller hasn't got: not built then. But for where it runs on, which is said again of the caller's own (95006)
+        // What it warns of is of a shape the caller hasn't got: not built then. But for where it runs on, which is said again of the caller's own (3880)
         return NotCarried(() => build(shape, specs)) is { IsSuccess: true } done && done.Diagnostics.All(static d => d.Severity == Severity.Info || d.Code == FilletDiagnostics.RunsOn) ? done : default(Result<ShapeWithHistory<Shape>>?);
     }
 
@@ -66,7 +66,7 @@ internal static partial class FilletLimits
         !Continuing.Value && options.SurfaceForm == FilletSurfaceForm.Rational && !specs.Any(static s => s.Varies)
         && shape.AllSolids().Length == 1 && shape.Type is ShapeKind.Solid or ShapeKind.Compound;
 
-    /// <summary>The round of convex edges past the end of a face beside them, on the part with that face carried on (decision 88714). Null where
+    /// <summary>The round of convex edges past the end of a face beside them, on the part with that face carried on (decision 4074). Null where
     /// it isn't such, or can't be proved.</summary>
     /// <param name="shape">The shape.</param>
     /// <param name="specs">What was asked.</param>
@@ -685,7 +685,7 @@ internal static partial class FilletLimits
         return false;
     }
 
-    /// <summary>The round of inside edges that end at the rim of a rounded opening, flat where the opening is (decision 88715): the opening cut
+    /// <summary>The round of inside edges that end at the rim of a rounded opening, flat where the opening is (decision 4075): the opening cut
     /// back a little, square to the edges, the round built up to there, and carried on to the rim. Null where it isn't such, or can't be proved.</summary>
     /// <param name="shape">The shape.</param>
     /// <param name="specs">What was asked.</param>

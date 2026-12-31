@@ -14,13 +14,13 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Decision 89216: a long face whose long sides aren't exact isolines is integrated across, its inner integral along V, in work that
+/// Decision 4097: a long face whose long sides aren't exact isolines is integrated across, its inner integral along V, in work that
 /// grows with its spans and not their square. The figures are held to an integration of this file's own: the region between
 /// two graphs over U, less a hole, by 24 Gauss points on each piece between the knots.
 /// </summary>
 public class AcrossMeasureTests(ITestOutputHelper output)
 {
-    // One face in so many is measured, for time; all of them were for decisions 89216 and 89217
+    // One face in so many is measured, for time; all of them were for decisions 4097 and 4098
     private const int Every = 5;
 
     // Counted on this test's own thread
@@ -366,7 +366,7 @@ public class AcrossMeasureTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>Decision 89217: an arc of very many spans, as an intersection's fitted curve is, is taken in runs of them.</summary>
+    /// <summary>Decision 4098: an arc of very many spans, as an intersection's fitted curve is, is taken in runs of them.</summary>
     [Theory]
     [InlineData(600, 1e-6)]
     [InlineData(600, 1e-9)]

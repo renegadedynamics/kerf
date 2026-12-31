@@ -315,14 +315,14 @@ public static class Mesher
                     $"it couldn't be confirmed within the deflection of {deflection}: its furthest point measured {distance}, {worst.Measured / worst.Limit:F3} times the deflection{unfooted}, but the bound on the mesh is {bound}")
                 : $"it couldn't be confirmed within the deflection of {deflection}: no point of it was measured{unfooted}, but the bound on the mesh is {bound}";
         // Why it stays off: a face is made only to twice its edges' largest tolerance, and an edge's points are both its
-        // faces', so where the edge is off the surface the mesh is too (decision 84401)
+        // faces', so where the edge is off the surface the mesh is too (decision 3949)
         string raised = worst.Raised > worst.Limit
             ? string.Create(CultureInfo.InvariantCulture, $"Its edges' tolerances raise the deflection it is made to, to {worst.Raised:G4}. The largest is {ShapeTool.MaxFaceTolerance(ShapeCasts.Face(worst.Face)):G4}.")
             : "";
         string why = worst.Edges > worst.Limit
             ? string.Create(CultureInfo.InvariantCulture, $"{raised}{(raised.Length > 0 ? " " : "")}Its edges are up to {worst.Edges:G4} from its surface, and the mesh follows them.")
             : raised.Length > 0 ? raised
-            // (a mesh only its bound can't confirm is left alone on purpose, decision 84402)
+            // (a mesh only its bound can't confirm is left alone on purpose, decision 3950)
             : worst.Measured <= worst.Limit && worst.Unfooted <= worst.Limit ? "No point of it was measured past that, and the mesher doesn't refine a mesh for its bound alone."
             : $"The mesher couldn't refine {(faces.Length == 1 ? "it" : "them")} further.";
         // A mesh further off than its edges account for says so, or their figure would read as the mesh's own

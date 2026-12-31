@@ -903,7 +903,7 @@ internal sealed class Sweep
         Point3D p2 = prof2.Value(prm2[bSameCurveDomain ? maxIdx : 2 - maxIdx]).Transformed(tf);
         Vector2D v1 = new(p1[maxIdx].Z, p1[maxIdx].X);
         Vector2D v2 = new(p2.Z, p2.X);
-        // Kerf (decision 84608): an edge along the corner's axis turns into nothing. OCCT asked for that to the square root
+        // Kerf (decision 4144): an edge along the corner's axis turns into nothing. OCCT asked for that to the square root
         // of the smallest double, so one a last digit off the axis was turned into a face of no width and failed there
         if (v1.MagnitudeSquared <= global::Kerf.Engine.Foundation.Precision.SquareConfusion() || v2.MagnitudeSquared <= global::Kerf.Engine.Foundation.Precision.SquareConfusion())
         {
@@ -930,7 +930,7 @@ internal sealed class Sweep
         d1u = surf.DN(0, prm[maxIdx], 1, 0);
         if (d1u.AngleRadiansTo(tangentOnPart1) > M_PI / 2)
         {
-            // Kerf (decision 84609): the second leg's edge lies behind the first's: the inside of the corner, where the legs run
+            // Kerf (decision 4145): the second leg's edge lies behind the first's: the inside of the corner, where the legs run
             // through each other and must have been cut, not filled between. OCCT filled it with the face turned inside
             // out, and a gutter's sweep passed every check with 3 % too much volume. Only a sliver left at the axis, where
             // the cut stops a last digit short of it, is filled so: it holds nothing. At a slight turn the sliver may
@@ -952,7 +952,7 @@ internal sealed class Sweep
             toReverseResult = true;
         }
 
-        // Kerf (decision 84604): a closed section's edge may run past its curve's period (a torus's sections run from
+        // Kerf (decision 4140): a closed section's edge may run past its curve's period (a torus's sections run from
         // half a turn to one and a half), and the trimmed surface's bounds are taken back into it. The curves on the
         // surface are laid within those bounds, not a turn beyond them, where Oriente took the surface's first border
         // for its last and turned over an edge collapsed on the corner's axis: the face's wire didn't close
@@ -1227,31 +1227,31 @@ internal sealed class Sweep
     internal bool StatesAsOcct { get; set; }
 
     /// <summary>
-    /// Kerf (decision 84607): a corner whose legs were cut along a sliver only, in words; null for none. The sweep is built all
+    /// Kerf (decision 4143): a corner whose legs were cut along a sliver only, in words; null for none. The sweep is built all
     /// the same, for its caller to refuse and to keep to look at, but isn't to be searched for where it crosses itself.
     /// </summary>
     internal string? CutLost { get; private set; }
 
-    /// <summary>Kerf (decision 84609): a corner filled on the inside of its turn, in words; null for none. The sweep is wrong
+    /// <summary>Kerf (decision 4145): a corner filled on the inside of its turn, in words; null for none. The sweep is wrong
     /// there, even where every check passes.</summary>
     internal string? InsideFilled { get; private set; }
 
-    /// <summary>Kerf (decision 84609): the widest sliver left on the inside of a rounded corner and filled there, within what
+    /// <summary>Kerf (decision 4145): the widest sliver left on the inside of a rounded corner and filled there, within what
     /// its vertex states; 0 for none.</summary>
     internal double InsideLoose { get; private set; }
 
-    /// <summary>Kerf (decision 84610): a corner of the path, between the laws <see cref="Before"/> and <see cref="After"/>, rounded
+    /// <summary>Kerf (decision 4146): a corner of the path, between the laws <see cref="Before"/> and <see cref="After"/>, rounded
     /// or mitred.</summary>
     internal readonly record struct Corner(int Before, int After, bool Rounded, double Turn, Point3D Point);
 
-    /// <summary>Kerf (decision 84610): the corners rounded or mitred, and the faces that round them, each with its corner's index.</summary>
+    /// <summary>Kerf (decision 4146): the corners rounded or mitred, and the faces that round them, each with its corner's index.</summary>
     internal List<Corner> Corners { get; } = [];
 
     internal List<(Face Face, int Corner)> CornerFaces { get; } = [];
 
     private static string Place(in Point3D at) => FormattableString.Invariant($"({at.X:G6}, {at.Y:G6}, {at.Z:G6})");
 
-    // Kerf (decision 84604): puts the second leg's pieces of a section edge in the order of the first's, each beside the
+    // Kerf (decision 4140): puts the second leg's pieces of a section edge in the order of the first's, each beside the
     // one it is when turned round the corner. OCCT paired them as each face's wire listed them, and a wire runs the other
     // way round a face whose parameters are exchanged (a torus beside a cylinder), so a circle in two pieces, one on
     // each side of its seam, had each filled to the other's end
@@ -2416,7 +2416,7 @@ internal sealed class Sweep
 
         if (!_lastShape.IsDefault && (iLast == _loc.LawCount + 1))
         {
-            // Kerf (decision 84602): where the path closes without a corner, its last stretch ends on the section its first
+            // Kerf (decision 4138): where the path closes without a corner, its last stretch ends on the section its first
             // began on: the edges the first took, in the order it took them. OCCT read them again from the wire, whose
             // edges the first stretch had moved to its end where it turned them (ReverseEdgeInFirstOrLastWire), so the
             // wire could start at another edge and each side of the last stretch was closed on another side's edge
@@ -3718,7 +3718,7 @@ internal sealed class Sweep
         return true;
     }
 
-    // Kerf (decision 84607): the line the two legs' faces are cut along runs across the face, so it is about as long as the
+    // Kerf (decision 4143): the line the two legs' faces are cut along runs across the face, so it is about as long as the
     // section's edge, the part of that edge kept with it. Between fitted legs that turn little the intersection may find
     // a sliver at a vertex and lose the rest (5e-6 for a circle's 0.63, two arcs of radius 40 turning by 1 degree): the legs
     // stayed whole, each extended through the other, and the search for where they cross ran on without end. Refused for it (Sweeps)
@@ -3752,7 +3752,7 @@ internal sealed class Sweep
         static double Length(in Shape shape) => Measured(shape, 24, at => at).Length;
     }
 
-    // Kerf (decision 84607): between two straight legs sweeping one section the mitre is known without cutting: the section's
+    // Kerf (decision 4143): between two straight legs sweeping one section the mitre is known without cutting: the section's
     // edge carried along the leg onto the bisecting plane. The cut found is as long as that and lies in the plane; one that
     // isn't has lost a part or run astray along the faces (an ellipse's, 1.12 times too long at a turn of 64 degrees), and
     // the tolerance StateMiterOffset would give it for its distance from the plane would pass the wrong solid as valid

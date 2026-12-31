@@ -4,7 +4,7 @@ namespace Kerf.Modeling;
 
 /// <summary>
 /// Why a shape that was refused can't be made, where the arguments alone say it better than the kernel's account does
-/// (decision 87610). Looked for only once the making has failed, so a shape that can be made costs nothing more; the
+/// (decision 3761). Looked for only once the making has failed, so a shape that can be made costs nothing more; the
 /// kernel's own diagnostics stay on the failure.
 /// </summary>
 internal static class Reasons
@@ -125,7 +125,7 @@ internal static class Reasons
 
     /// <summary>
     /// The most of an angle refused that <paramref name="can"/> be drafted, as a sentence, found by halving to a hundredth of
-    /// a degree; nothing where not even one can. The work the tries may do together is bounded (kernel decision 88307), by count and
+    /// a degree; nothing where not even one can. The work the tries may do together is bounded (kernel decision 3929), by count and
     /// not by the clock, so that the answer doesn't depend on how busy the machine is; past it, or past a last guard by the clock, the most found is given as that, with which of the two it was.
     /// </summary>
     /// <param name="degrees">The angle refused.</param>

@@ -16,7 +16,7 @@ public class MeshDeflectionWarningTests
 {
     // A cylinder of radius 10 and height 40, its top edge filleted at 0.3: at a relative deflection of 0.005 and an angle
     // of 0.5 a point of the fillet, a torus, was 1.032 times its deflection from it, with a warning (the kernel's decisions
-    // 2071, 2860, 2868); its triangles are split until it is within (decision 84402)
+    // 2071, 2860, 2868); its triangles are split until it is within (decision 3950)
     private static Part FilletedCylinder()
     {
         var cylinder = new Cylinder(10, 40);
@@ -24,7 +24,7 @@ public class MeshDeflectionWarningTests
     }
 
     // A cylinder of radius 10 and height 40 whose top edge's curve is a circle of radius 10.05, with that said as its tolerance:
-    // the side's mesh follows its edge, 0.05 from the surface, however it is refined (the kernel's decision 84401)
+    // the side's mesh follows its edge, 0.05 from the surface, however it is refined (the kernel's decision 3949)
     internal static Part LooseCylinder()
     {
         Shape cylinder = new Copy(new Cylinder(10, 40).Shape).InternalShape();

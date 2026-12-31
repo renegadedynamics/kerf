@@ -664,7 +664,7 @@ internal partial class EdgeEdge
             // looking for the point on the edge which is in the box;
             while (c * (t - tb) >= 0)
             {
-                // Kerf: a long edge beside a small box takes as many steps as its length over the tolerance (decision 86704)
+                // Kerf: a long edge beside a small box takes as many steps as its length over the tolerance (decision 3910)
                 if ((++steps & 255) == 0)
                 {
                     Cancellation.ThrowIfRequested();

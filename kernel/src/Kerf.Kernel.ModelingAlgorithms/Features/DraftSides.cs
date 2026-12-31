@@ -13,7 +13,7 @@ using Kerf.Topology;
 
 namespace Kerf.Features;
 
-// A draft checked where a drafted face runs smoothly into one that isn't drafted with it (decision 86405): an edge not marked
+// A draft checked where a drafted face runs smoothly into one that isn't drafted with it (decision 3918): an edge not marked
 // smooth, as a loft's or a file's may not be, isn't followed by the draft, and the face beside keeps its surface. The turned
 // face then meets that surface in two curves that start together at the neutral plane (a plane and the cylinder of a rounded
 // corner: the two halves of an ellipse), one either side of where the old edge was. On the right one the face beside gives way;
@@ -32,7 +32,7 @@ internal static class DraftSides
     private const double Tangent = 1e-4;
 
     /// <summary>Whether a drafted face runs on smoothly into one left as it was, but for two in one plane: turned alone, it leaves a kink or a
-    /// wrong solid (decision 88302).</summary>
+    /// wrong solid (decision 3924).</summary>
     internal static bool LeavesTangent(Shape shape, IEnumerable<Face> drafted)
     {
         var neighbours = new FilletLimits.Neighbours(shape);

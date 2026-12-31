@@ -315,7 +315,7 @@ internal sealed class FClass2d
             if (nbEdges != 0)
             {
                 //-- on compte ++ with a normal explorer and with the Wire Explorer
-                // Kerf (decision 87409): the walk left edges out, and no wire after this is read: the bounds are the face's, as
+                // Kerf (decision 4124): the walk left edges out, and no wire after this is read: the bounds are the face's, as
                 // FaceClassifier2D takes them from every edge
                 if (surf.IsUPeriodic || surf.IsVPeriodic)
                 {
@@ -632,7 +632,7 @@ internal sealed class FClass2d
             }
         }
 
-        // Kerf (decision 86702): a face spans a few periods of its surface, a long thread's some hundreds; curves on it that run
+        // Kerf (decision 3908): a face spans a few periods of its surface, a long thread's some hundreds; curves on it that run
         // off to 1e13 would have the point tried at each for days
         int periods = 0;
         for (;;)

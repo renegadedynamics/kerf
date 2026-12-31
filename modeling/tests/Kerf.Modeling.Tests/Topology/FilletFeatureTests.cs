@@ -7,8 +7,8 @@ using static Kerf.Modeling.Operations;
 namespace Kerf.Modeling.Tests.Topology;
 
 /// <summary>
-/// Fillets and chamfers that reach what stands on a face beside their edges or is sunk in it (GitHub issue 219; kernel decisions 86101
-/// to 86110). The issue: every edge round a flat top rounded, with a pin on the top nearer the edge than the radius, gave a valid
+/// Fillets and chamfers that reach what stands on a face beside their edges or is sunk in it (GitHub issue 219; kernel decisions 4048
+/// to 4057). The issue: every edge round a flat top rounded, with a pin on the top nearer the edge than the radius, gave a valid
 /// part without the pin. A pocket or a hole goes with convex edges and a post with concave ones, and each volume here is held to
 /// one worked out apart from Kerf: the rim's by the layers of the section, the feature's by columns. Material standing in the way of a convex
 /// edge has no such answer, and fails with the size that keeps clear of it.
@@ -290,7 +290,7 @@ public class FilletFeatureTests
         {
             if (blend == kinds[0])
             {
-                // A radius that varies has no one size to keep under: it says the scale at which it fits (kernel decision 81119)
+                // A radius that varies has no one size to keep under: it says the scale at which it fits (kernel decision 4179)
                 Diagnostic large = blend(pinned).Error!;
                 Assert.Equal(FilletDiagnostics.TooLarge, large.Code);
                 Assert.True(large.TryGetValue("scale", out double scale));
@@ -653,7 +653,7 @@ public class FilletFeatureTests
     }
 
     // The outline of an end face with two corners cut in: the edges at their feet end where the blended ones do, so the ball doesn't reach them,
-    // and the corners there are as wide as their patches were fitted, 0.013 of the radius (decision 86110)
+    // and the corners there are as wide as their patches were fitted, 0.013 of the radius (decision 4057)
     [OcctStepFact("trj3_s1-ac-214.stp")]
     public void A_wide_corner_between_blended_edges_isnt_taken_for_a_foot()
     {

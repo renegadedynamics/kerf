@@ -1,6 +1,6 @@
 ### Added: curvature-continuous fillets (lane FSH)
 
-- **Added: `FilletOptions.Section`, with `FilletSection.Curvature`** (decisions 195401 to 195406): a round that leaves each face
+- **Added: `FilletOptions.Section`, with `FilletSection.Curvature`** (decisions 3861 to 3866): a round that leaves each face
   with that face's own curvature (G2), where the circular round is only tangent. The default is `Circular`, and a fillet that
   doesn't ask is unchanged.
 - **The size is the rolling ball's radius, not the section's own.** The round runs between the lines where a ball of that radius

@@ -642,7 +642,7 @@ internal sealed class SurfaceSectionPlacement
 
     public double Angle() => _angleMax;
 
-    /// <summary>Kerf (decision 84601): half the diagonal of the section's box, and the confusion tolerance.</summary>
+    /// <summary>Kerf (decision 4137): half the diagonal of the section's box, and the confusion tolerance.</summary>
     public double HalfDiagonal => _gabarit;
 
     /// <summary>

@@ -645,7 +645,7 @@ internal static class KnotTools
         {
             return IsoParametric;
         }
-        Kerf.Cancellation.ThrowIfRequested(); // Kerf: a long walk's line has many thousands of points (decision 89215)
+        Kerf.Cancellation.ThrowIfRequested(); // Kerf: a long walk's line has many thousands of points (decision 4096)
 
         int nbp3d = approxXYZ ? 1 : 0, nbp2d = (approxU1V1 ? 1 : 0) + (approxU2V2 ? 1 : 0);
 

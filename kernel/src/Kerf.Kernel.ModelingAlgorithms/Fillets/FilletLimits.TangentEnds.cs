@@ -12,9 +12,9 @@ using Kerf.Topology;
 namespace Kerf.Fillets;
 
 // Edges that end where a face beside them runs smoothly into a wall, as a bar's top edges and a round boss's foot on a bar as wide as the
-// boss (lane RCF). ChFi3d ends one such edge there right (decisions 88701 and 88702), but not where the wall's seam comes up to the same
+// boss (lane RCF). ChFi3d ends one such edge there right (decisions 4061 and 4062), but not where the wall's seam comes up to the same
 // vertex, nor where the convex edge and the concave one are asked for together. The first is asked again with the seam moved, the second one
-// kind after the other: the convex edges first, so that the ball rolling round the foot rolls over their rounds too (decision 88703).
+// kind after the other: the convex edges first, so that the ball rolling round the foot rolls over their rounds too (decision 4063).
 internal static partial class FilletLimits
 {
     /// <summary>The fillet or chamfer of edges that end where faces meet smoothly, asked again of the public operation, with its own checks, on
@@ -107,9 +107,9 @@ internal static partial class FilletLimits
         }
 
         // Rounding a rib's upright makes its two feet run on into one another, and a round asked on the one then takes the other too. So a convex edge
-        // that ends where a concave edge is asked for and another isn't waits, and is rounded with the concave ones (decision 95271). Where that isn't
+        // that ends where a concave edge is asked for and another isn't waits, and is rounded with the concave ones (decision 4084). Where that isn't
         // built, as at a rib as long as its plate, every convex edge that ends on a concave one asked for waits. Convex edges that share a corner stay in one step
-        // (decision 95274): where one of two is rounded first, the other runs on over the end of its round into the third edge there
+        // (decision 4087): where one of two is rounded first, the other runs on over the end of its round into the third edge there
         var taken = new HashSet<Shape>(chain.Select(static e => (Shape)e), ShapeHasher.Instance);
         Edge[] others = [.. shape.AllEdges().Where(e => !taken.Contains(e))], spared = [.. others.Where(e => IsConcave(neighbours, e))];
         T[] meeting = Joined(convex.Where(s => At(s, static (_, inside) => inside))), waiting = Joined(convex.Where(s => At(s, static (left, inside) => left && inside)));
@@ -177,8 +177,8 @@ internal static partial class FilletLimits
         }
         history.Merge(done.Value.History.ToEngine(), keepsMakers: true);
 
-        // However it was built, no edge the call doesn't take is rounded, and no concave one is gone (decision 95272). A hollow's goes where a round takes the
-        // hollow whole: the part is then rounded without the hollow, which is cut again (86101)
+        // However it was built, no edge the call doesn't take is rounded, and no concave one is gone (decision 4085). A hollow's goes where a round takes the
+        // hollow whole: the part is then rounded without the hollow, which is cut again (4048)
         Shape result = done.Value.Shape;
         if (others.Any(e => history.Generated(e).Any(static f => f.Type == ShapeKind.Face)) || spared.Any(e => history.IsRemoved(e)))
         {
@@ -188,7 +188,7 @@ internal static partial class FilletLimits
     }
 
     // Whether each edge that starts at the end of one the rounds take is still an edge of the result where it is farthest from them, if that is past their reach: asked
-    // of the shape, as the history may leave a round out (decision 95274)
+    // of the shape, as the history may leave a round out (decision 4087)
     private static bool EndsStand(Edge[] others, HashSet<Shape> taken, IReadOnlyList<(Edge Edge, double Reach)> reaches, Shape result)
     {
         var ends = new HashSet<Shape>(taken.SelectMany(static e => e.AllVertices()).Select(static v => (Shape)v), ShapeHasher.Instance);
@@ -212,7 +212,7 @@ internal static partial class FilletLimits
     }
 
     // Whether the rounds of a step would run on into one of the others, as the step before left it. An edge whose neighbour at a corner is rounded and it isn't
-    // yet runs on smoothly, over the end of that round, into the third edge there (decision 95274)
+    // yet runs on smoothly, over the end of that round, into the third edge there (decision 4087)
     private static bool RunsInto(Shape middle, Edge[] asked, Edge[] others, History history)
     {
         if (others.Length == 0)

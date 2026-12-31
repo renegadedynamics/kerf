@@ -81,7 +81,7 @@ public class BRepTools_WireExplorerTests
     [InlineData(true)]
     public void ALineUpToALoop_IsWalkedWhole(bool reversed)
     {
-        // Kerf (decision 73003): OCCT walks the line of the reversed wire, and leaves the loop out
+        // Kerf (decision 4060): OCCT walks the line of the reversed wire, and leaves the loop out
         Vertex[] v = [.. Enumerable.Range(0, 5).Select(i => TestShapes.Vertex(new Point3D(i, i * i, 0)))];
         Edge into = TestShapes.Edge(v[0], v[1]), out1 = TestShapes.Edge(v[1], v[4]);
         Edge[] loop = [TestShapes.Edge(v[1], v[2]), TestShapes.Edge(v[2], v[3]), TestShapes.Edge(v[3], v[1])];

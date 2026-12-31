@@ -109,7 +109,7 @@ public class GluedEdgeCurvesTests
     // tolerance; the fuse attaches one piece's curve on the side face to the other's coincident edge, and SameParameter set that
     // edge's tolerance from sample points, 7.665e-7, where the curve is 8.158e-7 off: valid, invalid to the exact check, and
     // said nothing. The whole is the prism, whose volume is measured on the prism alone
-    // That curve is the kernel's closed spline, which Kerf's was until decision 84507. Through the same points Kerf's own takes the
+    // That curve is the kernel's closed spline, which Kerf's was until decision 3775. Through the same points Kerf's own takes the
     // fuse's second attempt, which it says, and is as right
     [Theory]
     [InlineData(true)]

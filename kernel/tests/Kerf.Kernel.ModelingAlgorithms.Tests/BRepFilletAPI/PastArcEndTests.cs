@@ -11,8 +11,8 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
-/// A blend of an arc that runs on straight past the arc's end, where it should go on round, says so (decision 195501), and where cuts alone end the arc it's
-/// built right instead (decision 95502, <see cref="ArcCutTests"/>). What is right is worked out by blending the whole rim first, and making the cuts and
+/// A blend of an arc that runs on straight past the arc's end, where it should go on round, says so (decision 3750), and where cuts alone end the arc it's
+/// built right instead (decision 3751, <see cref="ArcCutTests"/>). What is right is worked out by blending the whole rim first, and making the cuts and
 /// adding the walls afterwards.
 /// </summary>
 public class PastArcEndTests
@@ -100,7 +100,7 @@ public class PastArcEndTests
         Assert.Contains(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastArcEnd);
     }
 
-    // From the size that is the cut's depth, or a little more on a bore, whose own walls lean in: up to 60 % short on six flats before decision 95502
+    // From the size that is the cut's depth, or a little more on a bore, whose own walls lean in: up to 60 % short on six flats before decision 3751
     [Theory]
     [InlineData("flat 1", 1, true)]
     [InlineData("flat 1", 1.5, true)]

@@ -10,7 +10,7 @@ namespace Kerf.Engine.Meshing;
 
 /// <summary>
 /// Kerf: takes the crossings out of faces' outlines by halving the chords that cross, and only those, until none does, or until
-/// a face's crossings show that more won't help (decision 84406).
+/// a face's crossings show that more won't help (decision 3954).
 /// </summary>
 /// <remarks>
 /// Two edges nearer each other than the deflection have chords that cross where they are nearest. Halving a chord brings it
@@ -18,13 +18,13 @@ namespace Kerf.Engine.Meshing;
 /// a circle standing on an ellipse that touches it is divided about where they touch, not all round. The points are the edge's,
 /// so the faces on both its sides take them.
 /// <para>
-/// Where a node only lies on a chord, that chord alone is halved (decision 84451). As a post stands on a foot whose circle it touches
+/// Where a node only lies on a chord, that chord alone is halved (decision 3956). As a post stands on a foot whose circle it touches
 /// from inside, with the points of the two at even angles, each second node of the one is on the middle of a chord of the other.
 /// Halving both leaves the same figure at half the size.
 /// </para>
 /// <para>
 /// The same holds beside a place where two curves touch, whose chords cross however often both are halved. Once the crossings have
-/// stopped falling away only one of two chords is halved, where that alone parts them (decision 84452).
+/// stopped falling away only one of two chords is halved, where that alone parts them (decision 3957).
 /// </para>
 /// </remarks>
 internal static class CrossedOutlines

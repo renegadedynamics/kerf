@@ -1,4 +1,4 @@
-// A vertex's Position is its own point (decision 84504, issue 188); any other shape's is its placement's origin, as it was.
+// A vertex's Position is its own point (decision 3772, issue 188); any other shape's is its placement's origin, as it was.
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests.Topology;

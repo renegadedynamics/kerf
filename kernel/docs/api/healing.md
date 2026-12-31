@@ -64,7 +64,7 @@ public sealed record SimplifyOptions
   faces and solids rebuilt above them. It is for a caller that has measured how far a part lies from where its tolerance
   says, and states it: Kerf.Modeling's sewing raises an edge it left off its faces (decision 3713). A larger tolerance
   is a wider fuzz: Booleans and checks treat anything within it of the part as touching it.
-- **`SewOptions.RefitEdges` fits a loosely sewn edge again, closer** (decisions 95351 to 95354); it is off by default. The sewing fits
+- **`SewOptions.RefitEdges` fits a loosely sewn edge again, closer** (decisions 4011 to 4014); it is off by default. The sewing fits
   one edge's curve on its face to the other's only within 1e-5, whatever tolerance is asked, so an arc sewn to a rational
   B-spline of the same arc can state up to 1e-5 though the two meet exactly. Turn it on where a sewn edge's tolerance came
   out above `Tolerance` and the edges given lie within that of each other. Edges that truly lie apart come out as without it.
@@ -72,12 +72,12 @@ public sealed record SimplifyOptions
   Sewing can take several times as long, so sew without it first. Kerf.Modeling's `Enclose`, `Sew` and `Openings` do this:
   they turn it on only for a second try, after refusing the first. Sewing looks for no crossings between faces, and the
   checks that do can miss one that lies wholly inside two faces.
-- **`MarkSmoothEdges` marks, never unmarks** (decision 86406): an edge whose two faces run on into each other within the angle
+- **`MarkSmoothEdges` marks, never unmarks** (decision 3919): an edge whose two faces run on into each other within the angle
   all along it (1e-12 radians by default, an extrusion's own) is marked smooth, as sweeps, ruled lofts and STEP files mark theirs. Drafts and fillets go on over such an
   edge, and drawings give it as `LineKind.Smooth`, or `Seam` between two pieces of one surface. That it is smooth all along is
   proved, span by span, not sampled, for planes, cylinders, cones, spheres, and B-spline faces whose edge runs along a line of
   their parameters, as a loft's do. An edge beside any other surface (a torus, say), or not proved, stays unmarked.
-- **`ResultChecks.CheckResult(result, inputs)` makes the checks that suit any operation's result** (provisional decisions 88201 to 88205),
+- **`ResultChecks.CheckResult(result, inputs)` makes the checks that suit any operation's result** (provisional decisions 3795 to 3799),
   of what the operation made against what it was given: outlines that close, tolerances not grown, faces of one solid that
   don't pass through each other. Each comes back as a `GeneralCheck`, passed, failed, undecided or not run, with how it was decided or why it wasn't, and
   the `Diagnostic` to report, an error only for a fault that is proved and the inputs didn't have. `AlreadyInInput` is true of one they had at that very place. The kernel's operations don't make them; Kerf.Modeling

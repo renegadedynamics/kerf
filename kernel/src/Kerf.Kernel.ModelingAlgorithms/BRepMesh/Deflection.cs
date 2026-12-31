@@ -161,7 +161,7 @@ internal static class Deflection
 
     /// <summary>
     /// Kerf: the largest distance the options allow the mesh of the face from its surface, whatever tolerances its edges
-    /// have (decision 84401): what the mesh is measured against, as <see cref="SurfaceLimit"/> but not raised by them. It doesn't
+    /// have (decision 3949): what the mesh is measured against, as <see cref="SurfaceLimit"/> but not raised by them. It doesn't
     /// follow the face's own deflection, which a control's last pass replaces, so it is the same however often a face is meshed.
     /// </summary>
     public static double AskedLimit(FaceModel dFace, in ToolParameters parameters)

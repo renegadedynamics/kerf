@@ -205,7 +205,7 @@ public class ThreadCutTests
     }
 }
 
-/// <summary>The threads whose tools are a hair off touching the blank, apart from <see cref="ThreadCutTests"/> so that the two run side by side (decision 71002).</summary>
+/// <summary>The threads whose tools are a hair off touching the blank, apart from <see cref="ThreadCutTests"/> so that the two run side by side (decision 4126).</summary>
 public class ThreadNearTouchTests
 {
     /// <summary>

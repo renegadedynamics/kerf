@@ -303,7 +303,7 @@ internal class DelaunayDeflectionControlMeshAlgo<RangeSplitter> : DelaunayNodeIn
             MeshVertex vertex = GetStructure().GetNode(nodesIndices[i]);
             info[i].Point2d = GetRangeSplitter().Scale(new Point2D(vertex.Coord()), false).XY();
             // Kerf: an edge's node that is off the surface by the edge's tolerance would have nodes put about it to no end, so
-            // a face made to a deflection finer than that is measured with it on the surface (decision 84401)
+            // a face made to a deflection finer than that is measured with it on the surface (decision 3949)
             info[i].Point = ToAsked && vertex.Movability() != DegreeOfFreedom.Free
                 ? GetPoint3d(info[i].Point2d).XYZ()
                 : GetNodesMap()[vertex.Location3d()].XYZ();

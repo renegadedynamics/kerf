@@ -74,7 +74,7 @@ public sealed record MeshOptions
 
     /// <summary>
     /// Whether a face with loose edges, which the mesher makes only to twice their tolerance, is made again to the deflection
-    /// asked where its mesh strays from that (decision 84401): on for a mesh a user asks for, and off where the engine meshes for a
+    /// asked where its mesh strays from that (decision 3949): on for a mesh a user asks for, and off where the engine meshes for a
     /// purpose of its own and the coarser mesh serves. The warning <see cref="MeshDiagnostics.DeflectionExceeded"/> is given
     /// either way where the mesh strays.
     /// </summary>
@@ -297,7 +297,7 @@ public sealed class ShapeMesh
 
     /// <summary>
     /// Kerf (decision 2798): the deflection every face's mesh is within, by the mesher's measure: the one asked, or the bound
-    /// on the face furthest past it (decision 84401); infinite where a face's mesh wasn't measured.
+    /// on the face furthest past it (decision 3949); infinite where a face's mesh wasn't measured.
     /// </summary>
     internal double KeptDeflection { get; set; }
 

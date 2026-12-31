@@ -11,7 +11,7 @@ namespace Kerf.Tests.Shared;
 
 /// <summary>
 /// The links between the types of one compiled assembly, and the source files each type is written in, read from the
-/// .dll and its .pdb (decision 72001). A link is any use of one type by another: in a method's body (calls, fields,
+/// .dll and its .pdb (decision 4129). A link is any use of one type by another: in a method's body (calls, fields,
 /// casts, <c>typeof</c>, locals, <c>catch</c>), a signature, a field's type, a base type or interface, a constraint, an
 /// attribute or its arguments, the signature of any member it calls or reads, and any generic argument in these.
 /// </summary>

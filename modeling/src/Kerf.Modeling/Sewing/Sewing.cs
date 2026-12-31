@@ -31,7 +31,7 @@ internal static class Sewing
     /// <param name="make">What the caller makes of the faces sewn, or its refusal of them.</param>
     /// <remarks>
     /// Where an edge is refused as too far from its own faces, though the edges sewn into it aren't that far apart, the
-    /// faces are sewn once more with such edges fitted closer (kernel decision 95351), and judged by the same checks, the
+    /// faces are sewn once more with such edges fitted closer (kernel decision 4011), and judged by the same checks, the
     /// caller's included: refused again, by whichever, the first refusal stands. Faces accepted at the first try are never
     /// sewn again.
     /// </remarks>
@@ -85,7 +85,7 @@ internal static class Sewing
                     && ResultChecks.CheckResult(shape, [.. faces.Select(f => (Shape)f)], cancellationToken: Cancellation.Current).Any(c => c.Diagnostic is { IsError: true }))
                     return false;
                 // What was refused before isn't built now with faces that go through one another where none of those checks looks: it is
-                // built only where they are proved not to, and no face to fold or go through itself (kernel decision 95356)
+                // built only where they are proved not to, and no face to fold or go through itself (kernel decision 4016)
                 Shape? whole = made switch { ModelShape model => model.Shape, Shell shell => shell, _ => null };
                 if (whole is { } all && !(FacesApart.AreProved(all, tolerance, out _, out _) && FacesApart.AreUnfolded(all, tolerance)))
                     return false;
@@ -126,7 +126,7 @@ internal static class Sewing
     }
 
     // The second try's warning, said also of corners it leaves looser than the tolerance asked and than the given faces' own
-    // there (kernel decision 95355): the closer fit leaves each at the reach the first fit gave it. Null where there is nothing to say
+    // there (kernel decision 4015): the closer fit leaves each at the reach the first fit gave it. Null where there is nothing to say
     private static Diagnostic? Loosened(List<Face> faces, Sewn sewn, double tolerance, Diagnostic? warning)
     {
         var loose = sewn.Shape.SubShapes<Vertex>().Where(v => v.Tolerance > tolerance).ToList();

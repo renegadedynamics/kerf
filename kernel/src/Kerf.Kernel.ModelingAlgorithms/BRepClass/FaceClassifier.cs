@@ -66,7 +66,7 @@ internal class FaceClassifier : FClassifier
     private FootSide.Turns? _turns;
 
     /// <summary>
-    /// Kerf (decision 87408): the parameters the point was last told at, by <see cref="AvoidCorners"/>'s Perform: those it was
+    /// Kerf (decision 4123): the parameters the point was last told at, by <see cref="AvoidCorners"/>'s Perform: those it was
     /// given, or a turn or more from them on a face wider than one.
     /// </summary>
     internal Point2D At { get; private set; }
@@ -106,7 +106,7 @@ internal class FaceClassifier : FClassifier
             return;
         }
 
-        // Kerf (decision 87408): the same point of the surface, where the face lies a turn away from the parameters given
+        // Kerf (decision 4123): the same point of the surface, where the face lies a turn away from the parameters given
         foreach (Point2D other in (_turns ??= FootSide.Turns.Of(f)).From(p))
         {
             Perform(fex, other, tol);

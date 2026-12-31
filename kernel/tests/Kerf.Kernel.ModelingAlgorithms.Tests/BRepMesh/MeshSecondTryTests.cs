@@ -14,7 +14,7 @@ using Xunit;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// The second attempt at a shape with a face whose outline's chords cross is bounded by one count of all its work (decision 84406).
+/// The second attempt at a shape with a face whose outline's chords cross is bounded by one count of all its work (decision 3954).
 /// A cap smaller than its post in one axis only leaves a ring of no width at two places, whose outline crosses however it is
 /// divided: the triangulator's walks round it took up to 88 s, and the face was left open all the same.
 /// </summary>
@@ -162,7 +162,7 @@ public class MeshSecondTryTests
     }
 
     // Beside the place the second point of the post's circle is on the middle of the foot's first chord. No chords cross, so the first
-    // look found nothing, and halving both would leave the same figure at half the size (decision 84451)
+    // look found nothing, and halving both would leave the same figure at half the size (decision 3956)
     [Theory]
     [InlineData(0.1, false)]
     [InlineData(0.1, true)]

@@ -8,7 +8,7 @@ using Kerf.Topology;
 namespace Kerf.Features;
 
 /// <summary>
-/// Whether two faces cross anywhere but on the lines known, from their surfaces alone (decision 189504): the crossing itself is made from
+/// Whether two faces cross anywhere but on the lines known, from their surfaces alone (decision 4135): the crossing itself is made from
 /// meshes of the faces, and can miss a loop whole.
 /// </summary>
 /// <remarks>

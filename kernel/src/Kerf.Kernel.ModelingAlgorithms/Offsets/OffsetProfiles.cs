@@ -10,7 +10,7 @@ namespace Kerf.Offsets;
 
 /// <summary>
 /// How far a flat face carried straight out along its normal lies from another face that runs the same way, a plane's or a
-/// cylinder's, measured in the flat face's plane (decision 75003).
+/// cylinder's, measured in the flat face's plane (decision 3998).
 /// </summary>
 /// <remarks>
 /// Seen along the way it is carried, the solid is the flat face and the other face a line or an arc, and nothing is further apart

@@ -568,7 +568,7 @@ internal class Inter<TheCurve, TheCurveTool, TheSurface, TheSurfaceTool, ThePoly
     }
 
     /// <summary>
-    /// Kerf (decision 84203): the polyhedron a line is met with, of <paramref name="nbsu"/> by <paramref name="nbsv"/> cells on
+    /// Kerf (decision 4108): the polyhedron a line is met with, of <paramref name="nbsu"/> by <paramref name="nbsv"/> cells on
     /// the parameter range: a pure function of these and the surface.
     /// </summary>
     protected virtual ThePolyhedron LinePolyhedronFor(in TheSurface surface, int nbsu, int nbsv, double u1, double v1, double u2, double v2) =>

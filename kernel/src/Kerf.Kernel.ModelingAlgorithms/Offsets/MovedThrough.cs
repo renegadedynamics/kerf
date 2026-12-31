@@ -21,7 +21,7 @@ namespace Kerf.Offsets;
 
 /// <summary>
 /// Faces moved onto other surfaces where the solid's faces, edges or corners change on the way: a wall past a notch or a hole beside it,
-/// a face that touches another in its plane at a corner, one piece of a split face (decision 88301). What a face passes through on its
+/// a face that touches another in its plane at a corner, one piece of a split face (decision 3923). What a face passes through on its
 /// way is made as a solid, and fused to the solid or cut from it.
 /// </summary>
 /// <remarks>
@@ -51,10 +51,10 @@ internal static class MovedThrough
     /// <param name="Why">Why nothing was made.</param>
     /// <param name="Divided">The solid before its faces were merged.</param>
     /// <param name="Stopped">Whether it was given up for the work it took, and nothing is known of whether it could be made.</param>
-    /// <param name="Opened">The picked faces that went right through the wall they stood on, and the faces not picked that were cut level, each with a place where (decision 88309).</param>
-    /// <param name="Hung">The faces beside the picked ones in whose plane something was left hanging over a new underside, each with a place where (decision 88302).</param>
+    /// <param name="Opened">The picked faces that went right through the wall they stood on, and the faces not picked that were cut level, each with a place where (decision 3931).</param>
+    /// <param name="Hung">The faces beside the picked ones in whose plane something was left hanging over a new underside, each with a place where (decision 3924).</param>
     /// <param name="Gone">The picked faces with no part left in the result, each with a place where it was.</param>
-    /// <param name="Unruly">Whether a solid was made and isn't what the rule gives (decision 88309): the reason then says what the move would do.</param>
+    /// <param name="Unruly">Whether a solid was made and isn't what the rule gives (decision 3931): the reason then says what the move would do.</param>
     /// <param name="Unread">The picked faces a narrow part of which lies beside a wall that couldn't be read, so whether a piece was cut off wasn't told, each with a place where.</param>
     internal readonly record struct Outcome(Solid? Solid, History? History, string? Why, Shape Divided = default, bool Stopped = false, bool Unruly = false, List<(Face Face, Point3D At)>? Opened = null,
                                             List<(Face Face, Point3D At)>? Hung = null, List<(Face Face, Point3D At)>? Gone = null, List<(Face Face, Point3D At)>? Unread = null)
@@ -873,7 +873,7 @@ internal static class MovedThrough
     // the picked ones close in, the floor more than one face: a rib from wall to wall, the rim lowered past its top)
     private enum Fate { Unknown, Goes, Through, Passed, Stays, Ledge, Island }
 
-    // The rule for a point that is open in the layer (decision 88304), by what is met straight out from it towards the old surface
+    // The rule for a point that is open in the layer (decision 3926), by what is met straight out from it towards the old surface
     private sealed class Rule(Shape solid, IReadOnlyList<(Face Face, Surface To)> moved, FilletLimits.Neighbours neighbours, Surface from, List<Face> faces, Containment through)
     {
         private readonly Rays _rays = new(solid, through);
@@ -1304,7 +1304,7 @@ internal static class MovedThrough
         return null;
     }
 
-    // The judge of decision 88309: whether what was made is what the rule gives, told from the solid before, the faces picked and where they go, whatever
+    // The judge of decision 3931: whether what was made is what the rule gives, told from the solid before, the faces picked and where they go, whatever
     // way made it. "Stuff" is solid where a face moves in and what is empty where it moves out. (Left) every face the result has in a layer that the
     // solid hadn't must be a face of the solid made longer, stuff on the same side and not past a corner that face has; or, for a draft that takes
     // solid away, the bare underside of what stands on a flat face beside the picked ones and across the pull. (Taken) skin of the solid in a layer that
@@ -1714,7 +1714,7 @@ internal static class MovedThrough
                 return rounds.Exists(r => Height(r.Surface, past) * r.Side > 2 * off && Height(r.Surface, front) * r.Side < -2 * off);
             }
 
-            // A wall straight along the move from an edge a picked face shares with one left in its surface (decision 88301)
+            // A wall straight along the move from an edge a picked face shares with one left in its surface (decision 3923)
             bool Straight(Point3D p)
             {
                 level ??= [.. faces.SelectMany(neighbours.Edges).Where(e => !e.IsDegenerate && neighbours.Faces(e).Any(f => !picked.Contains(f) && Basis(Tool.Surface(f)) is { } its && SameSurface(its, from)))];
@@ -3378,7 +3378,7 @@ internal static class MovedThrough
         }
 
         // Away from what was taken, through what is left and out of the result: there the solid ended before too, and nowhere on the way is it the
-        // solid straight behind a picked face, which is no more than a ledge on the moved wall (decisions 88302 and 88304)
+        // solid straight behind a picked face, which is no more than a ledge on the moved wall (decisions 3924 and 3926)
         bool Hangs(Point3D p, Vector3D away, Surface from, List<Face> faces)
         {
             var line = new ShapeIntersector();

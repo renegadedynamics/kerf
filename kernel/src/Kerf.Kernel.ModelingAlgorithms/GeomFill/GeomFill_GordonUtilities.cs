@@ -1626,7 +1626,7 @@ internal static class GordonUtilities
         }
 
         /// <summary>
-        /// Kerf (decision 84101): brings both families to shared parameters by smooth laws, where one needs it and both
+        /// Kerf (decision 3981): brings both families to shared parameters by smooth laws, where one needs it and both
         /// can have them within <paramref name="mostPoles"/>: <see cref="GordonForm.Smooth"/>. Else nothing is changed, and
         /// it says why: <see cref="GordonForm.Plain"/> where no curve needs a law, so a crease is of the curves' own.
         /// </summary>

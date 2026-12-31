@@ -1210,7 +1210,7 @@ internal partial class FilletBuilderBase
         int intf = 0, intl = 0;
         while (!fini)
         {
-            Kerf.Cancellation.ThrowIfRequested(); // Kerf: OCCT walks on whatever is asked (decision 88405)
+            Kerf.Cancellation.ThrowIfRequested(); // Kerf: OCCT walks on whatever is asked (decision 3871)
             // are these the ends (no extension on periodic).
             ok1 = true;
             ok2 = true;
@@ -2364,7 +2364,7 @@ internal partial class FilletBuilderBase
                     // stop at the last end between two edges, so a run's last edge had no surface, and the one before it had
                     // both. Here a surface goes to the edge that has most of it, and to any edge most of which it has: where
                     // one runs on a little past the end of its edge, as where the faces beside it change, the next edge has only
-                    // its own (decision 77009)
+                    // its own (decision 3976)
                     double Shared(SurfData data, int edge) =>
                         Min(data.LastSpineParam(), edge < il ? wv[edge] : wl) - Max(data.FirstSpineParam(), edge > IF ? wv[edge - 1] : wf);
                     double[] mostOf = new double[il - IF + 1];

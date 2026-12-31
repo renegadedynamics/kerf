@@ -33,7 +33,7 @@
     <Compile Include="..\..\..\kernel\tests\Shared\AngleGuard.cs" Link="Shared\AngleGuard.cs" />
     <Compile Include="..\..\..\kernel\tests\Shared\DiagnosticCodeRules.cs" Link="Shared\DiagnosticCodeRules.cs" />
     <Compile Include="..\..\..\kernel\tests\Shared\NameMapRules.cs" Link="Shared\NameMapRules.cs" />
-    <!-- The mark of a test process's end, which a full run asks for (decision 71001) -->
+    <!-- The mark of a test process's end, which a full run asks for (decision 4125) -->
     <Compile Include="..\..\..\kernel\tests\Shared\HostEnd.cs" Link="Shared\HostEnd.cs" />
   </ItemGroup>
 </Project>

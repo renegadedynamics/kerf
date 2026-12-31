@@ -1,7 +1,7 @@
 ### Fixed: meshes that strayed from their part or were left open, some without a word (lane MSH)
 
 - **Fixed: a face with loose edges was meshed coarsely at any deflection, and nothing said so** (issue 149; decision
-  84401). The mesher raises a face's deflection to twice its edges' largest tolerance, and the check on the finished mesh
+  3949). The mesher raises a face's deflection to twice its edges' largest tolerance, and the check on the finished mesh
   used the raised figure too. The inner wall of a loft through circles of radius 30, 33 and 20, hollowed by 2 and open
   at the bottom, came out 0.11 off at a deflection of 0.05, 0.01 and 0.002 alike, in silence. Every face is now
   measured against the deflection asked, and `mesh.deflection-exceeded` names such a face, with its true distance, the
@@ -11,35 +11,35 @@
 - **Where the edges themselves are off the surface by more than the deflection, the warning says so too:** "Its edges are
   up to X from its surface, and the mesh follows them", with X as a new value, `edges`. No mesh that meets the face beside
   can be nearer than that.
-- **Fixed: a turned spline side strayed up to 22 times its deflection** (issue 178; decision 84402): 0.42 at 0.1, and
+- **Fixed: a turned spline side strayed up to 22 times its deflection** (issue 178; decision 3950): 0.42 at 0.1, and
   0.22 at 0.01 for an S-shaped one, with a warning. Triangles that still stray after the mesher's passes are now split
   until they don't, or can't be split further. A very fine deflection may still not be reached, and the warning says so: at 0.0001 of its
   size, 11 of 14 slightly turned splines stay 5.7 to 18 times past it. So do most cut cones 100,000 across or so. The same mends most faces that warned before, on fillets, lofts and imported parts. No split turns a
   triangle over against the surface or leaves one of no width; where that leaves no way, the mesh stays as it was, with its warning.
-- **Fixed: a false warning on a plain turned cylinder** (issue 178; decision 84403). A straight spline revolved was
+- **Fixed: a false warning on a plain turned cylinder** (issue 178; decision 3951). A straight spline revolved was
   said to be up to 0.034 off at 0.01 where it is 0.005 off.
-- **Fixed: edges drawn inside a sphere's or a torus's face lost up to all of the mesh's volume** (decision 84405). Three
+- **Fixed: edges drawn inside a sphere's or a torus's face lost up to all of the mesh's volume** (decision 3953). Three
   edges from one place left a third to a half of a sphere out, and a sphere with an arc fused to its pole had a mesh of
   no volume. Some tori with such edges were also left open beside them. Of 2,800 random faces with one to five such edges,
   on seven kinds of solid, 2,790 are closed, unfolded and of the right volume (2,254 in 0.13.0, 2,278 with 0.13.1's mend of
   issue 150 alone), and each of the others gives a warning (152 gave none in 0.13.0).
-- **Fixed: a solid's mesh was open along a narrow step, and nothing said so** (issue 225; decision 84406). A post with a cap
+- **Fixed: a solid's mesh was open along a narrow step, and nothing said so** (issue 225; decision 3954). A post with a cap
   0.0081 narrower on top had 43 to 107 open sides in its STL at five of six deflections. The chords of the step's two
   circles crossed, and the mesher filled only a part between them. The chords that cross are now divided, only where the
   face would come out open. At some deflections a narrow step can still be left open or unmeshed, and says so.
 - **Partly fixed: a post whose cap, or whose foot, is a hair smaller or larger than it, or touches its outline, was open at many
-  deflections, often with nothing said** (issues 237, 245 and 251; decision 84406). Over three posts lofted from ovals with steps up to 0.05, at six
+  deflections, often with nothing said** (issues 237, 245 and 251; decision 3954). Over three posts lofted from ovals with steps up to 0.05, at six
   deflections each, 80 of 144 meshes were open or of the wrong volume (up to 24% too much), 42 of them in silence. 35 are now, and every one says so
   with `mesh.faces-not-meshed`: the ring of the step isn't meshed there. An oval post touching its round foot is closed at 10 of 14 settings
   (4 before, 6 open in silence) and says so at the other 4. A slot of 20 x 10 on a round foot is written closed at the
   exporter's own settings, where it had 86 open sides and 2.9% too little volume. A cylinder of 5 on one of 10, touching its side, still has 3 open sides at some
   settings, and so do many round posts off their foot's centre: these aren't mended, only warned of.
-- **Fixed: a cone with a hole through its side was meshed 3.5 to 4 times its deflection off** (issue 253; decision 84402), with a warning. It is now within it.
+- **Fixed: a cone with a hole through its side was meshed 3.5 to 4 times its deflection off** (issue 253; decision 3950), with a warning. It is now within it.
 - **A closed solid whose mesh is open all the same now says so:** `mesh.open`, a warning of `Mesher.Mesh` and of the writers that
   mesh, with the number of open sides (`count`). The code was an error of `TriangleMesh` only; its new use is provisional.
 - **Fixed: a face with internal edges meshed at a second try** (0.13.1, decision 3734) **was measured against the deflection its
   edges raise**, so one 0.055 off at 0.05 said nothing. It is measured against the deflection asked, like any other.
-- **Fixed: a part cone had triangles of no width at its tip** (issue 131; decision 84404), eight on each tried.
+- **Fixed: a part cone had triangles of no width at its tip** (issue 131; decision 3952), eight on each tried.
 - **Results change:** parts with loose edges give a warning where they gave none. Meshes change only on faces that strayed
   from the deflection asked, at cone tips, on faces with internal edges, on faces whose outline runs along itself both ways (such as a sphere's face in OCCT's
   `bug32332_2.brep`), and on faces that came out open and those beside. A face that strayed has more

@@ -7,7 +7,7 @@ namespace Kerf.Engine.Meshing;
 
 /// <summary>
 /// Kerf: a face's mesh that strays from its surface further than the deflection asked, brought within it by splitting the
-/// triangles that stray (decision 84402).
+/// triangles that stray (decision 3950).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -109,7 +109,7 @@ internal sealed class MeshRefinement
     /// <summary>
     /// The mesh of a face with a tip (an edge of no length, as a cone's) with each triangle that has the tip for a corner and
     /// no width, its three corners in line, taken out: the link along it and the one beside it are changed over, so the
-    /// triangle beside is divided where the thin one's middle corner lay on its side (decision 84404). The triangles cover the
+    /// triangle beside is divided where the thin one's middle corner lay on its side (decision 3952). The triangles cover the
     /// same ground, on the same nodes. Null where there is none.
     /// </summary>
     public static Triangulation? Widened(FaceSurfaceAdaptor surface, MeshDeviation.Checker checker, Triangulation mesh, HashSet<(int, int)> edgeLinks)

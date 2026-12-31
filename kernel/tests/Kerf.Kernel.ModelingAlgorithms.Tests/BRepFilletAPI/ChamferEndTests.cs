@@ -13,7 +13,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
-/// A chamfer stops at its picked edge's end (the owner's ruling; decision 87801): where the edge ends at a wall standing on one of
+/// A chamfer stops at its picked edge's end (the owner's ruling; decision 3783): where the edge ends at a wall standing on one of
 /// its faces, at that wall's plane. Each volume is the chamfer's own prism, cut by the planes at its two ends.
 /// </summary>
 public class ChamferEndTests
@@ -210,8 +210,8 @@ public class ChamferEndTests
         Assert.Equal(made[0], made[1], 1e-6);
     }
 
-    // A wall that reaches less far down beside the edge than the chamfer does: it ran on under it, 7 for 4, with a warning (decision 87802). It's cut as its region now, which
-    // ends at the wall's plane, and there is nothing to warn of (decision 189606)
+    // A wall that reaches less far down beside the edge than the chamfer does: it ran on under it, 7 for 4, with a warning (decision 3784). It's cut as its region now, which
+    // ends at the wall's plane, and there is nothing to warn of (decision 3816)
     [Theory]
     [InlineData(-0.5)] // a wall that reaches 0.5 down beside the edge, the chamfer 1
     [InlineData(-0.9)]
@@ -322,7 +322,7 @@ public class ChamferEndTests
     /// <summary>
     /// The same foot where the bar steps out just where the foot ends, so that the step's edge runs straight on from it. Two walls meet the
     /// foot there, the ends of the boss and the bar in one plane, square to it, and the step's side, along it: the facing one, the first, ends
-    /// the chamfer (decision 87801), however far the step goes out. The end may lean, bar and boss together.
+    /// the chamfer (decision 3783), however far the step goes out. The end may lean, bar and boss together.
     /// </summary>
     [Theory]
     [InlineData(0, 0)] // no step
@@ -358,7 +358,7 @@ public class ChamferEndTests
     }
 
     /// <summary>
-    /// The same foot rounded: ChFi3d's own ends where the boss does, and is kept where nothing can be said against it (decision 87809). The whole circle's round
+    /// The same foot rounded: ChFi3d's own ends where the boss does, and is kept where nothing can be said against it (decision 3791). The whole circle's round
     /// was taken there, which goes on over the step: 2.7 % too much at R6 with the step 0.5 out, with a warning; 0.13.1 was right.
     /// </summary>
     [Theory]
@@ -398,7 +398,7 @@ public class ChamferEndTests
 
     /// <summary>
     /// The same foot at small lengths, where all that goes on past its end is in the last tenth of the chamfer's border, between the points once looked at:
-    /// it was 3 to 5 % too much without a word (decision 87804). A boss that hangs over the bar's end can't be stopped there yet, and says so.
+    /// it was 3 to 5 % too much without a word (decision 3786). A boss that hangs over the bar's end can't be stopped there yet, and says so.
     /// The same edge as an outside one, on the wall of a pocket of the body's shape, is cut the same, and was silent at every length.
     /// </summary>
     [Theory]
@@ -453,7 +453,7 @@ public class ChamferEndTests
 
     /// <summary>
     /// A boss with one keyway: its foot is most of a circle, and its middle is on the far side of the wall it ends at. The fill ends at the keyway's
-    /// two walls, and isn't said to go on past them (decision 87805).
+    /// two walls, and isn't said to go on past them (decision 3787).
     /// </summary>
     [Theory]
     [InlineData(5, 0.3, 2, 0.15, true)]
@@ -482,7 +482,7 @@ public class ChamferEndTests
 
     /// <summary>
     /// A boss whose centre is inside the bar's end, over a step whose side starts where its foot ends: the bar's own end is hidden in the boss there, and the
-    /// chamfer runs on to the step's side, which is what its edge ends at (decision 87805). Checked by its volume over all the floor there is.
+    /// chamfer runs on to the step's side, which is what its edge ends at (decision 3787). Checked by its volume over all the floor there is.
     /// </summary>
     [Theory]
     [InlineData(8, 1.8, 0.5, 3, 2, false, 170, 3.7441)]
@@ -506,7 +506,7 @@ public class ChamferEndTests
 
     /// <summary>
     /// The foot of a post, 299 degrees round, that ends at the flat of another post cut off beside it: the chamfer goes 2.6 degrees further round to meet the
-    /// flat, which isn't past the foot's end (decision 87805).
+    /// flat, which isn't past the foot's end (decision 3787).
     /// </summary>
     [Fact]
     public void A_foot_most_of_the_way_round_a_post_runs_on_to_the_flat_it_ends_at_without_a_warning()
@@ -526,7 +526,7 @@ public class ChamferEndTests
 
     /// <summary>
     /// A boss that stands on the floor and hangs over the bar's end, its underside level with the floor: its foot goes on over a step that begins where it
-    /// ends, 11 % too much at 1 by 1, and the level underside, which nothing on the floor is ever past, kept that from being said (decision 87806).
+    /// ends, 11 % too much at 1 by 1, and the level underside, which nothing on the floor is ever past, kept that from being said (decision 3788).
     /// </summary>
     [Theory]
     [InlineData(0, 0.03, false, false)]
@@ -553,7 +553,7 @@ public class ChamferEndTests
 
     /// <summary>
     /// A boss flush with a bar's end and its leaning side, whose foot comes to that side at a tangent: the end is closed there with a fitted patch many times
-    /// too large, that cuts into the bar below the floor, and says so (decision 87807). With the side upright, or leaning out, there is no patch and it's right.
+    /// too large, that cuts into the bar below the floor, and says so (decision 3789). With the side upright, or leaning out, there is no patch and it's right.
     /// </summary>
     [Theory]
     [InlineData(8, 0.3, 0.2, 20, 1, false, 11.8903)]
@@ -603,7 +603,7 @@ public class ChamferEndTests
 
     /// <summary>
     /// A boss flush with a bar's end, by a step whose top slopes away from the foot's end, and a level step at its other end: the first is closed with a patch that cuts into the bar,
-    /// and says so (decision 87807).
+    /// and says so (decision 3789).
     /// </summary>
     [Theory]
     [InlineData(18)]
@@ -623,7 +623,7 @@ public class ChamferEndTests
 
     /// <summary>
     /// An edge at a slant to a bar's side, that ends at the corner of it and the bar's cone-shaped or ball-shaped end. In the pocket of that shape the end is closed with
-    /// a patch many times too large that lies in the side, where it does no harm: the chamfer is right, and nothing is said (decision 87807). The ball's leaves the
+    /// a patch many times too large that lies in the side, where it does no harm: the chamfer is right, and nothing is said (decision 3789). The ball's leaves the
     /// side, and takes too little.
     /// </summary>
     [Theory]
@@ -751,7 +751,7 @@ public class ChamferEndTests
 
     /// <summary>
     /// A boss flush with a bar's end, by a step whose side turns away from the foot's end by an angle: the fillet goes on over the step past the boss's flat end,
-    /// where there is no boss to round to, and says so (decision 87812). The chamfer stops at the end.
+    /// where there is no boss to round to, and says so (decision 3794). The chamfer stops at the end.
     /// </summary>
     [Theory]
     [InlineData(0.09, true, 0.45)]
@@ -781,7 +781,7 @@ public class ChamferEndTests
 
     /// <summary>
     /// A slab's edge that ends at a leaning round upright, wide enough to end the whole chamfer: ChFi3d ends it short of the upright, or past it, with a corner in the plane of the
-    /// slab's end. The slab's end begins behind the upright, further in than the chamfer comes, so the corner isn't at a next side, and it says so (decision 87808).
+    /// slab's end. The slab's end begins behind the upright, further in than the chamfer comes, so the corner isn't at a next side, and it says so (decision 3790).
     /// </summary>
     [Theory]
     [InlineData(2, 180, 1.1, 0.7, 15.2272)]

@@ -9,7 +9,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
-/// <summary>Walls thin along their inner edges (decision 87904) and material a mitred offset lost (decision 87905).</summary>
+/// <summary>Walls thin along their inner edges (decision 3901) and material a mitred offset lost (decision 3902).</summary>
 public class OffsetDepthsTests
 {
     private static Solid Box(double x0, double y0, double z0, double x1, double y1, double z1) =>
@@ -53,7 +53,7 @@ public class OffsetDepthsTests
     }
 
     // A tray whose floor is two slopes that meet in a valley, one of them opened. The wall of the other, outwards with mitred joins, runs on from the
-    // valley up to the opened slope's surface, however far: 28.65 for a wall of 1 at 1 degree (decision 96151). The volumes are worked out from the slopes
+    // valley up to the opened slope's surface, however far: 28.65 for a wall of 1 at 1 degree (decision 3933). The volumes are worked out from the slopes
     [Theory]
     [InlineData(0.5)]
     [InlineData(1)]

@@ -9,7 +9,7 @@ using Kerf.Geometry;
 namespace Kerf.Offsets;
 
 /// <summary>
-/// Where a surface or a curve bends tighter than a distance, found so that no bend can be missed (decision 87501): each
+/// Where a surface or a curve bends tighter than a distance, found so that no bend can be missed (decision 3995): each
 /// polynomial span is a net of poles, whose hull holds the span and whose differences' hulls hold its derivatives, so they
 /// bound how sharply it can bend. A span the bound doesn't clear is halved, until it is cleared, is found to bend, or is too
 /// small, which is said rather than passed over.

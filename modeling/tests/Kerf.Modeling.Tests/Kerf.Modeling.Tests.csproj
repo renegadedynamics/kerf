@@ -28,9 +28,9 @@
     <Compile Include="..\..\..\kernel\tests\Shared\LimitClock.cs" Link="Shared\LimitClock.cs" />
     <Compile Include="..\..\..\kernel\tests\Shared\SoonCancelled.cs" Link="Shared\SoonCancelled.cs" />
     <Compile Include="..\..\..\kernel\tests\Shared\TimingFact.cs" Link="Shared\TimingFact.cs" />
-    <!-- The mark of a test process's end, which a full run asks for (decision 71001) -->
+    <!-- The mark of a test process's end, which a full run asks for (decision 4125) -->
     <Compile Include="..\..\..\kernel\tests\Shared\HostEnd.cs" Link="Shared\HostEnd.cs" />
-    <!-- A full run starts the longest classes first (decision 71002) -->
+    <!-- A full run starts the longest classes first (decision 4126) -->
     <Compile Include="..\..\..\kernel\tests\Shared\LongestFirst.cs" Link="Shared\LongestFirst.cs" />
     <AssemblyAttribute Include="Xunit.TestCollectionOrdererAttribute">
       <_Parameter1>Kerf.Tests.Shared.LongestFirst</_Parameter1>
@@ -63,7 +63,7 @@
     <Compile Include="..\..\..\kernel\tests\Shared\AngleGuard.cs" Link="Shared\AngleGuard.cs" />
     <Compile Include="..\..\..\kernel\tests\Shared\DiagnosticCodeRules.cs" Link="Shared\DiagnosticCodeRules.cs" />
     <Compile Include="..\..\..\kernel\tests\Shared\NameMapRules.cs" Link="Shared\NameMapRules.cs" />
-    <!-- The areas of Kerf.Modeling and their order (decision 72001): AreaMapTests -->
+    <!-- The areas of Kerf.Modeling and their order (decision 4129): AreaMapTests -->
     <Compile Include="..\..\..\kernel\tests\Shared\AssemblyLinks.cs" Link="Shared\AssemblyLinks.cs" />
     <Compile Include="..\..\..\kernel\tests\Shared\AreaMap.cs" Link="Shared\AreaMap.cs" />
   </ItemGroup>

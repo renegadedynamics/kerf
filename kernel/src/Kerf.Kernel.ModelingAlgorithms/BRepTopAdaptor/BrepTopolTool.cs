@@ -162,7 +162,7 @@ internal class BrepTopolTool : TopolTool
     }
 
     /// <summary>
-    /// Kerf (decision 98105): <see cref="IsThePointOn"/> by the classifier of the tolerance points are told by, not one more made for
+    /// Kerf (decision 3810): <see cref="IsThePointOn"/> by the classifier of the tolerance points are told by, not one more made for
     /// <paramref name="within"/>.
     /// </summary>
     internal bool IsWithin(in Point2D p, double within) => On == ClassifierFor(1e-7).TestOnRestriction(p, within);

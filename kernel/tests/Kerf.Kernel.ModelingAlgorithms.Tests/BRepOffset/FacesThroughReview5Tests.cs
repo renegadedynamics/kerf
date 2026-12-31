@@ -11,7 +11,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepOffset;
 
-/// <summary>Review 5 of the moves and drafts that go past what is beside them (decision 88309): what it found at 225edaa32.</summary>
+/// <summary>Review 5 of the moves and drafts that go past what is beside them (decision 3931): what it found at 225edaa32.</summary>
 public class FacesThroughReview5Tests
 {
     private static double Volume(Shape s) => s.IntegrateVolume(new MassOptions { Tolerance = 1e-10 }).Value;
@@ -24,7 +24,7 @@ public class FacesThroughReview5Tests
 
     private static Face[] Top(Shape s, double z) => [.. s.AllFaces().Where(f => f.AllVertices().All(v => Math.Abs(v.Point.Z - z) < 1e-6))];
 
-    // What stands between or on the walls, not picked, and the rim goes down past its top. It's cut off level with the rim (88309): that has to be said, in
+    // What stands between or on the walls, not picked, and the rim goes down past its top. It's cut off level with the rim (3931): that has to be said, in
     // words of its own and not by offset.unverified, which is about whether the solid was checked. The hub's bar was cut with nothing said at all
     [Theory]
     [InlineData("hub, bar across the bore", 5, -8)]
@@ -50,7 +50,7 @@ public class FacesThroughReview5Tests
 
     // An angle bracket with a gusset, and a hole through its upright that breaks the gusset's slope. The upright is made thicker, less than the gusset is
     // long: right on the base, refused since the judge doesn't take the hole's side, inside the gusset, for one that goes on
-    [Theory(Skip = "Known loss (decision 88309): right on the base, refused by the judge, not mended in 0.14.0")]
+    [Theory(Skip = "Known loss (decision 3931): right on the base, refused by the judge, not mended in 0.14.0")]
     [InlineData(2, -3.2, 0.34)]
     [InlineData(2, -0.8, 0.34)]
     [InlineData(2, 0.8, 0.34)]
@@ -132,7 +132,7 @@ public class FacesThroughReview5Tests
     }
 
     // A cone, and a round post across its rim, the top moved up past the post's end: right on the base, refused by the judge as part of a hollow left
-    [Fact(Skip = "Known loss (decision 88309): right on the base, refused by the judge, not mended in 0.14.0")]
+    [Fact(Skip = "Known loss (decision 3931): right on the base, refused by the judge, not mended in 0.14.0")]
     public void A_cones_top_goes_up_past_a_round_posts_end()
     {
         Shape Part(double top) => One(Solid.Cone(15 + 9 * 0.41, 15 - 0.41 * top, top + 9, new Frame3D(new Point3D(0, 0, -9), Direction3D.UnitZ)).Value.Shape.Fuse(Pin(1.29, -3.97, 12.18, 10.44, 5.09)).Value.Shape);

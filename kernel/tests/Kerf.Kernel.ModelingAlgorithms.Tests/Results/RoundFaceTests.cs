@@ -9,7 +9,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.Results;
 
-/// <summary>Round faces proved apart without a mesh (decision 88205), against points taken all along what sweeps them.</summary>
+/// <summary>Round faces proved apart without a mesh (decision 3799), against points taken all along what sweeps them.</summary>
 public class RoundFaceTests
 {
     private const int Points = 400;

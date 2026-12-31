@@ -4,7 +4,7 @@ using Kerf.Tests.Shared;
 
 namespace Kerf.Kernel.PublicApi.Tests.Areas;
 
-/// <summary>The rules of the area map and its list, on a small made-up project (decision 72001).</summary>
+/// <summary>The rules of the area map and its list, on a small made-up project (decision 4129).</summary>
 public class AreaMapRulesTests
 {
     private const string Map = """

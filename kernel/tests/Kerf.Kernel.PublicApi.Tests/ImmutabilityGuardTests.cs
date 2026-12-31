@@ -36,7 +36,7 @@ public class ImmutabilityGuardTests
             "Private and [ThreadStatic]: scratch storage for the product of two placements' chains, which never escapes the call.",
         ["Kerf.Offsets.OffsetVolumes.s_holding"] =
             "Private and [ThreadStatic], held weakly: the volumes HoldsNothing measured of an input and what an offset made of it, for the "
-            + "Check that comes next (decision 89303). Used only where both are the same shapes, placed and turned the same, and forgotten "
+            + "Check that comes next (decision 4088). Used only where both are the same shapes, placed and turned the same, and forgotten "
             + "once asked; else they are measured again. So it saves time and changes no answer.",
         ["Kerf.Drawing.Png.Encode"] = "The PNG file's bytes: a new array, the caller's own.",
         ["Kerf.Geometry.Grid.ToArray"] = "A copy of the grid's values, as its name says.",

@@ -1,4 +1,4 @@
-// The cost of placing the points a Boolean's check aims its lines at (kernel decision 95451), counted, not timed.
+// The cost of placing the points a Boolean's check aims its lines at (kernel decision 4114), counted, not timed.
 using Kerf.Engine.Classification;
 using Kerf.Fillets;
 using Xunit.Abstractions;
@@ -35,8 +35,8 @@ public class JoinedHandleCostTests(ITestOutputHelper output)
         return Sweep(path.PlacementAt(0) * new Rectangle(Wall, 8), path).Value.Shape;
     }
 
-    // The cup's wall is offset, a face nothing proves, so each point the check places takes a second line (decision 78002). It
-    // was aimed at points looked for in the cup's narrow round faces; now it goes in a fixed direction (198102), which asks few in either order
+    // The cup's wall is offset, a face nothing proves, so each point the check places takes a second line (decision 3803). It
+    // was aimed at points looked for in the cup's narrow round faces; now it goes in a fixed direction (3808), which asks few in either order
     private static (Part Joined, int Asked) Join(Part cup, Shape handle, bool edgesFirst)
     {
         SplineHull.s_keptAway = SplineHull.s_extremaAsked = 0;
@@ -63,7 +63,7 @@ public class JoinedHandleCostTests(ITestOutputHelper output)
         Assert.Equal(before.Volume, now.Volume);
         Assert.Equal(before.Area, now.Area);
         Assert.Equal((before.Faces().Count, before.Edges().Count), (now.Faces().Count, now.Edges().Count));
-        // Measured: 345 in both, and 32,562 and 1,152 before 198102. What the order saves is counted in the kernel's PointInTheFaceTests
+        // Measured: 345 in both, and 32,562 and 1,152 before 3808. What the order saves is counted in the kernel's PointInTheFaceTests
         Assert.True(few < 1000, $"{few} questions");
         Assert.True(many < 1000, $"{many} questions in OCCT's order");
     }

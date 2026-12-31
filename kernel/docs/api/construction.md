@@ -167,7 +167,7 @@ IReadOnlyList<Shape> capFaces = spun.Value.History.Generated(profile);   // what
 ```
 
 ```csharp
-// Shapes drawn near the origin and placed far from it: work near it, by placement (LocalFrame, decision 87701)
+// Shapes drawn near the origin and placed far from it: work near it, by placement (LocalFrame, decision 3854)
 Shape cut;
 if (LocalFrame.For([block, tool]) is { } frame)
     using (frame.Use())   // messages give the points where the shapes are
@@ -178,7 +178,7 @@ else
 
 Every place given with the operation, a point, a plane or an axis, has to be moved by `Into` as well, and the shapes of its
 history and diagnostics taken out by `MovedBack` of the same frame. The shift goes to the geometry within the shapes, so no
-`Placement` holds it (decision 87707); an edge's `TryGetLocalCurve` gives it with the curve.
+`Placement` holds it (decision 3860); an edge's `TryGetLocalCurve` gives it with the curve.
 
 ## From OCCT.NET
 

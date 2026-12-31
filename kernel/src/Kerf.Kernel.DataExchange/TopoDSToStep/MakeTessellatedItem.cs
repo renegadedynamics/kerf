@@ -36,7 +36,7 @@ internal sealed class MakeTessellatedItem : ExportRoot
         double factor = localFactors.LengthFactor();
         for (int nodeIndex = 1; nodeIndex <= mesh.NodeCount; ++nodeIndex)
         {
-            // Kerf (decision 83012): where the face is, as the surfaces beside it are written; OCCT writes the triangulation as
+            // Kerf (decision 3832): where the face is, as the surfaces beside it are written; OCCT writes the triangulation as
             // the face stores it, so a placed face's triangles were written away from it
             points.SetValue(nodeIndex, mesh.Node(nodeIndex).Transformed(placement).XYZ() / factor);
         }

@@ -85,7 +85,7 @@ internal static partial class SurfaceFolds
     // Whole: the finding's advice is all of it, and the caller's general advice is left off
     internal readonly record struct Finding(int Face, Point3D At, string What, string? Advice = null, bool Whole = false)
     {
-        // Kerf (decision 84703, placeholder): nothing found, but the search stopped at a limit of this before its end
+        // Kerf (decision 3849, placeholder): nothing found, but the search stopped at a limit of this before its end
         public Work? Unfinished { get; init; }
     }
 
@@ -191,7 +191,7 @@ internal static partial class SurfaceFolds
         // Faces that share an edge: their grids' chords can touch along it without the surfaces crossing; and a face's
         // seams, along which it meets itself
         var adjacent = new Dictionary<(int, int), List<Edge>>();
-        // Kerf (decision 84703, placeholder): only the faces an edge is on are asked, not every pair of faces
+        // Kerf (decision 3849, placeholder): only the faces an edge is on are asked, not every pair of faces
         var facesOf = new Dictionary<Shape, List<int>>(ShapeHasher.Instance);
         for (int a = 0; a < edgesOf.Count; a++)
         {
@@ -240,7 +240,7 @@ internal static partial class SurfaceFolds
             return null;
         }
 
-        // Kerf (decision 82401, placeholder): where parts of the result meet at an edge or a crease
+        // Kerf (decision 3922, placeholder): where parts of the result meet at an edge or a crease
         Join(sampled, faceList, edgesOf, facesOf);
         return EdgeContact(sampled, cells, policy, work) ?? (work.Spent ? work.Stopped : null);
     }
@@ -366,7 +366,7 @@ internal static partial class SurfaceFolds
     /// <paramref name="what"/> names it ("loft", "sweep"); <paramref name="advice"/> follows. With <paramref name="meshed"/>
     /// (a ruled loft, whose planes and ruled patches mesh cheaply and exactly), a coarse mesh of it is tested for crossing
     /// triangles too, its points shared along edges so faces that meet don't count. A search stopped by the limits of
-    /// <paramref name="work"/> is an error too: the shape isn't known to be sound (decision 84703, placeholder).
+    /// <paramref name="work"/> is an error too: the shape isn't known to be sound (decision 3849, placeholder).
     /// </summary>
     public static Diagnostic? Problem(in Shape shape, DiagnosticCode code, string what, string advice, bool meshed = false, bool edges = false, Work? work = null)
     {
@@ -792,7 +792,7 @@ internal static partial class SurfaceFolds
                 }
             }
 
-            // Kerf (decisions 84701 and 84702, placeholders): the pairs come from a tree, and the crossing the cubes came to
+            // Kerf (decisions 3847 and 3848, placeholders): the pairs come from a tree, and the crossing the cubes came to
             // first is the one given. They compared every pair in a cube, their boxes apart or not; so far apart, a pair's
             // edge test has nothing to find even by its rounding
             var boxes = new Box[count];
@@ -1228,7 +1228,7 @@ internal static partial class SurfaceFolds
         // 1 where the surface's normal points out of the solid (the face is forward), -1 where it points in
         public double Outward { get; init; } = 1;
 
-        // Kerf (decision 82401, placeholder): the face's own bounds, which the grid's first and last samples are inset
+        // Kerf (decision 3922, placeholder): the face's own bounds, which the grid's first and last samples are inset
         // from, and what lies across each of its four sides (SideU0 to SideV1): the edges along it and the faces past them
         public double U0 { get; init; }
         public double U1 { get; init; }
@@ -1236,7 +1236,7 @@ internal static partial class SurfaceFolds
         public double V1 { get; init; }
         public List<Beyond>[] Joins { get; } = [[], [], [], []];
 
-        // Kerf (decision 84703, placeholder): what the points asked of the surface are charged to
+        // Kerf (decision 3849, placeholder): what the points asked of the surface are charged to
         public Work? Work { get; init; }
 
         public Surface Surface { get; }
@@ -1479,7 +1479,7 @@ internal static partial class SurfaceFolds
         }
 
         // Kerf (decision 3623): each triangle's box taken once, not at every pair that asks for it
-        // Kerf (decision 84701, placeholder): and grown by the cell's sag and the policy's tolerance, in a tree
+        // Kerf (decision 3847, placeholder): and grown by the cell's sag and the policy's tolerance, in a tree
         Cell[] all = [.. cells];
         var boxes = new Box[all.Length];
         var grown = new Box[all.Length];
@@ -1516,7 +1516,7 @@ internal static partial class SurfaceFolds
         // neighbour's cells in triangles where the surfaces don't meet. Kerf (decision 3688): every
         // pair, not only faces that meet elsewhere; the long cells of a coarse fit along a bent path stray from
         // their surface by more than a thin section is thick, and opposite sides 0.1 apart were found crossing. In the
-        // order the cubes gave them (decision 84702, placeholder), as the first confirmed is the one given: the triangles are
+        // order the cubes gave them (decision 3848, placeholder), as the first confirmed is the one given: the triangles are
         // come to in that order, and a pair waits until none before it can come
         var pairs = new Pairs(all, boxes, adjacent, policy, work.MostKept);
         var close = new List<int>();
@@ -1588,7 +1588,7 @@ internal static partial class SurfaceFolds
             return null;
         }
 
-        // The nearest first, those as far apart as each other in the cubes' order (decision 84702, placeholder): of those the
+        // The nearest first, those as far apart as each other in the cubes' order (decision 3848, placeholder): of those the
         // first that crosses is given, and which that is is asked only once one does, with nothing kept beside the pairs
         List<(int S, int T, double Apart)> near = pairs.Near;
         OnceEach(near, tree);

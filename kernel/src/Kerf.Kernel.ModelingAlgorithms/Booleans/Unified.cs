@@ -15,7 +15,7 @@ namespace Kerf.Booleans;
 /// <summary>
 /// Whether a unification (OCCT's <c>ShapeUpgrade_UnifySameDomain</c>, a Boolean's <c>SimplifyResult</c> or <c>Simplify</c>) left
 /// the shape it was given as it was: only tidying, it may merge faces lying on one surface, never move a boundary (decision
-/// 2823). The faces it changed must cover the same area (decision 86904, <see cref="SameAreas"/>); where they don't, or where it
+/// 2823). The faces it changed must cover the same area (decision 4102, <see cref="SameAreas"/>); where they don't, or where it
 /// changed a face on a sphere made with the spheres turned (decision 2820), or near-coincident with
 /// another of the shapes' spheres, the faces it
 /// changed are compared by the divergence theorem and, where they differ, the whole volumes (or, holding no solid, the areas
@@ -113,7 +113,7 @@ internal static partial class Unified
     /// <summary>
     /// The unification of <paramref name="given"/> by the unifier that <paramref name="make"/> sets up, and whether it kept the
     /// shape as it was (<see cref="Kept(Shape, Shape, Func{double})"/>) and valid. Where the faces of some surfaces, merged, moved the
-    /// boundary or made an invalid face, those are left as they were and the rest is merged (decision 86907), which
+    /// boundary or made an invalid face, those are left as they were and the rest is merged (decision 4103), which
     /// <c>IsPartial</c> says. A shape that isn't valid itself is unified once: its unification may be the better one.
     /// </summary>
     internal static (UnifySameDomain Unifier, bool IsKept, bool IsPartial) Unify(Shape given, Func<UnifySameDomain> make, Func<double> tolerance)

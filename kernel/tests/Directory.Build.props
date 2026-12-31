@@ -55,7 +55,7 @@
     <None Include="$(MSBuildThisFileDirectory)Shared/assurance-inputs.tsv" Link="assurance-inputs.tsv" CopyToOutputDirectory="PreserveNewest" />
     <None Include="$(MSBuildThisFileDirectory)Shared/assurance-skipped.tsv" Link="assurance-skipped.tsv" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
-  <!-- A full run starts the longest classes first (decision 71002); not DrawLite's, whose corpus tests share their cases' runs -->
+  <!-- A full run starts the longest classes first (decision 4126); not DrawLite's, whose corpus tests share their cases' runs -->
   <ItemGroup Condition="'$(IsTestProject)' != 'false' And '$(MSBuildProjectName)' != 'Kerf.Kernel.DrawLite.Tests' And $(MSBuildProjectName.EndsWith('.Tests'))">
     <Compile Include="$(MSBuildThisFileDirectory)Shared/LongestFirst.cs" Link="Shared/LongestFirst.cs" />
     <AssemblyAttribute Include="Xunit.TestCollectionOrdererAttribute">
@@ -63,11 +63,11 @@
       <_Parameter2>$(MSBuildProjectName)</_Parameter2>
     </AssemblyAttribute>
   </ItemGroup>
-  <!-- The mark of a test process's end, which a full run asks for (decision 71001) -->
+  <!-- The mark of a test process's end, which a full run asks for (decision 4125) -->
   <ItemGroup Condition="'$(IsTestProject)' != 'false' And $(MSBuildProjectName.EndsWith('.Tests'))">
     <Compile Include="$(MSBuildThisFileDirectory)Shared/HostEnd.cs" Link="Shared/HostEnd.cs" />
   </ItemGroup>
-  <!-- [TimingFact] (decision 71003), for the projects that have one -->
+  <!-- [TimingFact] (decision 4127), for the projects that have one -->
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'Kerf.Kernel.ModelingData.Tests'">
     <Compile Include="$(MSBuildThisFileDirectory)Shared/TimingFact.cs" Link="Shared/TimingFact.cs" />
     <Using Include="Kerf.Tests.Shared" />

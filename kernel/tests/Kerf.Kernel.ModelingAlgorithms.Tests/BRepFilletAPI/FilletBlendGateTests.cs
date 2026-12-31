@@ -13,11 +13,11 @@ using Xunit.Abstractions;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
-/// <summary>What a fillet of one radius or a chamfer takes past the ends of its edges (decision 88401): right, said or refused, never silent; and what is
+/// <summary>What a fillet of one radius or a chamfer takes past the ends of its edges (decision 3867): right, said or refused, never silent; and what is
 /// right isn't refused.</summary>
 public class FilletBlendGateTests(ITestOutputHelper output)
 {
-    // Told to go on past a face too narrow for it, which a chamfer is refused for otherwise (decision 89624)
+    // Told to go on past a face too narrow for it, which a chamfer is refused for otherwise (decision 3822)
     private static readonly ChamferOptions GoOn = new() { NarrowFaces = NarrowFaceChamfer.Continue };
 
     private static readonly string[] Ways = ["fillet", "chamfer"];
@@ -56,7 +56,7 @@ public class FilletBlendGateTests(ITestOutputHelper output)
 
     /// <summary>What is sunk in the face at the edge's end, wholly or partly in the blend: cut from the plain part's blend, whichever way it goes in. Some the
     /// algorithm itself can't build, and says so; none is refused as reached. One that breaks the edge in two leaves a piece by the end, which the blend of the
-    /// long one takes too: said (decision 95008), and nothing is of the others.</summary>
+    /// long one takes too: said (decision 3882), and nothing is of the others.</summary>
     [Theory]
     [InlineData("square", 1, 0, 0, 0)]
     [InlineData("square", 1, 0.4, -0.3, 3)]
@@ -247,7 +247,7 @@ public class FilletBlendGateTests(ITestOutputHelper output)
         Assert.Equal(Volume(alone.Value.Shape) + Volume(over), Volume(made.Value.Shape), 1e-5);
     }
 
-    /// <summary>The same compound, but where the blend adds: a fill that goes into another solid that stood clear of the first is a new crossing (decision 88711), and one of a solid that lay in it all along isn't.</summary>
+    /// <summary>The same compound, but where the blend adds: a fill that goes into another solid that stood clear of the first is a new crossing (decision 4071), and one of a solid that lay in it all along isn't.</summary>
     [Theory]
     [InlineData(2.3, true)]
     [InlineData(-3, false)]
@@ -267,7 +267,7 @@ public class FilletBlendGateTests(ITestOutputHelper output)
     }
 
     /// <summary>OCCT's own parts. The first's fillet leaves a tolerance of 7.5: the Boolean that puts the bore back was tried with a fuzzy value of 75, on a part 7 thick, and didn't end
-    /// (decision 88405). The second's ends where six edges meet, in a loose patch, which is said (it was refused, for a face made again as it was; decision 88404).</summary>
+    /// (decision 3871). The second's ends where six edges meet, in a loose patch, which is said (it was refused, for a face made again as it was; decision 3870).</summary>
     [Theory]
     [InlineData("buc60127-part.rle", 5, 1.1312, true)]
     [InlineData("CFI_13_g1ffo.rle", 14, 2.5398, false)]

@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepOffset;
 
 /// <summary>
-/// The rows of the sweeps that were made where 0.13.1 refused and differ from a part built anew from its primitives (decisions 88302 and 88309),
+/// The rows of the sweeps that were made where 0.13.1 refused and differ from a part built anew from its primitives (decisions 3924 and 3931),
 /// one of each kind that needed something: a draft with no one answer, refused; a draft that leaves something hanging over, said; and a move that
 /// carries on what the solid shows where the primitives know more. Volumes by hand.
 /// </summary>
@@ -63,7 +63,7 @@ public class FacesThroughReferenceRowsTests
 
     // The side below the step drafted 10 degrees about the bottom comes to x = 20 - 18 tan 10 = 16.83 at the step's level, 1.17 in under the block
     // above, whose riser is at 18. Three solids could be meant: the side leant all the way up (the riser gone), the riser carried down to meet it, or
-    // the side leant as far as the step with the block left hanging over it. Kerf gives the last (decision 88302), and now says so: `ends` 108 and 374
+    // the side leant as far as the step with the block left hanging over it. Kerf gives the last (decision 3924), and now says so: `ends` 108 and 374
     // of the sweeps came with nothing said, 131 and 13 of volume from the first.
     // Volume: below the step the block is 40 - (z + 10) tan 10 wide, over 18 of height, so 30 (40 * 18 - 162 tan 10); above it 38 by 2 by 30
     [Fact]

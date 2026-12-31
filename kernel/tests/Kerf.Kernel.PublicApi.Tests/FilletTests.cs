@@ -32,7 +32,7 @@ public class FilletTests
     }
 
     /// <summary>Two edges in one line have their rounds on one cylinder, and their chamfers on one plane: each has its own
-    /// faces, not the other's (decision 77006).</summary>
+    /// faces, not the other's (decision 3973).</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -53,7 +53,7 @@ public class FilletTests
     }
 
     /// <summary>Edges that run on smoothly into one another are rounded in one run: each has the faces along itself, the last one
-    /// too, which had none, the one before it having them (decision 77009).</summary>
+    /// too, which had none, the one before it having them (decision 3976).</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -89,7 +89,7 @@ public class FilletTests
         var rounded = box.Fillet([edge], 7);
         Assert.False(rounded.IsSuccess);
         Assert.StartsWith("fillet.", rounded.Error!.Code.Value, StringComparison.Ordinal);
-        // By 5 it is built, with a warning (decision 88714): the square 2 x 2 within the disc of 5 about (5, 5) from the corner
+        // By 5 it is built, with a warning (decision 4074): the square 2 x 2 within the disc of 5 about (5, 5) from the corner
         var past = box.Fillet([edge], 5);
         static double F(double t) => (t * Math.Sqrt(25 - t * t) + 25 * Math.Asin(t / 5)) / 2;
         Assert.Equal(2 * (-3 * (2 - 1) + F(4) - F(3)), past.Value.Shape.IntegrateVolume().Value, 1e-8);
@@ -110,7 +110,7 @@ public class FilletTests
         var tooLarge = box.Fillet([edge], 10.001);
         Assert.Equal(FilletDiagnostics.TooLarge, tooLarge.Error!.Code);
         Assert.Contains("the most that fits is 10", tooLarge.Error.Message, StringComparison.Ordinal);
-        // Well above, past both faces, it is built, and the warning says what fits (decision 88714)
+        // Well above, past both faces, it is built, and the warning says what fits (decision 4074)
         var far = box.Fillet([edge], 11);
         static double F(double t) => (t * Math.Sqrt(121 - t * t) + 121 * Math.Asin(t / 11)) / 2;
         double from = 11 - Math.Sqrt(120);
@@ -121,7 +121,7 @@ public class FilletTests
         Assert.Equal(FilletDiagnostics.TooLarge, box.Chamfer([edge], 11).Error!.Code);
         Assert.Equal(5, box.Chamfer([edge], 10).Value.Shape.AllFaces().Length);
         // Two lengths, the longer past its face's end, the other kept: built as if the face went on, saying what fits (decision 3183)
-        Assert.Equal(FilletDiagnostics.TooLarge, box.Chamfer([EdgeChamfer.Distances(edge, 11, 2)]).Error!.Code); // but where it's asked to go on (89624)
+        Assert.Equal(FilletDiagnostics.TooLarge, box.Chamfer([EdgeChamfer.Distances(edge, 11, 2)]).Error!.Code); // but where it's asked to go on (3822)
         var two = box.Chamfer([EdgeChamfer.Distances(edge, 11, 2)], new ChamferOptions { NarrowFaces = NarrowFaceChamfer.Continue });
         Assert.Equal(1000 - 10 * 120.0 / 11, two.Value.Shape.IntegrateVolume().Value, 1e-6);
         Assert.Contains(two.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
@@ -213,8 +213,8 @@ public class FilletTests
         Assert.InRange(chamfer.Error.Shapes.Length, 1, edges.Length);
         Assert.All(chamfer.Error.Shapes, shape => Assert.Contains(edges, edge => edge.IsSame(shape.As<Edge>())));
 
-        // Past the cut faces, quarter discs of 5, it's refused before ChFi3d, naming an edge and the face too narrow for it (decision 89624). No length is given: 5, said
-        // till then, doesn't build (189604)
+        // Past the cut faces, quarter discs of 5, it's refused before ChFi3d, naming an edge and the face too narrow for it (decision 3822). No length is given: 5, said
+        // till then, doesn't build (3814)
         Result<ShapeWithHistory<Shape>> past = cut.Chamfer(edges, 6);
         Assert.Equal(new DiagnosticCode("fillet.too-large"), past.Error!.Code);
         Assert.Contains("a face beside the edge is too narrow for it", past.Error.Message, StringComparison.Ordinal);

@@ -43,7 +43,7 @@ public class MeshDeflectionWarningTests
     }
 
     // A cylinder of radius 10 and height 40 whose top edge's curve is a circle of radius 10.05, with that said as its tolerance:
-    // the side's mesh follows its edge, 0.05 from the surface, however it is refined (decision 84401)
+    // the side's mesh follows its edge, 0.05 from the surface, however it is refined (decision 3949)
     internal static Shape LooseCylinder()
     {
         Shape cylinder = new Copy(new ApiMakeCylinder(10, 40).Shape()).InternalShape();
@@ -71,7 +71,7 @@ public class MeshDeflectionWarningTests
     public void The_fillet_tori_of_Bottom_over_their_deflection_are_split_within_it_and_a_side_held_off_by_its_edge_still_warns()
     {
         // data/occ's Bottom at a relative deflection of 0.005: 14 faces were named (decision 2869), three fillet tori over, by
-        // up to 1.129 times, among them. The tori are split until they're within (decision 84402). A cylinder, face 275, is
+        // up to 1.129 times, among them. The tori are split until they're within (decision 3950). A cylinder, face 275, is
         // still a point 1.458 times out, on a side of a triangle that is its edge's: relative mode divides an edge to its own
         // size's deflection, coarser here than the face's, and an edge's points are both its faces'. The rest can't be
         // confirmed by the bound (a B-spline face whose second derivative runs to 1e5 on a short knot span)
@@ -217,7 +217,7 @@ public class MeshDeflectionWarningTests
     public void The_filleted_cylinder_once_over_is_split_within()
     {
         // A point of its fillet was 0.05586 from it, 1.032 times its deflection of 0.05412, with a warning (decisions 2071,
-        // 2860, 2868); its triangles are split until it is within (decision 84402)
+        // 2860, 2868); its triangles are split until it is within (decision 3950)
         Result<ShapeMesh> meshed = Mesher.Mesh(FilletedCylinder(), Relative(0.005, 0.5));
         Assert.Empty(meshed.Diagnostics);
         FaceMesh fillet = Assert.Single(meshed.Value.Faces, f => f.Kind == SurfaceKind.Torus);

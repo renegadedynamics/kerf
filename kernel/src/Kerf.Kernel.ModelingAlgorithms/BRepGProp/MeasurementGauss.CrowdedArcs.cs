@@ -1,5 +1,5 @@
 // Kerf: the part of a face's figure that one boundary arc of very many knot spans gives (not a port of an OCCT file;
-// decision 89217).
+// decision 4098).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Numerics;
@@ -29,7 +29,7 @@ internal sealed partial class MeasurementGauss
     internal static bool s_neverCrowded;
 
     /// <summary>
-    /// The part of the figure the arc loaded gives, taken in runs of its intervals (decision 89217). The integral over the arc of
+    /// The part of the figure the arc loaded gives, taken in runs of its intervals (decision 4098). The integral over the arc of
     /// F(u, v) dv, F being the integral along U from the face's first, is over a run that of F(u0, v) dv, which depends only on
     /// the run's ends, and that of F(u, v) - F(u0, v), whose lines reach only from u0 to the arc. So the lines over the whole
     /// face are drawn for each run, not for each interval, while every interval still has points of its own. Each part is
@@ -317,7 +317,7 @@ internal sealed partial class MeasurementGauss
 
     /// <summary>
     /// Adds what a face integrated across gets where one arc of its boundary doesn't quite start at the last one's end (decision
-    /// 89216): the line at the step between them, by its length, which the integration along takes as nothing. Its error.
+    /// 4097): the line at the step between them, by its length, which the integration along takes as nothing. Its error.
     /// </summary>
     private double Joined(FaceIntegrand surface, double[] uSpans, int order, in Point3D location, ReadOnlySpan<double> coeff, bool isByPoint, ref Inertia inertia)
     {

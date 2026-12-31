@@ -594,7 +594,7 @@ public static partial class FaceExtensions
                 if (!self.NormalAt().IsNear(face.NormalAt()))
                     face = (Face)(-face);
                 // The edges the chamfers trimmed are modified (OCCT's DescendantEdge), and each corner made its new edge, as a
-                // fillet's makes its arc (decision 77010)
+                // fillet's makes its arc (decision 3977)
                 var record = ModelHistory.FromAlgorithm(built.History.Modified, built.History.Generated, built.History.IsRemoved, [self], face);
                 return (Face)face.MadeBy(record.WithModified(self, face));
             });

@@ -110,18 +110,18 @@ public static class FeatureOperations
             alsoCheck: result =>
             {
                 List<(Face Face, Surface Surface)> drafted = done!.DraftedSurfaces();
-                // And, where a drafted face is tangent to one left as it was, that the one left wasn't carried past it (decision 86405)
+                // And, where a drafted face is tangent to one left as it was, that the one left wasn't carried past it (decision 3918)
                 return DraftSides.Problem(s, done, drafted) ?? FeatureVolumes.DraftProblem(s, result, drafted);
             });
         return (made, done);
     }
 
-    // The steps the check of one draft for whether it passes through itself may take (decision 88307): OCCT's way takes hundredths of a second
+    // The steps the check of one draft for whether it passes through itself may take (decision 3929): OCCT's way takes hundredths of a second
     // and may not be made to take many times as long; what the other way made has taken longer already
     private const long MostCheck = 50000, MostCheckThrough = 100000;
 
     // What was drafted, unless a face of it now crosses one it isn't beside: a side drafted in past a hole was given with the hole's wall
-    // standing out of it, valid to the check of each face by itself (decision 88302). Each solid of a compound by itself. Faces of no solid
+    // standing out of it, valid to the check of each face by itself (decision 3924). Each solid of a compound by itself. Faces of no solid
     // aren't checked, and are given with a warning if they come near enough to need it; as is what the check can't settle, or not in its work
     private static Result<ShapeWithHistory<Shape>> CrossingNothing(Shape s, (Face Face, double Angle)[] list, Result<ShapeWithHistory<Shape>> made, long most, DraftAngle? by = null, Vector3D? pull = null)
     {
@@ -148,7 +148,7 @@ public static class FeatureOperations
     {
         // First whether a face drafted, or beside one, comes near any it shares no corner with: most drafts end here, for next to nothing
         Solid[] solids = [.. s.AllSolids()], after = [.. done.Shape.AllSolids()];
-        // (judged as the other way's is: decision 88309)
+        // (judged as the other way's is: decision 3931)
         var opened = new List<(Face Face, Point3D At)>();
         var hung = new List<(Face Face, Point3D At)>();
         var unread = new List<(Face Face, Point3D At)>();
@@ -352,7 +352,7 @@ public static class FeatureOperations
         return EngineOperation.Run<Shape>(_ => new EngineOutcome(true, () => together, history, Valid: true, Warnings: warned), Failure);
     }
 
-    // The draft made by what its faces turn through, added or taken away: for one whose solid gains or loses faces, edges or corners (decision 88302)
+    // The draft made by what its faces turn through, added or taken away: for one whose solid gains or loses faces, edges or corners (decision 3924)
     private static Result<ShapeWithHistory<Shape>> DraftedThrough(Shape s, (Face Face, double Angle)[] list, Direction3D pullDirection, Plane3D plane, WorkBudget budget)
     {
         List<(Face Face, Surface Surface)> turned = [];
@@ -424,13 +424,13 @@ public static class FeatureOperations
                     "The draft couldn't be built: the neutral plane meets the cone of a face to be drafted beyond the cone's apex, on the far side from the face, "
                     + "so there is no one circle to turn the face about. Take a neutral plane that crosses the cone on the face's own side of the apex.").WithShapes([(Shape)cone])]);
             }
-            // The joints of sides in bands stay in their planes; where that doesn't build, OCCT's way with them (decision 86407)
+            // The joints of sides in bands stay in their planes; where that doesn't build, OCCT's way with them (decision 3920)
             (Result<ShapeWithHistory<Shape>> made, DraftAngle? done) = Drafted(s, list, pullDirection, neutralPlane, keepsJoints: true);
             if (made.IsFailure && done?.HasJoints == true)
             {
                 (made, done) = Drafted(s, list, pullDirection, neutralPlane, keepsJoints: false);
             }
-            // Where the solid's faces, edges or corners change, or it would pass through itself, by what the faces turn through (decision 88302)
+            // Where the solid's faces, edges or corners change, or it would pass through itself, by what the faces turn through (decision 3924)
             made = CrossingNothing(s, list, ShortOfPoint(s, list, neutralPlane, made), MostCheck, done, new Vector3D(pullDirection));
             return made.IsSuccess || OnlySolid(s) is not { } solid ? made : Through(s, solid, list, pullDirection, neutralPlane, made);
         }

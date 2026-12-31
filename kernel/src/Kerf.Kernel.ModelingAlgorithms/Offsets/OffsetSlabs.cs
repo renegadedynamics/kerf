@@ -17,7 +17,7 @@ using Kerf.Topology;
 namespace Kerf.Offsets;
 
 /// <summary>
-/// The wall inwards of a solid opened at flat faces, made without the engine's own way of opening one (decision 89302): for the
+/// The wall inwards of a solid opened at flat faces, made without the engine's own way of opening one (decision 3885): for the
 /// solids whose whole offset it builds, but not the one with a face left out.
 /// </summary>
 /// <remarks>
@@ -29,7 +29,7 @@ namespace Kerf.Offsets;
 /// from the edge, as a frustum's side does from its small end, has its wall carried on to the opening's plane, which a slab
 /// doesn't do; it is served only with round joins, where its offset never comes to that plane, and the wall is then round about the edge.</para>
 /// <para>Where a hollow round runs on smoothly from the edge, its wall ends square to the opening at that edge, as an opened face stays open (decision
-/// 89313). The slab alone would have it round about the edge and beneath the opening. So there the round is covered too, and of that void what is
+/// 3888). The slab alone would have it round about the edge and beneath the opening. So there the round is covered too, and of that void what is
 /// straight beneath the opening is added.</para>
 /// <para>One that rises from the edge, as the top of a step does beside the riser, is covered by the slab, whose void
 /// would then be wrong above the opening's plane: there the void is the solid's own, moved inwards with nothing laid on it, and
@@ -58,7 +58,7 @@ internal static class OffsetSlabs
     // How far apart two solids of a wall must be, in the solid's own tolerances, not to be taken to touch; and that many thicknesses are always enough
     private const double Touching = 10, Apart = 1e-3;
 
-    /// <summary>Why no mitred wall is made beside a curved face that rises from an opening at a hollow edge (decision 89305).</summary>
+    /// <summary>Why no mitred wall is made beside a curved face that rises from an opening at a hollow edge (decision 3887).</summary>
     internal static readonly Diagnostic KnifeEdge = Diagnostic.Error(OffsetDiagnostics.Failed,
         "The hollow solid isn't made with mitred joins: a curved face rises from an opening at a hollow edge, not square to it, so its wall would end there in a knife edge.");
 
@@ -257,7 +257,7 @@ internal static class OffsetSlabs
     }
 
     // Whether a slab touches a kept face that shares no edge with its opening, but at the opening itself, of those nearer the opening than that
-    // (a face across a slot or a hole narrower than the wall may be: behind the opening it has no wall, decision 89308)
+    // (a face across a slot or a hole narrower than the wall may be: behind the opening it has no wall, decision 3890)
     private static bool Touches(Shape slab, Shape input, Face opening, IReadOnlyList<Face> openings, double nearer = double.PositiveInfinity)
     {
         Edge[] rim = [.. opening.AllEdges()];
@@ -306,7 +306,7 @@ internal static class OffsetSlabs
         return new EngineOutcome(true, () => result, history);
     }
 
-    // Why a wall of more solids than the input isn't one that was asked for, or null (decision 89307), however it was made. The wall of faces that meet at edges is one solid, so each
+    // Why a wall of more solids than the input isn't one that was asked for, or null (decision 3889), however it was made. The wall of faces that meet at edges is one solid, so each
     // solid has the whole of one such group of the faces kept, or of more: one that has none is a sliver the cutting left, and a group in two is
     // cut through. And solids that touch, at an edge or a corner or all over a face, are neither one solid nor two
     internal static Diagnostic? Unfounded(Shape input, IReadOnlyCollection<Face> openings, Shape result, ShapeHistory history, double distance, string what)
@@ -371,7 +371,7 @@ internal static class OffsetSlabs
             $"{what} came out as {walls.Count} solids, and {why}. A slightly different thickness may work.").WithValue("solids", walls.Count);
     }
 
-    /// <summary>Why no wall of several solids is made outwards (decision 89307).</summary>
+    /// <summary>Why no wall of several solids is made outwards (decision 3889).</summary>
     internal static string Outwards(string what) =>
         $"{what} couldn't be made: with its openings taken away, the faces kept don't hang together, so the wall would be several solids. Kerf makes such a wall inwards, but not outwards.";
 
@@ -463,8 +463,8 @@ internal static class OffsetSlabs
         }
     }
 
-    // Whether a curved face rises from an opening at a hollow edge, and not square to it. Its wall ends at the opening's plane (decision 89306),
-    // so there it stands on a wedge, a knife edge at the opening's rim. Until it is said whether that is wanted, no such wall is made (decision 89305)
+    // Whether a curved face rises from an opening at a hollow edge, and not square to it. Its wall ends at the opening's plane (decision 4089),
+    // so there it stands on a wedge, a knife edge at the opening's rim. Until it is said whether that is wanted, no such wall is made (decision 3887)
     private static bool Bends(Shape input, Face opening, double wall)
     {
         Dictionary<Shape, List<Face>> beside = OffsetPlugs.Beside(input);

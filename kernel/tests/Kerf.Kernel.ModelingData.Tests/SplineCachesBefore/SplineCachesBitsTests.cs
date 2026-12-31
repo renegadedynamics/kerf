@@ -1,4 +1,4 @@
-// Kerf: the spline evaluation of decisions 84207 and 84208 against copies of the code before them, side by side in one process,
+// Kerf: the spline evaluation of decisions 4112 and 4113 against copies of the code before them, side by side in one process,
 // so that the comparison holds on any processor.
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 

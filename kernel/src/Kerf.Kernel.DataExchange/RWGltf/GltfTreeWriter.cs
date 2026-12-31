@@ -381,16 +381,16 @@ internal sealed class GltfTreeWriter
         }
     }
 
-    // A part's meshes: one, or where that loses too much to single precision one for each of its pieces (decision 83018)
+    // A part's meshes: one, or where that loses too much to single precision one for each of its pieces (decision 3837)
     private sealed record PartAccessors(List<PieceAccessors> Pieces);
 
     // A mesh's accessors: per group, its position, normal and index accessors; and the point its positions are written about
     private sealed record PieceAccessors(ProductMesh Mesh, List<(int Position, int Normal, int Indices)> Groups, Vector3D? Apart);
 
-    /// <summary>What single precision still lost of the parts written, one warning a part (Kerf, decision 83018).</summary>
+    /// <summary>What single precision still lost of the parts written, one warning a part (Kerf, decision 3837).</summary>
     public List<Diagnostic> Lost { get; } = [];
 
-    // Kerf (decision 83018): how many times its size a part may reach from its own origin before its positions, which glTF
+    // Kerf (decision 3837): how many times its size a part may reach from its own origin before its positions, which glTF
     // holds in single precision, are written about a point near it and its node carries the way back. At this, rounding
     // moves a point by at most 3e-5 of the part's size; a part nearer is written as before, to the byte
     private const double FarFactor = 256;

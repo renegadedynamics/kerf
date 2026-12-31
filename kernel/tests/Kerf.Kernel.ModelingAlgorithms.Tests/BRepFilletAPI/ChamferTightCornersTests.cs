@@ -18,7 +18,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
 {
     private static readonly ChamferOptions Collapse = new() { TightCorners = TightCorners.Collapse };
 
-    // Where a face is too narrow as well, which is said first (decision 89624)
+    // Where a face is too narrow as well, which is said first (decision 3822)
     private static readonly ChamferOptions CollapseAndGoOn = Collapse with { NarrowFaces = NarrowFaceChamfer.Continue };
 
     // A box with its vertical edges rounded: a prism on a rounded rectangle
@@ -673,7 +673,7 @@ public class ChamferTightCornersTests(ITestOutputHelper output)
     public void A_hole_in_the_chamfers_way_is_drilled_through_it()
     {
         // A hole of radius 0.5, 1.5 in from a side: the chamfer of 3 runs through it, which the outline doesn't know: the check fails, and since
-        // decision 86101 the chamfer of the prism without the hole is drilled
+        // decision 4048 the chamfer of the prism without the hole is drilled
         Shape prism = Prism(40, 30, 30, 1.7);
         Shape drilled = prism.Cut(Solid.Cylinder(0.5, 30, new Frame3D(new Point3D(1.5, 15, 0), Direction3D.D.Z)).Value.Shape).Value.Shape;
         Edge[] loop = [.. Top(drilled, 30).OuterWire().Value.AllEdges()];

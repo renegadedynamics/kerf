@@ -6,7 +6,7 @@ using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests.Operations;
 
-/// <summary>A convex edge and a concave one of a face in one call, nearer than their blends reach together (kernel decision 88712).</summary>
+/// <summary>A convex edge and a concave one of a face in one call, nearer than their blends reach together (kernel decision 4072).</summary>
 public class FilletOverlapTests
 {
     private static Part Block(double x0, double y0, double z0, double x1, double y1, double z1) =>

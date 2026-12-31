@@ -145,7 +145,7 @@ public static class BooleanVolumes
 
     /// <summary>
     /// <see cref="Check(BooleanKind, IReadOnlyList{Shape}, IReadOnlyList{Shape}, Shape, double)"/> of an unchecked result with a
-    /// crossing in doubt (decision 84802): whether its faces close isn't asked, as that says nothing of a crossing left out.
+    /// crossing in doubt (decision 3779): whether its faces close isn't asked, as that says nothing of a crossing left out.
     /// </summary>
     internal static Diagnostic? CheckDoubted(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double fuzzyValue) =>
         ExpectedFailures.Verdict((rule, arguments, tools, result, fuzzyValue),
@@ -1150,7 +1150,7 @@ public static class BooleanVolumes
         return null;
     }
 
-    // Kerf (decision 84804): a fuse of more than two is asked for two solids of its result that go through each other, by points
+    // Kerf (decision 3781): a fuse of more than two is asked for two solids of its result that go through each other, by points
     // deep inside both. The volume rule takes the inputs together, so what one tool lost to the object hid that another was left
     // whole through it: a ring joined to one wire and crossed by another, 9.095 too large, passed (issue 224). No two solids of a
     // result share a point, however many inputs made it, so this needs no tool singled out. It looks only for proof of a wrong
@@ -1748,7 +1748,7 @@ public static class BooleanVolumes
         return null;
     }
 
-    // Kerf (decision 87406): the proofs above ask an object of one solid and a tool of one solid, or a cut's several tools, as what
+    // Kerf (decision 4121): the proofs above ask an object of one solid and a tool of one solid, or a cut's several tools, as what
     // several solids mean together isn't plain, and the volume of several proves little: a fuse is only known to be as large as its
     // largest solid. A plate and a ball with a rod through it, all one object, fused with a small ball, gave the plate and the small
     // ball alone, 65065 for 71828, valid and inside every rule. But what a point on one solid's face says needs no other: it is in the
@@ -2372,7 +2372,7 @@ public static class BooleanVolumes
     // asks for the face's surface at the same parameters in the same order wherever its steps fall where the first's did: the
     // first's evaluations are recorded and given back to the second where it asks for the same parameters, which is the same
     // bits as evaluating them again, at about half the evaluations (decision 3021). A frozen face an earlier check of the operation
-    // integrated about the same two points is read back from its work (decision 89214)
+    // integrated about the same two points is read back from its work (decision 4095)
     internal static (double AboutLow, double AboutHigh, double Parts) VolumesAbout(Shape shape, in Point3D low, in Point3D high, CheckWork? work = null)
     {
         using InexactFits.Scope fits = InexactFits.Watch();

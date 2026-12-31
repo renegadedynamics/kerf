@@ -304,7 +304,7 @@ public class ShapeFix_RepairsOfSolidsTests
     [InlineData(5)]
     public void FixSelfIntersection_ALoopOnAPlacedFace_IsCutAsOnTheFaceAsDrawn(double theLoopSize)
     {
-        // Decision 83012: whether the 3D curve loops too was told from the surface's points in the face's own frame against
+        // Decision 3832: whether the 3D curve loops too was told from the surface's points in the face's own frame against
         // the edge's in the world's
         (Wire aW, Face aF, _) = WireWithALoop(theLoopSize);
         var aPlace = Placement.Translation(300, -200, 100);

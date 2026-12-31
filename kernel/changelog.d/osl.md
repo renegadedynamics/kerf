@@ -1,6 +1,6 @@
 ### New: shells opened at a flat face with rounded edges (lane OSL)
 
-- **A shell opened at a flat face whose edges are rounded, moved inwards, is made** (decision 75003): a box, a slab or a pot
+- **A shell opened at a flat face whose edges are rounded, moved inwards, is made** (decision 3998): a box, a slab or a pot
   with its top edges rounded and its flat top open. 0.13.1 refused it, and before that it came out shut in silence. Either join does. Where the wall is
   thinner than the round, or equal to it, the whole flat face is open and its walls go straight in from its edge; where it is
   thicker, a flat rim is left. Several openings, those that share a sharp edge among them, holes through the opening, tilted openings and splines beside it work too.
@@ -19,7 +19,7 @@
 ### Fixed: a wall that covered part of its opening (lane OSL)
 
 - **Fixed: a thin wall outside a part whose opening runs on smoothly into a round could cover a strip of the opening**, valid and
-  with no diagnostic (decisions 75004 and 75005; GitHub issue 232). Outside a box with a top edge rounded by 4, its top open, a wall
+  with no diagnostic (decisions 3999 and 4000; GitHub issue 232). Outside a box with a top edge rounded by 4, its top open, a wall
   of 0.2 covered a strip 1.28 wide. 0.13.1 made these where 0.13.0 refused them; a few with the intersection join were silent before that too. Now most are made right, with either join.
 - **A wall that still covers part of an opening, inwards or outwards, is refused** with `offset.failed`, which names the opening and
   a place on it. Some openings beneath a rounded edge are, with the intersection join, as are some at the side of a slot with round ends.
@@ -28,7 +28,7 @@
 
 ### Fixed: a face turned inside out passed after a repair (lane OSL)
 
-- **`OffsetVolumes.CheckFaces` finds a face moved past its centre of curvature** and gives `offset.too-large` (decision 75006; GitHub
+- **`OffsetVolumes.CheckFaces` finds a face moved past its centre of curvature** and gives `offset.too-large` (decision 4001; GitHub
   issue 238). It has no history to go by, and passed one.
 - **Fixed: a thick solid that moved a hole a hair more than twice its radius could take five minutes to be refused** (decision
-  75007), since 0.13.1. It is refused at once.
+  4002), since 0.13.1. It is refused at once.

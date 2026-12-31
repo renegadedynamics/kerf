@@ -16,7 +16,7 @@ using Kerf.Topology;
 namespace Kerf.Offsets;
 
 /// <summary>
-/// Whether a wall runs on over or across one of its openings (decision 75004). A wall ends at an opening's surface, within its
+/// Whether a wall runs on over or across one of its openings (decision 3999). A wall ends at an opening's surface, within its
 /// thickness of the faces kept, so wherever none of them reaches, nothing of it may lie on the opening. The engine can end an
 /// offset face at the wrong one of two places where it meets the opening's surface (a rounded edge's, a cylinder, meets a flat
 /// opening on both sides of the edge): the wall is closed and valid, and covers a strip of the opening.
@@ -61,7 +61,7 @@ internal static class OffsetOpenings
                     .WithShapes([opening]);
             }
             // The wall's edges at the opening, one ended at each of the two places, held together by a corner's tolerance alone.
-            // Outwards the wall ends on the opening's surface past the opening too, over a round beside it (decision 87906)
+            // Outwards the wall ends on the opening's surface past the opening too, over a round beside it (decision 3903)
             Surface level = Tool.Surface(opening)!;
             bool At(Vertex v) => Within(opening, v.Point, Tool.Tolerance(v))
                 || distance > 0 && level.TryProjectNearest(v.Point, out var on) && on.Point.DistanceTo(v.Point) <= 10 * (Tolerances.Linear + Tool.Tolerance(opening));

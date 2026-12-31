@@ -8,7 +8,7 @@ namespace Kerf.Engine.Meshing;
 
 /// <summary>
 /// Kerf: the triangles of a face with internal edges, found again where the triangulator left a hole beside one or laid
-/// triangles over others (decision 84405).
+/// triangles over others (decision 3953).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -179,7 +179,7 @@ internal sealed class ConstrainedMesh
 
     private int Turn(int a, int b, int c) => ExactPredicates.Orient2D(_at[a].X, _at[a].Y, _at[b].X, _at[b].Y, _at[c].X, _at[c].Y);
 
-    // Counts the triangles passed through and changed (decision 84406)
+    // Counts the triangles passed through and changed (decision 3954)
     private Action<long>? _steps;
 
     private static (int, int) Key(int a, int b) => a < b ? (a, b) : (b, a);

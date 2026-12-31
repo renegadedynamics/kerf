@@ -90,7 +90,7 @@ public class FilletChamferPieceTests
         Assert.False(chamfered.IsSuccess);
         Assert.Contains("removing the part's end", chamfered.Error!.Message);
 
-        // And by default as the faces are too narrow for it (89624)
+        // And by default as the faces are too narrow for it (3822)
         Assert.Contains("runs out from", Chamfer(fin, AlongX(fin, 0, 10), 2.5).Error!.Message);
     }
 
@@ -145,7 +145,7 @@ public class FilletChamferPieceTests
     // Lane FF review 8, B1: the dimple turned 45° about its axis, so no vertex, edge middle or grid point of its faces lies toward +y.
     // From y 0.65 its floor's corner pokes past the round (to y 0.946 at z 9.7), and a remnant of it must stay; round 10 asked points
     // and built the plain round (3.6e-4 short at 0.72), silent. Asked as a whole face against the result, it was lost and refused; since
-    // decision 86101 the remnant is cut from the round of the box without it. Wholly inside (0.64) it's the plain round, at either turn
+    // decision 4048 the remnant is cut from the round of the box without it. Wholly inside (0.64) it's the plain round, at either turn
     [Theory]
     [InlineData(0.64, 0.0)]
     [InlineData(0.64, 45.0)]

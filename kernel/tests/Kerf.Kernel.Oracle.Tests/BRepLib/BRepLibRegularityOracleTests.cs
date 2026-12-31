@@ -492,7 +492,7 @@ public class BRepLibRegularityOracleTests(ITestOutputHelper output) : IDisposabl
                 bool isN = N.BRepLib.EnsureNormalConsistency(aNC, anAngTol, isForce);
                 bool isP = BrepLibrary.EnsureNormalConsistency(aPC, anAngTol, isForce);
                 aCorrected += isP ? 1 : 0;
-                // Deliberate difference (decision 83012): on a face with a placement the normals are kept in the
+                // Deliberate difference (decision 3832): on a face with a placement the normals are kept in the
                 // triangulation's own frame, where native stores them placed. Those results are listed by the port's text
                 string aNText = NativeText(aNC), aPText = PortText(aPC);
                 if (isN != isP || aNText != aPText)
@@ -509,12 +509,12 @@ public class BRepLibRegularityOracleTests(ITestOutputHelper output) : IDisposabl
         KnownDifferences.Check(output, aTally.Known, PlacedNormals);
     }
 
-    // The port's results of EnsureNormalConsistency on placed faces (decision 83012)
+    // The port's results of EnsureNormalConsistency on placed faces (decision 3832)
     private static readonly Dictionary<string, string> PlacedNormals = new(StringComparer.Ordinal)
     {
-        ["567811306AE25F15"] = "decision 83012, normals kept in the triangulation's own frame: scene 2 (sphere, placed, meshed), EnsureNormalConsistency 1: native True, port True, its text 3D2209A440EEF0ED",
-        ["560C5BE9B1D6A92E"] = "decision 83012, normals kept in the triangulation's own frame: scene 2 (sphere, placed, meshed), EnsureNormalConsistency 2: native True, port True, its text 3D2209A440EEF0ED",
-        ["FA7C769722B6F6AE"] = "decision 83012, normals kept in the triangulation's own frame: scene 4 (torus, placed, meshed), EnsureNormalConsistency 1: native True, port True, its text C6E6BDCC31B6474D",
-        ["2573B30410345E23"] = "decision 83012, normals kept in the triangulation's own frame: scene 4 (torus, placed, meshed), EnsureNormalConsistency 2: native True, port True, its text C6E6BDCC31B6474D",
+        ["567811306AE25F15"] = "decision 3832, normals kept in the triangulation's own frame: scene 2 (sphere, placed, meshed), EnsureNormalConsistency 1: native True, port True, its text 3D2209A440EEF0ED",
+        ["560C5BE9B1D6A92E"] = "decision 3832, normals kept in the triangulation's own frame: scene 2 (sphere, placed, meshed), EnsureNormalConsistency 2: native True, port True, its text 3D2209A440EEF0ED",
+        ["FA7C769722B6F6AE"] = "decision 3832, normals kept in the triangulation's own frame: scene 4 (torus, placed, meshed), EnsureNormalConsistency 1: native True, port True, its text C6E6BDCC31B6474D",
+        ["2573B30410345E23"] = "decision 3832, normals kept in the triangulation's own frame: scene 4 (torus, placed, meshed), EnsureNormalConsistency 2: native True, port True, its text C6E6BDCC31B6474D",
     };
 }

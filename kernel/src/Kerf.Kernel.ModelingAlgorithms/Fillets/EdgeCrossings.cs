@@ -47,7 +47,7 @@ internal static class EdgeCrossings
     /// <param name="what">What to call the result (<c>The fillet's result</c>).</param>
     /// <param name="code">The error's code.</param>
     /// <param name="reaches">The edges blended and how far from each its blend can go, to look too for a face within reach that a face made
-    /// crosses in the middle of both, with no edge there (decision 88711); null not to look.</param>
+    /// crosses in the middle of both, with no edge there (decision 4071); null not to look.</param>
     public static Diagnostic? Problem(Shape input, Shape result, string what, DiagnosticCode code, Func<IReadOnlyList<(Edge Edge, double Reach)>>? reaches = null)
     {
         if (result.IsDefault || input.IsDefault)
@@ -116,7 +116,7 @@ internal static class EdgeCrossings
 
         public int Intersections { get; set; }
 
-        /// <summary>Blends' faces asked against another face for a loop inside both (decision 88711).</summary>
+        /// <summary>Blends' faces asked against another face for a loop inside both (decision 4071).</summary>
         public int FacePairs { get; set; }
 
         /// <summary>Pairs of faces halved until the depth allowed ran out, so not known to be apart.</summary>
@@ -153,7 +153,7 @@ internal static class EdgeCrossings
 
     /// <summary>
     /// A blend's face that crosses another face of the part in the middle of both, along a loop that meets no edge, which is all
-    /// <see cref="ThroughFace"/> leaves (decision 88711): a rod passing just over the flat at a boss's foot, say. The faces asked are those whose
+    /// <see cref="ThroughFace"/> leaves (decision 4071): a rod passing just over the flat at a boss's foot, say. The faces asked are those whose
     /// boxes meet the blend's face's, that share no vertex with it, and that are within the blend's reach of an edge blended.
     /// </summary>
     private static Crossing? InsideFaces(Shape input, Shape result, Func<IReadOnlyList<(Edge Edge, double Reach)>> reaches, Known known)
@@ -243,7 +243,7 @@ internal static class EdgeCrossings
 
         Piece Whole(Face face) => pieces.TryGetValue(face, out Piece? known) ? known : pieces[face] = Piece.Of(face);
 
-        // Whether the input had that crossing, which is the caller's then and not the blend's (decision 95001): the place is inside two of its own
+        // Whether the input had that crossing, which is the caller's then and not the blend's (decision 3876): the place is inside two of its own
         // faces that these are parts of, or it is inside the solid blended as that was, or the line the two bodies cross along there goes on, over the
         // blend's faces and the other body's, to a place where their own faces crossed. Two bodies that met only somewhere else have no such line: what
         // the blend newly runs into, it crosses along a loop that never leaves its own faces

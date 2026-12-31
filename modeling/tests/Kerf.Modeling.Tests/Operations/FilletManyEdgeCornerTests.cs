@@ -1,4 +1,4 @@
-// Corners of four edges and more, as a caller meets them (kernel decisions 87301 to 87303): the corner's warning, the exact
+// Corners of four edges and more, as a caller meets them (kernel decisions 3936 to 3938): the corner's warning, the exact
 // corners without one, and the tags. The shapes themselves are held to the ball in the kernel's FilletManyEdgeCornerTests.
 namespace Kerf.Modeling.Tests;
 
@@ -144,7 +144,7 @@ public class FilletManyEdgeCornerTests
         Assert.True(seen > 20);
     }
 
-    // Kernel decision 87309: a Boolean between the runs lost a crossing in one order of the five and gave the box back without its pocket
+    // Kernel decision 3944: a Boolean between the runs lost a crossing in one order of the five and gave the box back without its pocket
     private static readonly Point3D[] s_pocket = [
         new(-89.553626018089858, -39.531209252128178, -20.431141967020633),
         new(-53.446878001404698, -83.634606737260526, -12.193596180238986),
@@ -198,7 +198,7 @@ public class FilletManyEdgeCornerTests
         }
     }
 
-    // Kernel decision 87313: in the shape's own order ChFi3d can't make one of the runs that it makes in the order asked, and the corner was patched
+    // Kernel decision 3948: in the shape's own order ChFi3d can't make one of the runs that it makes in the order asked, and the corner was patched
     [Theory]
     [InlineData(false, 196.939492)]
     [InlineData(true, 699.942157)]
@@ -236,7 +236,7 @@ public class FilletManyEdgeCornerTests
     [InlineData(1.0)]
     public void A_sharp_uneven_tip_keeps_the_ball(double r)
     {
-        // Kernel decision 87309: the ball's pole fell inside its piece, and the fillet was refused as "Unorientable shape"
+        // Kernel decision 3944: the ball's pole fell inside its piece, and the fillet was refused as "Unorientable shape"
         Part body = ConvexPolyhedron.Make([new(10, 3, 0), new(-3, 10, 0), new(-9, -5, 0), new(7, -7, 0), new(-3, -3, 72)]).Value;
         var made = Fillet(body, body.Edges().Where(e => e.Center().Z > 1), r);
         Assert.True(made.IsSuccess, made.Error?.Message);
@@ -263,7 +263,7 @@ public class FilletManyEdgeCornerTests
     [Fact]
     public void Radii_that_differ_by_a_rounding_error_are_one()
     {
-        // 0.1 + 0.2 is 0.30000000000000004 (kernel decision 87310)
+        // 0.1 + 0.2 is 0.30000000000000004 (kernel decision 3945)
         Part pyramid = Pyramid();
         var edges = AtTip(pyramid);
         Part Round(params double[] radii) =>
@@ -282,7 +282,7 @@ public class FilletManyEdgeCornerTests
     [Fact]
     public void A_lofted_basins_rim_is_built_and_its_mitred_corners_said()
     {
-        // SolidCore's fillets/1080 (kernel decision 87311): the walls lean 19 in 20 at the front and 10 in 20 elsewhere, so the front rounds touch
+        // SolidCore's fillets/1080 (kernel decision 3946): the walls lean 19 in 20 at the front and 10 in 20 elsewhere, so the front rounds touch
         // the edge between them at two heights. The ball turns on that edge; ChFi3d's patch there is within 0.018 of the radius of its skin,
         // and its miters at the back corners aren't, which the warnings say
         Part pit = Loft([Placement.Translation(50, 25.5, 30) * new Rectangle(60, 49), Placement.Translation(50, 30, 10) * new Rectangle(40, 20)]).Value.Part;

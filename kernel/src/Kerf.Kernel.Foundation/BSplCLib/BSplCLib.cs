@@ -2063,7 +2063,7 @@ internal static partial class BSplCLib
         i = mults.Lower();
         if (index - i >= 4 * Vector<int>.Count && index <= mults.Upper())
         {
-            // Kerf (decision 89217): a curve of tens of thousands of knots pays this for every point
+            // Kerf (decision 4098): a curve of tens of thousands of knots pays this for every point
             ReadOnlySpan<int> before = mults.AsSpan()[..(index - i + 1)];
             Vector<int> sums = Vector<int>.Zero;
             for (; before.Length >= Vector<int>.Count; before = before[Vector<int>.Count..])

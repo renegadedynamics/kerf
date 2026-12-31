@@ -1,5 +1,5 @@
 // A hollow with edges lying off the faces they bound, hidden by the edges' own tolerances, came back valid and wrong
-// (kernel decision 189901). Each volume here is worked out by hand.
+// (kernel decision 3777). Each volume here is worked out by hand.
 using Kerf.Construction;
 using Kerf.Geometry;
 using Kerf.Offsets;

@@ -9,7 +9,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.Construction;
 
-/// <summary>Lane FRM: the frame near an operation's inputs, by placement (decisions 87701, 87702 and 87705).</summary>
+/// <summary>Lane FRM: the frame near an operation's inputs, by placement (decisions 3854, 3855 and 3858).</summary>
 public class LocalFrameTests
 {
     private static Shape Box(double side) => Solid.Box(side, side, side).Value.Shape.AsShape();
@@ -50,7 +50,7 @@ public class LocalFrameTests
         Assert.Equal(1000 - 32, cut.IntegrateVolumeOrThrow(), 1e-6);
     }
 
-    // Decision 87707: what was made there has no placement of the frame's, and is where it was, to the bit of the coordinates
+    // Decision 3860: what was made there has no placement of the frame's, and is where it was, to the bit of the coordinates
     // near the origin: moved in again, its points, edges, faces and meshes meet as they did
     [Theory]
     [InlineData(1e6)]
@@ -127,7 +127,7 @@ public class LocalFrameTests
         }
     }
 
-    // Decision 87706: two cylinders crossed at a slant are valid, and so is a compound of them wherever it is placed
+    // Decision 3859: two cylinders crossed at a slant are valid, and so is a compound of them wherever it is placed
     [Theory]
     [InlineData(0)]
     [InlineData(1e6)]

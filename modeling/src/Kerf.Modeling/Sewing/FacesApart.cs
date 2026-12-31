@@ -3,7 +3,7 @@ using Kerf.Construction;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// Whether the faces of a solid are proved not to go through one another (kernel decision 95356), for the sewing's second try
+/// Whether the faces of a solid are proved not to go through one another (kernel decision 4016), for the sewing's second try
 /// alone: <c>Enclose</c>'s own check takes an empty section as no crossing, and the kernel's section can miss a closed loop that
 /// touches no edge; the general checks don't ask about faces that share a corner, nor see past a coarse mesh.
 /// </summary>

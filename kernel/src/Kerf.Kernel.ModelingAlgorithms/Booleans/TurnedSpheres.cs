@@ -30,12 +30,12 @@ internal static class TurnedSpheres
 
     /// <summary>
     /// How near, of the sphere's radius, a pole must lie to the other inputs to be turned away from a Boolean no other way of
-    /// making again got right (decision 86703): a section that passes that near a pole turns up to half round it between two of
+    /// making again got right (decision 3909): a section that passes that near a pole turns up to half round it between two of
     /// its points, and its curve on the sphere can't follow it (issue 247, 0.4% of the radius away).
     /// </summary>
     internal const double Nearby = 0.01;
 
-    /// <summary>A reach for every sphere, wherever its poles are: for a Boolean whose seams are moved too (decision 87401).</summary>
+    /// <summary>A reach for every sphere, wherever its poles are: for a Boolean whose seams are moved too (decision 4116).</summary>
     internal const double Anywhere = double.PositiveInfinity;
 
     // How far, of the radius, the poles of a sphere turned wherever they were must lie from the other inputs

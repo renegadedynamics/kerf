@@ -75,7 +75,7 @@ internal sealed class TreeWriter
     private const string ModelRelationshipType = "http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel";
     private static readonly DateTimeOffset EntryTime = new(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-    /// <summary>What single precision lost of the parts written, one warning a part (Kerf, decision 83017).</summary>
+    /// <summary>What single precision lost of the parts written, one warning a part (Kerf, decision 3836).</summary>
     public List<Diagnostic> Lost { get; } = [];
 
     /// <summary>A writer with the options (the defaults if null).</summary>

@@ -476,7 +476,7 @@ public class GalleryTests(ITestOutputHelper output)
     }
 
     // The volume was worked out without Kerf: the convex edges' rounds by Pappus and by sections, which come to 74726.786818, and the round of
-    // the boss's foot over them by integrating along the ball's path, 16.942225 (kernel decision 95003); then the bores, by pi r^2 h. The
+    // the boss's foot over them by integrating along the ball's path, 16.942225 (kernel decision 3875); then the bores, by pi r^2 h. The
     // top edges' rounds run right to the boss, three edges fewer than when they stopped short of it
     [Fact]
     public void CastBearingUnit_builds()

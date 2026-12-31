@@ -935,7 +935,7 @@ public class FootSideTests
         Assert.Equal(2, cylinder.Distance(Vertex.VertexAt(new Point3D(15, y, 40))).Value.Solutions.Length);
     }
 
-    // Decision 87408: a face whose seam steps half way round it, as a clean leaves a hole's wall joined from two pieces, is a turn
+    // Decision 4123: a face whose seam steps half way round it, as a clean leaves a hole's wall joined from two pieces, is a turn
     // and a half wide in its parameters. Its points half a turn past the first were read as off it, by a vertex and an edge
     [Theory]
     [InlineData("cylinder")]

@@ -37,7 +37,7 @@ public static partial class SolidExtensions
             {
                 var error = drafted.Error!;
                 Shape? problem = error.Shapes is [var shape, ..] ? shape : null;
-                // A face carried back past the drafted one says so, as what to do about it isn't in the face's place (decision 86405)
+                // A face carried back past the drafted one says so, as what to do about it isn't in the face's place (decision 3918)
                 if (error.Values.Any(v => v.Name == "carried-back"))
                     throw Failures.Expected(ModelingDiagnostics.DraftFailed, error.Message, drafted.Diagnostics, null, [.. error.Shapes]);
                 // A face that couldn't be drafted is the problematic shape itself; a build that failed has no face
@@ -365,7 +365,7 @@ public static partial class SolidExtensions
             }
             if (result is { } madeBy)
             {
-                // The draft's own record says where it put the profile's edges and vertices (kernel decision 74002)
+                // The draft's own record says where it put the profile's edges and vertices (kernel decision 3895)
                 var record = ModelHistory.FromAlgorithm(prismBuilt.History, [(Shape)profile], prism)
                     .Merge(ModelHistory.FromReplacing(draft!.History, [prism], madeBy));
                 result = madeBy.MadeBy(DraftDerived(record, profile, prismBuilt.History, draft.History, madeBy));
@@ -414,7 +414,7 @@ public static partial class SolidExtensions
                         }
                         // A loft that folds back on itself is refused below as the taper's, with its figures and the whole
                         // solid carried, as one too far from the taper is (decision 2865): it's the taper that came out wrong
-                        // (not one whose search for a crossing wasn't finished, kernel decision 84703: it may not fold)
+                        // (not one whose search for a crossing wasn't finished, kernel decision 3849: it may not fold)
                         catch (ModelingException e) when (e.Error.Code == ConstructionDiagnostics.LoftFolds && !SearchUnfinished(e.Error) && e.TryGetInvalid(out var folded) && folded.TryAs(out Solid foldedSolid))
                         {
                             loft = foldedSolid;
@@ -530,7 +530,7 @@ public static partial class SolidExtensions
     /// <summary>
     /// What became of a profile whose split sides were merged (<see cref="MitredOutline.Merged"/>): each edge the side it was
     /// merged into, which is known by its construction and found in the face made of it by its middle; each corner itself, or gone.
-    /// Where not exactly one is found it is left unnamed, and so unrecorded (loud), never guessed (decision 77010).
+    /// Where not exactly one is found it is left unnamed, and so unrecorded (loud), never guessed (decision 3977).
     /// </summary>
     private static ModelHistory MergeRecord(Face profile, IReadOnlyList<Wire> locals, IReadOnlyList<IReadOnlyList<(Edge Side, IReadOnlyList<Edge> Of)>?> merged,
                                             Face whole, Frame3D local)
@@ -568,7 +568,7 @@ public static partial class SolidExtensions
     // half disc of the review, 1% short, its sides about 0.4 mm off)
     private const double MostVolumeError = 1e-3;
 
-    // Whether a loft was refused only because the search for a crossing in it stopped at its limit (kernel decision 84703)
+    // Whether a loft was refused only because the search for a crossing in it stopped at its limit (kernel decision 3849)
     internal static bool SearchUnfinished(Diagnostic refusal) => refusal.TryGetValue("work-limit", out _) || refusal.TryGetValue("pairs-limit", out _);
 
     /// <summary>

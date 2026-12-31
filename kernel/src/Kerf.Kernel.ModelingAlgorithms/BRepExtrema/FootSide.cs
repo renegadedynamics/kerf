@@ -71,7 +71,7 @@ internal static class FootSide
     }
 
     /// <summary>
-    /// Kerf (decision 87408): a face's extent in a closed surface's parameters where it is more than one turn. An extremum gives
+    /// Kerf (decision 4123): a face's extent in a closed surface's parameters where it is more than one turn. An extremum gives
     /// a foot in one turn only, and such a face, whose seam steps round it, may hold the foot a turn on: a hole's wall joined by
     /// a clean from pieces whose seams differed read as 0.04 from points on it.
     /// </summary>

@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Fillets;
 
 /// <summary>
-/// The corners where rounds of varying radii meet whose filling doesn't reach the rounds and the faces beside it (lane VRF; decision 81123).
+/// The corners where rounds of varying radii meet whose filling doesn't reach the rounds and the faces beside it (lane VRF; decision 4183).
 /// OCCT fills such a corner with a plate that is only near its borders, and gives the edges a tolerance that covers the gap: up to seven
 /// hundredths of the radius at an ordinary corner, which every release has built and which is now said. Where a corner came apart, an edge is
 /// off its faces by 0.15 of it or more, in a part that passes as valid and breaks the next Boolean: refused.

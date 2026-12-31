@@ -267,7 +267,7 @@ public static partial class Operations
     }
 
     // A surface loft's section: as a loft's, and a curve of one edge (an arc, a line, a spline) as the wire of that edge,
-    // since a curve object doesn't show whether it holds an edge or a wire (decision 84105)
+    // since a curve object doesn't show whether it holds an edge or a wire (decision 3985)
     private static Shape SurfaceSection(Shape shape)
     {
         var section = LoftSection(shape);

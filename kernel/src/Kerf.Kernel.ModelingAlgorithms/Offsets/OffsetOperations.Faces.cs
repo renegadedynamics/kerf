@@ -318,7 +318,7 @@ public static partial class OffsetOperations
             {
                 foreach (Face other in neighbours.Faces(edge))
                 {
-                    // (a face in the plane of a flat one is a piece of it that stays, a step up or down once it moves: decision 88301)
+                    // (a face in the plane of a flat one is a piece of it that stays, a step up or down once it moves: decision 3923)
                     if (other.IsSame(face) || faces.Any(f => f.IsSame(other)) || rounds.Any(r => r.Face.IsSame(other)) || !TangentAlong(edge, face, other)
                         || InPlaneOf(face, other))
                     {
@@ -586,18 +586,18 @@ public static partial class OffsetOperations
     private static IEnumerable<(MoveWay Way, SharpMove? Made, string? Why, int Of)> Ways(Shape sharp, List<Face> images, double distance, bool anew, WorkBudget budget, ProgressRange range,
                                                                                         bool throughFirst = false)
     {
-        // One piece of a flat face moved, with a piece in its plane that stays: only a wall between them makes it (decision 88301)
+        // One piece of a flat face moved, with a piece in its plane that stays: only a wall between them makes it (decision 3923)
         var beside = new FilletLimits.Neighbours(sharp);
         bool pieces = images.Any(i => MovedFacesMeet.FlatNormal(i) is not null
                                       && beside.Edges(i).SelectMany(beside.Faces).Any(f => !images.Any(o => o.IsSame(f)) && InPlaneOf(i, f)));
         if (!anew && !pieces)
         {
-            // Where a flat face comes level with another it touches, the two are made one (decision 86602)
+            // Where a flat face comes level with another it touches, the two are made one (decision 3992)
             if (MovedLevel.Make(sharp, images, distance) is { } level && Moved(level.Solid, level.History, sharp, images, distance) is { Made: { } flush })
             {
                 yield return (MoveWay.Level, flush with { Gone = [] }, null, -1);
             }
-            // Where the solid keeps its faces, edges and corners, they are only moved, and what the move doesn't reach isn't made again (decision 86601)
+            // Where the solid keeps its faces, edges and corners, they are only moved, and what the move doesn't reach isn't made again (decision 3991)
             MovedInPlace inPlace = MovedInPlace.Make(sharp, images, distance);
             (SharpMove? there, string? why, int of) = inPlace.Solid is { } solid ? Checked(solid, inPlace, sharp, images, distance) : (null, inPlace.Why, -1);
             yield return (MoveWay.InPlace, there, why, of);
@@ -632,7 +632,7 @@ public static partial class OffsetOperations
             }
         }
 
-        // Where the solid's faces, edges or corners change on the way (decision 88301)
+        // Where the solid's faces, edges or corners change on the way (decision 3923)
         IEnumerable<(MoveWay Way, SharpMove? Made, string? Why, int Of)> Through()
         {
             foreach (MovedThrough.Outcome through in PassedThrough(sharp, images, distance, budget))
@@ -730,7 +730,7 @@ public static partial class OffsetOperations
     }
 
     // An edge of the sharp solid that the move can't have reached and the result hasn't: described by its faces. OCCT's offset makes
-    // every face again, moved or not, and can lose one where two of them cross (issue 231, decision 86601). What a move adds or takes
+    // every face again, moved or not, and can lose one where two of them cross (issue 231, decision 3991). What a move adds or takes
     // away lies within the distance of the moved faces, where they were or where they are
     private static string? LostClear(Shape sharp, List<Face> images, SharpMove made, double distance)
     {
@@ -770,7 +770,7 @@ public static partial class OffsetOperations
     }
 
     // A flat or round face of the result that doesn't lie on the surface of the face it was, by points of it, and is to stay where it was: OCCT
-    // runs a face on straight where it asks for more of its surface than there is of it (decision 86601)
+    // runs a face on straight where it asks for more of its surface than there is of it (decision 3991)
     private static string? RunOff(Shape sharp, List<Face> images, SharpMove made)
     {
         foreach (Face face in sharp.AllFaces())
@@ -790,7 +790,7 @@ public static partial class OffsetOperations
         return null;
     }
 
-    // In place of a face's number, for a solid that was made and isn't what the rule of decision 88309 gives: all the faces' fault
+    // In place of a face's number, for a solid that was made and isn't what the rule of decision 3931 gives: all the faces' fault
     private const int Unruly = -2;
 
     private static (SharpMove? Made, string? Why, int Of) Moved(Solid moved, History offsetting, Shape sharp, List<Face> images, double distance)

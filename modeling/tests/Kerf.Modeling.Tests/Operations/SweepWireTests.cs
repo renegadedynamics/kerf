@@ -35,7 +35,7 @@ public class SweepWireTests
         "spline" => new Spline(P(0, 0, 0), P(20, 20, 10), P(40, -20, 20), P(60, 20, 0), P(80, 0, 40)),
         "helix" => new Helix(5, 20, 8),
         // A closed spline loop, out of a plane: its rotation-minimizing frame comes back turned by 44.9°. The kernel's
-        // interpolation, on which the figures below were recorded; and Kerf's own, even all round (decision 84507), which
+        // interpolation, on which the figures below were recorded; and Kerf's own, even all round (decision 3775), which
         // bends tighter by its first point (radius 1.06) and comes back turned by 81.3°
         "loop" => KernelSpline.Closed(LoopPoints),
         "even loop" => new Spline(LoopPoints, periodic: true),
@@ -1003,7 +1003,7 @@ public class SweepWireTests
         Assert.Contains(swept.Value.Shape.Warnings, w => w.Code.Value == "modeling.sweep-tilted");
     }
 
-    // Kerf's own closed spline through the loop's points (decision 84507) bends to a radius of 1.055 beside the first, where the
+    // Kerf's own closed spline through the loop's points (decision 3775) bends to a radius of 1.055 beside the first, where the
     // kernel's bends to 1.53 at its tightest: the L, reaching 1.18 towards it, is refused, and at 0.8 of its size builds
     [Fact]
     public void A_section_past_the_even_loops_tightest_bend_is_refused_and_a_smaller_one_builds()

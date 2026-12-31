@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace Kerf.Modeling;
 
-// A solid's corners cut off, and pipes (lane PFA, decisions 81210 and 81211)
+// A solid's corners cut off, and pipes (lane PFA, decisions 4030 and 4031)
 public static partial class Operations
 {
     /// <summary>

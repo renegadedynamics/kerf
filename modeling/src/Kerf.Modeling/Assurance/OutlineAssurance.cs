@@ -4,7 +4,7 @@ namespace Kerf.Modeling;
 
 /// <summary>
 /// What faces made from curves in a plane (<c>FindRegions</c>, <c>FillOutline</c>) may say of how sure they are (decision
-/// 84501), read from the faces as they came out and the curves as they were given, never from how they were made.
+/// 3769), read from the faces as they came out and the curves as they were given, never from how they were made.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -23,7 +23,7 @@ namespace Kerf.Modeling;
 internal static class OutlineAssurance
 {
     // Curves this near each other run together in the general fuse: one of them is the edge, the other was close to it and is
-    // gone. Measured (decision 84501): curves of the default tolerance up to 1.32e-6 apart were taken as one, and further only
+    // gone. Measured (decision 3769): curves of the default tolerance up to 1.32e-6 apart were taken as one, and further only
     // where another stretch of the same curve lay within 1e-6 of the edge, which is found here. More where tolerances are looser
     private const double Alongside = 2e-6;
 

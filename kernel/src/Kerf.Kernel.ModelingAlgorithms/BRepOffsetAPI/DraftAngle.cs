@@ -48,7 +48,7 @@ internal class DraftAngle : ModifyShape
     private WorkingOverlay? _resultOverlay;
 
     // Kerf: CorrectWires' splits of the edges at a seam and its copies of what holds them, and the result's sub-shapes, for
-    // the history (decision 74002). None until CorrectWires has split something, and until the history is asked.
+    // the history (decision 3895). None until CorrectWires has split something, and until the history is asked.
     private Substitution? _splits;
     private HashSet<Shape>? _resultShapes;
 
@@ -68,13 +68,13 @@ internal class DraftAngle : ModifyShape
         _modification = new DraftModification(s);
     }
 
-    /// <summary>Kerf (decision 86407): whether the joints of sides in bands keep to their planes; set before <see cref="Add"/>.</summary>
+    /// <summary>Kerf (decision 3920): whether the joints of sides in bands keep to their planes; set before <see cref="Add"/>.</summary>
     internal bool KeepsJoints { get => this.Draft().KeepsJoints; set => this.Draft().KeepsJoints = value; }
 
-    /// <summary>Kerf (decision 86407): whether the shape has joints between bands.</summary>
+    /// <summary>Kerf (decision 3920): whether the shape has joints between bands.</summary>
     internal bool HasJoints => this.Draft().HasJoints;
 
-    /// <summary>Kerf (decision 88302): the faces added and their tangent neighbours, with the surfaces they are turned onto, before anything is built.</summary>
+    /// <summary>Kerf (decision 3924): the faces added and their tangent neighbours, with the surfaces they are turned onto, before anything is built.</summary>
     internal List<(Face Face, Surface Surface)> Turned() => this.Draft().Turned();
 
     private DraftModification Draft() => (DraftModification)_modification!;
@@ -237,7 +237,7 @@ internal class DraftAngle : ModifyShape
     /// <summary>
     /// What the face, edge or vertex <paramref name="s"/> was rebuilt into. A face given a new surface isn't here but in
     /// <see cref="InternalGenerated"/>, as in OCCT. Kerf: OCCT answers for faces only and says nothing of edges and vertices,
-    /// though its modifier holds where each went (decision 74002).
+    /// though its modifier holds where each went (decision 3895).
     /// </summary>
     internal override NCollection_List<Shape> InternalModified(in Shape s)
     {
@@ -261,7 +261,7 @@ internal class DraftAngle : ModifyShape
 
     /// <summary>
     /// True if the face, edge or vertex <paramref name="s"/> of the shape is in the result in no form (an edge past a seam
-    /// that <see cref="CorrectWires"/> dropped). Kerf: OCCT leaves the base's answer, which is always false (decision 74002).
+    /// that <see cref="CorrectWires"/> dropped). Kerf: OCCT leaves the base's answer, which is always false (decision 3895).
     /// </summary>
     public override bool IsDeleted(in Shape s)
     {

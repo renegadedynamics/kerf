@@ -2,7 +2,7 @@ namespace Kerf.Modeling;
 
 /// <summary>
 /// The way a body was swept, along a line or about an axis, and what of a piece of it can be reached from where it started without
-/// passing through anything (decision 81205): the rule by which an extrusion or a revolution up to a target, and a rib, stop.
+/// passing through anything (decision 4025): the rule by which an extrusion or a revolution up to a target, and a rib, stop.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -80,7 +80,7 @@ internal abstract class Flow
 
     /// <summary>
     /// Whether a free-form face that the way doesn't cross squarely all over was asked about: which way it crosses that is read at samples, every span of the face with
-    /// every peak refined, and no bound on what falls between them is proved (decision 87207).
+    /// every peak refined, and no bound on what falls between them is proved (decision 4046).
     /// </summary>
     internal bool Sampled { get; private set; }
 
@@ -158,7 +158,7 @@ internal abstract class Flow
             }
         }
 
-        // The kernel can't always divide a face that runs right round a rod askew (decision 81216). The body divided first, before the target is cut from
+        // The kernel can't always divide a face that runs right round a rod askew (decision 4036). The body divided first, before the target is cut from
         // it, leaves the same face in two
         ShapeList<Face> Again((Solid Body, IReadOnlyList<Shape> Solids) of)
         {
@@ -169,7 +169,7 @@ internal abstract class Flow
         }
     }
 
-    // Whether the way enters through any of a face, and whether it leaves through any (decision 81216). Never read from points spread over the face, which a
+    // Whether the way enters through any of a face, and whether it leaves through any (decision 4036). Never read from points spread over the face, which a
     // strip narrower than their spacing falls between
     private (bool Enters, bool Leaves) Sides(Face face)
     {
@@ -222,7 +222,7 @@ internal abstract class Flow
         var spans = DenseMeasure.SurfaceSpans.Of(face);
         var (u0, u1, v0, v1) = face.ParameterRange();
         // How squarely the way crosses the face at a point of it, more than zero where it leaves; zero, which says nothing, where the face has no normal: at the
-        // pole of a dome or bowl, or a cone's tip. The points round it speak for it (decision 87201)
+        // pole of a dome or bowl, or a cone's tip. The points round it speak for it (decision 4040)
         var surface = face.ToSurface().ValueOrFailure();
         double Along(Point3D p, double u, double v)
         {

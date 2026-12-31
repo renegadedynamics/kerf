@@ -424,7 +424,7 @@ internal static partial class PairNearest
     // parameters made of it isn't kept: the search over both leaves such a pair unsettled, at its distance
     private static bool IsSideUndecided(Element a, Element b) => a.IsSideUndecided || b.IsSideUndecided;
 
-    /// <summary>The points whose side of a trimmed face's boundary was worked out on this thread, for the tests (decision 84201).</summary>
+    /// <summary>The points whose side of a trimmed face's boundary was worked out on this thread, for the tests (decision 4106).</summary>
     [ThreadStatic]
     internal static int s_sidesClassified;
 
@@ -814,7 +814,7 @@ internal static partial class PairNearest
             return state;
         }
 
-        // Decision 84201: puts a point by for KnownOut and Side, which read the points classified before, without working
+        // Decision 4106: puts a point by for KnownOut and Side, which read the points classified before, without working
         // out its state, which they do only where the point is in the box they are asked about
         public void Defer(double u, double v)
         {

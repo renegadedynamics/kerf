@@ -1,6 +1,6 @@
 ### Fixed: parts far from the origin (lane FAR)
 
-- **Fixed, for parts far from the origin** (kernel decisions 83011 to 83019): parts made by `Add` and `Subtract` of parts
+- **Fixed, for parts far from the origin** (kernel decisions 3831 to 3838): parts made by `Add` and `Subtract` of parts
   placed 100 m off and more mesh again; a part's principal moments and `Bounds` are right however far off it was drawn;
   `IsValid` doesn't refuse a sound part placed kilometres off; and `ExportStep` keeps every digit of its coordinates.
 - **New warning, `exchange.precision-lost`:** `ExportStl` and `ExportThreeMf` say when a part is so far off, or its

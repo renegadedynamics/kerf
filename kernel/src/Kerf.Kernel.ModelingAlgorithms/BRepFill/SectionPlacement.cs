@@ -81,7 +81,7 @@ internal sealed class SectionPlacement
 
     //=================================================================================================
 
-    // Kerf (decision 84601): whether a section where two sides of the path meet goes to the one it is squarer to, for sweeps
+    // Kerf (decision 4137): whether a section where two sides of the path meet goes to the one it is squarer to, for sweeps
     // that treat corners (PipeShell). A pipe carries its section round rigidly and comes out the same from either side, to
     // the last digits, in which it stays as OCCT has it
     private readonly bool _toSquarerSide;
@@ -205,7 +205,7 @@ internal sealed class SectionPlacement
             throw new ConstructionErrorException("Interval is not found");
         }
 
-        // Kerf (decision 84601): the point where a closed path begins is where it ends too, so a section there lies on
+        // Kerf (decision 4137): the point where a closed path begins is where it ends too, so a section there lies on
         // the first edge and on the last, as one at any other corner lies on two. OCCT took whichever end the
         // round-off of the search left nearer: the last edge, along which a section square to the first lies flat. Its choice
         // is measured first and stands unless the section is square to the other or lies along the one found, so that what was right
@@ -275,7 +275,7 @@ internal sealed class SectionPlacement
                 }
                 sectionPlacement.Perform(SearchParam(_law, lawIndex2, aVertex), global::Kerf.Engine.Foundation.Precision.Confusion());
             }
-            // Kerf (decision 84601): squarer to the second edge by more than round-off, or a section as square to both
+            // Kerf (decision 4137): squarer to the second edge by more than round-off, or a section as square to both
             // (in the plane that halves the corner) went to either by where the part stood. The least angle that counts
             // is the one that moves the section's farthest point by the confusion tolerance
             double least = _toSquarerSide ? global::Kerf.Engine.Foundation.Precision.Confusion() / sectionPlacement.HalfDiagonal : 0;

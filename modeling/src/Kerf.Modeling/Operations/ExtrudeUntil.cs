@@ -2,10 +2,10 @@ using System.Globalization;
 
 namespace Kerf.Modeling;
 
-/// <summary>An extrusion of a face up to a target, stopping at the first or last face each part of it meets (decisions 81213, 81214 and 81219).</summary>
+/// <summary>An extrusion of a face up to a target, stopping at the first or last face each part of it meets (decisions 4033, 4034 and 4039).</summary>
 internal static class ExtrudeUntil
 {
-    // The profile extruded up to the target: each part of it to the first (or last) face it meets (decision 81213). endOffset: how far past
+    // The profile extruded up to the target: each part of it to the first (or last) face it meets (decision 4033). endOffset: how far past
     // the surface reached to end, along the extrusion (negative short of it). extend: where the target covers only part of the profile, end on the
     // face reached carried on past its edges; where it covers all of it, that changes nothing. Several solids where the parts only meet along a line
     internal static Shape Of(Face profile, Shape target, Vector3D direction, Until until, double endOffset = 0, bool extend = false)
@@ -39,7 +39,7 @@ internal static class ExtrudeUntil
             var extrusion = Failures.Doing(() => "extrude", () => (Solid)TopoUtil.Extrude(profile, direction * maxDimension));
             limit = SurfaceLimiting(extrusion, target, profile, until, others);
             reached = PieceStoppedAt(extrusion, limit.AsShape(), profile, out var parts);
-            // The surface parts the extrusion, so its pieces are the whole of it, and valid (decision 87202)
+            // The surface parts the extrusion, so its pieces are the whole of it, and valid (decision 4041)
             if (Math.Abs(parts.Sum(p => p.Volume) - extrusion.Volume) > 1e-7 * (extrusion.Volume + extrusion.Area) || !reached.Value.IsValid)
                 reached = null;
             else if (endOffset == 0 && Plainly(reached.Value, parts, extrusion.Volume))
@@ -305,7 +305,7 @@ internal static class ExtrudeUntil
             throw Failures.Expected(ModelingDiagnostics.ExtentNotReached, "The profile meets both sides of one round surface of the target, so which to carry on isn't told. Give something that covers the whole profile.", shapes: target);
         return (met[0], [leaving[0]]);
 
-        // A face the way crosses only one way, as a groove's or half a rod's, is itself the side to carry on (decision 87203)
+        // A face the way crosses only one way, as a groove's or half a rod's, is itself the side to carry on (decision 4042)
         bool[] Both(Face face) => face.TryGetPlane(out _) || !CarriesOn(face) ? [false]
             : flow.Through(face) is var way && way.Enters != way.Leaves ? [Outward(face) == way.Leaves] : [last, !last];
 

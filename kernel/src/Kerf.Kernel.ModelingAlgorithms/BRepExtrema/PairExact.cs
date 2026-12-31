@@ -229,7 +229,7 @@ internal static partial class PairNearest
         return state is Containment.In or Containment.On;
     }
 
-    // Decision 84201: a foot whose side makes no difference here, left unclassified; the element remembers it (Defer)
+    // Decision 4106: a foot whose side makes no difference here, left unclassified; the element remembers it (Defer)
     private static void PutBy(Element x, double u, double v)
     {
         if (!x.RemembersAll)
@@ -387,7 +387,7 @@ internal static partial class PairNearest
             return along;
         }
 
-        // Two cylinders whose axes cross, by where their sides can be nearest at all (decision 84205). What the searches below
+        // Two cylinders whose axes cross, by where their sides can be nearest at all (decision 4110). What the searches below
         // prove stands as it is: the form is taken where they prove nothing, and lets them put their classifying by. It asks
         // elements of its own, so that nothing it asks tells in what the searches keep
         double within = along?.Distance ?? limit;
@@ -582,7 +582,7 @@ internal static partial class PairNearest
     // f(q(u, v)), bounded below to first order by the tube's speeds (|q_u| <= Su, |q_v| <= Sv) and, where the other's
     // distance has a Bending K, to second order by f + grad·e - (K (Su hu + Sv hv)^2 + |q''| bound) / 2. A point inside
     // the tube's face whose foot is inside the other's is a pair
-    // Where a closed form shows no pair inside both nearer than the limit (noneInside, decision 84205), the points that are
+    // Where a closed form shows no pair inside both nearer than the limit (noneInside, decision 4110), the points that are
     // nearer are taken to be off one of the faces and put by unclassified. A search that proves the pair then classifies them
     // all, as it would have on the way, and is made again, classifying, should one be inside both after all; one that proves
     // nothing has no use for them, as the form stands in its place
@@ -1045,7 +1045,7 @@ internal static partial class PairNearest
 
     // The distance from a point to an element: in closed form for an analytic one; for a plane face, the face's own (its
     // foot if inside it, else its nearest boundary point), which an edge against it needs to be settled. Inside is null where
-    // it hasn't been asked: the caller asks only for a foot that would be taken, else puts it by (decision 84201)
+    // it hasn't been asked: the caller asks only for a foot that would be taken, else puts it by (decision 4106)
     private static (double Distance, Point3D? Foot, double U, double V, bool? Inside)? To(Element x, in Point3D p, PlaneFace? plane,
                                                                                         bool whole = false)
     {
@@ -1262,7 +1262,7 @@ internal static partial class PairNearest
             bool offTube = inside == true && onTube is { } side && core.Radius != 0 && core.Owner.IsNatural && !Inside(core.Owner, side.U, side.V);
             bool pair = !offTube && onTube is { } at && f >= -tolerance
                         && (core.Radius == 0 || Closest(core.Owner, at.Point) is { } back && back.Distance <= tolerance);
-            // The sides last, as they cost the most (decision 84201). The tube's point is put by only where the other's is
+            // The sides last, as they cost the most (decision 4106). The tube's point is put by only where the other's is
             // inside, as it was classified only there: until the tube's face remembers all it is to, that is asked
             bool asked = pair || (onTube is not null && core.Radius != 0 && !core.Owner.RemembersAll);
             if (!asked && inside is null)
@@ -1587,7 +1587,7 @@ internal static partial class PairNearest
                            Floor: Bound.Of(!within || fa is not null ? best - tolerance : Math.Min(best - tolerance, Math.Max(0, lower))));
     }
 
-    // Decision 84205: two cylinders whose axes aren't parallel. A nearest pair inside both faces, apart, is square to both
+    // Decision 4110: two cylinders whose axes aren't parallel. A nearest pair inside both faces, apart, is square to both
     // sides, so its line meets both axes and is square to them: the axes' common perpendicular, where each side has two
     // points. A pair that touches inside both is on the curve the whole sides cross in. A piece of that curve either leaves
     // one of the faces, through its boundary, which is measured apart, or is inside both all round. The thinner cylinder's

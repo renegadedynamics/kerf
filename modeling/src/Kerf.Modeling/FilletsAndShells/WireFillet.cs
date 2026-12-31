@@ -174,7 +174,7 @@ internal static class WireFillet
     }
 
     /// <summary>
-    /// A closed edge (the whole of its wire) with the corner at its seam rounded (decision 84506): the edge is cut at the middle
+    /// A closed edge (the whole of its wire) with the corner at its seam rounded (decision 3774): the edge is cut at the middle
     /// of its length, the corner between the halves filleted as any corner is, and the halves, trimmed, made one edge
     /// again on the same curve, so what comes back is that edge trimmed and the arc.
     /// </summary>
@@ -486,7 +486,7 @@ internal static class WireFillet
     /// <summary>
     /// The fillet from the Geom2dGcc_Circ2d2TanRad tangent-arc solver, or null where there is none, <paramref name="none"/>
     /// then saying why. A corner's fillet is where a circle that grows from the corner, touching both edges, comes to the
-    /// radius (decision 84508). So its arc runs on from one edge to the other as the wire does; goes no further than half
+    /// radius (decision 3776). So its arc runs on from one edge to the other as the wire does; goes no further than half
     /// a turn, past which such a circle is shrinking again and met the radius nearer the corner; and has nothing of the edges it
     /// cuts away inside its circle, which couldn't have grown through them. Of several, the one nearest the corner if it is
     /// one of these, or else the one that cuts least away.

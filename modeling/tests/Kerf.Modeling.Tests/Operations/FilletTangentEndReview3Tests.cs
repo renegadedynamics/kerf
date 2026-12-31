@@ -4,7 +4,7 @@ using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests.Operations;
 
-/// <summary>The third review of lane RCF: what the check of the faces within a blend's reach (decision 88711) still lets through. Both are older than the lane.</summary>
+/// <summary>The third review of lane RCF: what the check of the faces within a blend's reach (decision 4071) still lets through. Both are older than the lane.</summary>
 public class FilletTangentEndReview3Tests
 {
     private static Part Block(double x0, double y0, double z0, double x1, double y1, double z1) =>

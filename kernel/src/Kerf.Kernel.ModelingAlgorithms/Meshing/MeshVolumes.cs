@@ -36,8 +36,8 @@ internal static class MeshVolumes
 
     /// <summary>A closed solid's mesh, read while the meshes are on the faces: its place among the shape's solids, its
     /// signed volume and its area, the sum of each face's area times the deflection it was meshed to, how many
-    /// sides of its triangles have no other beside them (0 for a closed mesh: decision 84406), and that sum again with the deflection
-    /// each face's edges raised its own to where they did (decision 88206).</summary>
+    /// sides of its triangles have no other beside them (0 for a closed mesh: decision 3954), and that sum again with the deflection
+    /// each face's edges raised its own to where they did (decision 3800).</summary>
     internal readonly record struct SolidMesh(int Index, double Volume, double Area, double AreaTimesDeflection, int OpenSides = 0, double AreaTimesRaised = 0);
 
     /// <summary>
@@ -187,7 +187,7 @@ internal static class MeshVolumes
 
     /// <summary>
     /// The warning (<see cref="MeshDiagnostics.Open"/>) for a closed solid whose mesh is open: its faces, though all have
-    /// triangles, leave a gap between them or a hole in one (decision 84406). A solid that is itself open was left out by <see cref="Read"/>.
+    /// triangles, leave a gap between them or a hole in one (decision 3954). A solid that is itself open was left out by <see cref="Read"/>.
     /// </summary>
     private static Diagnostic OpenWarning(in Shape solid, in SolidMesh mesh, int count, string? part)
     {
@@ -262,7 +262,7 @@ internal static class MeshVolumes
     private const double MismatchRoom = 1.5;
 
     /// <summary>
-    /// The solid's volume where its mesh holds more or less than a mesh within its deflection could (decision 88206), or null:
+    /// The solid's volume where its mesh holds more or less than a mesh within its deflection could (decision 3800), or null:
     /// off by more than half as much again as the mesh's area times the deflection. The mesh is then off its faces somewhere, or the
     /// solid's volume isn't what its faces enclose (a face folded over, or lying in the solid). A coarse volume's doubt is allowed
     /// for, and one that says so is measured again, finely, before anything is said; so no solid whose mesh is right pays for that.

@@ -40,7 +40,7 @@ internal interface IToolPolyhedron<Polyhedron>
     static abstract NCollection_HArray1<Box> ComponentsBounding(in Polyhedron polyh);
 
     /// <summary>
-    /// Kerf (decision 84203): the triangles' boxes sorted in the polyhedron's, which a polyhedron met by several polygons may
+    /// Kerf (decision 4108): the triangles' boxes sorted in the polyhedron's, which a polyhedron met by several polygons may
     /// keep; the list its Compare gives is read before the next Compare.
     /// </summary>
     static abstract BoundSortBox SortedBoxes(in Polyhedron polyh);

@@ -30,7 +30,7 @@ namespace Kerf.Engine.Meshing;
 /// An extrusion's S_u and S_uu are its curve's, S_v its direction, the others nothing. A revolution's S_v and S_vv are its
 /// curve's, S_u and S_uu its distance from the axis, which is convex along the curve so at most its poles' furthest (a
 /// line's furthest end of the box), and S_uv the axis crossed with its curve's first derivative, so the size of that
-/// derivative's part square to the axis: nothing on a cylinder (decision 84403).
+/// derivative's part square to the axis: nothing on a cylinder (decision 3951).
 /// </para>
 /// </remarks>
 internal sealed class PoleBounds

@@ -1,6 +1,6 @@
 ### Added: curvature-continuous fillets (lane FSH)
 
-- **Added: `ModelFilletOptions.Section`** (kernel decisions 195401 to 195406): with `FilletSection.Curvature`, `Fillet` gives a round
+- **Added: `ModelFilletOptions.Section`** (kernel decisions 3861 to 3866): with `FilletSection.Curvature`, `Fillet` gives a round
   that leaves each face with that face's own curvature (G2), so reflections cross the join without a kink. The default is circular,
   and a fillet that doesn't ask is unchanged.
 - **The radius means the same as before**: that of the ball whose contacts the round runs between. It isn't the section's own radius,

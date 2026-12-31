@@ -9,7 +9,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Issues 242, 243, 244 and 248 (decisions 84801 to 84804): round shapes whose crossing was missed, with nothing said. One is
+/// Issues 242, 243, 244 and 248 (decisions 3778 to 3781): round shapes whose crossing was missed, with nothing said. One is
 /// right now; the others are right or refused. What each should hold is counted by points, without Kerf.
 /// </summary>
 public class CrossingIssueTests

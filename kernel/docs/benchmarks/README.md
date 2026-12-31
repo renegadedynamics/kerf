@@ -52,6 +52,6 @@ python kernel/tools/perf-summary.py bento recalc
 
 For a release, in the same quiet window: the tests that only time things, one after another, in Release. They are marked
 `[TimingFact]` or `[TimingTheory]` with `[Trait("Category", "Timing")]`, and every other run skips them, as their figures
-mean little beside other work (decision 71003). It prints the figures, keeps a log for each project in
+mean little beside other work (decision 4127). It prints the figures, keeps a log for each project in
 `KERF_WORK/timings-<date>/`, and exits 1 if a test fails or if the number that ran isn't the number marked in the source.
 Compare the figures by eye with the last release's: no time is asserted.

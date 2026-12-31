@@ -3,7 +3,7 @@
 namespace Kerf.Engine.Exchange.Step.Data;
 
 /// <summary>
-/// For tests (decision 83019): while a scope is open, the execution flow's STEP writers write a real of 100,000 or more in
+/// For tests (decision 3838): while a scope is open, the execution flow's STEP writers write a real of 100,000 or more in
 /// 13 digits, as OCCT 8.0.1 does, so that the native recordings of files with such coordinates can be compared bit for bit.
 /// The setting flows as <c>NativeHealingAtPoles</c>'s does (an <see cref="AsyncLocal{T}"/>), so tests running in parallel
 /// don't affect each other. Never opened outside a test.

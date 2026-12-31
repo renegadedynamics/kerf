@@ -123,7 +123,7 @@ internal static class MassPropertiesBuilder
 
     private static Point3D RoughBaryCenter(in Shape s) => RoughBaryCenter(s, out _);
 
-    // Kerf (decision 83013): the point a shape's properties are summed about. OCCT sums them about the origin of the shape's
+    // Kerf (decision 3833): the point a shape's properties are summed about. OCCT sums them about the origin of the shape's
     // placement, however far off, and takes the central moments from the difference of two figures as large as the distance
     // squared: a part of 30 mm baked 1 km off had its principal moments 1e-5 out, and 100 km off by 8%. The public measures
     // (aboutMiddle) sum about the middle of the shape's vertices, which its faces are integrated about already. The engine's
@@ -211,7 +211,7 @@ internal static class MassPropertiesBuilder
     /// <param name="useTriangulation">Measure edges with a polygon on the polygon.</param>
     /// <param name="settled">Halve each curve's spans until its length settles, rather than OCCT's fixed Gauss points (decision 1768).</param>
     /// <param name="aboutMiddle">Sum about the middle of the shape's vertices wherever it is, as the public measures do; otherwise only for
-    /// a shape far from its placement's origin (decision 83013).</param>
+    /// a shape far from its placement's origin (decision 3833).</param>
     public static void LinearProperties(in Shape s,
                                         Properties lProps,
                                         bool skipShared = false,
@@ -386,7 +386,7 @@ internal static class MassPropertiesBuilder
     /// <param name="closeGaps">Close each gap the faces' boundaries have inside a vertex's tolerance, in their parameters
     /// (<see cref="GapClosures"/>; Kerf, decision 2257). OCCT doesn't.</param>
     /// <param name="aboutMiddle">Sum about the middle of the shape's vertices wherever it is, as the public measures do; otherwise only for
-    /// a shape far from its placement's origin (decision 83013).</param>
+    /// a shape far from its placement's origin (decision 3833).</param>
     public static void SurfaceProperties(in Shape s,
                                          Properties sProps,
                                          bool skipShared = false,
@@ -424,7 +424,7 @@ internal static class MassPropertiesBuilder
     /// is infinite where nothing confirmed a face.</param>
     /// <param name="useTriangulation">Measure faces that carry a mesh on the mesh, the others as the rest says.</param>
     /// <param name="aboutMiddle">Sum about the middle of the shape's vertices wherever it is, as the public measures do; otherwise only for
-    /// a shape far from its placement's origin (decision 83013).</param>
+    /// a shape far from its placement's origin (decision 3833).</param>
     /// <returns>The largest relative error reached by a face.</returns>
     public static double SurfaceProperties(in Shape s, Properties sProps, double eps, bool skipShared = false, bool massOnly = false,
                                            bool closeGaps = false, bool confirm = false, bool useTriangulation = false, bool aboutMiddle = false)
@@ -762,7 +762,7 @@ internal static class MassPropertiesBuilder
     private const int ConfirmLevels = 4;
 
     /// <summary>How many times its own precision a finer integration that disagrees may miss by and the search still go on to the
-    /// next (decision 87503): an estimate of 1.02e-7 at 1e-7 isn't one stopped at its limit of subdivisions.</summary>
+    /// next (decision 3997): an estimate of 1.02e-7 at 1e-7 isn't one stopped at its limit of subdivisions.</summary>
     private const double NarrowMiss = 2;
 
     /// <summary>The finest precision a face is confirmed to: a tolerance below it is confirmed to it (decision 2456). Swept faces'
@@ -804,7 +804,7 @@ internal static class MassPropertiesBuilder
                 allowed = Math.Max(allowed, confirmed * Scale());
             }
 
-            // Kerf (decision 87503): two that both stopped at their limit of subdivisions agree because they are the same figure,
+            // Kerf (decision 3997): two that both stopped at their limit of subdivisions agree because they are the same figure,
             // so after a miss only one that reached its own precision confirms
             bool agree = diff <= allowed && (!missed || fineError <= level);
             if (agree && !massOnly)
@@ -1114,7 +1114,7 @@ internal static class MassPropertiesBuilder
     /// <param name="closeGaps">Close each gap the faces' boundaries have inside a vertex's tolerance, in their parameters
     /// (<see cref="GapClosures"/>; Kerf, decision 2257). OCCT doesn't.</param>
     /// <param name="aboutMiddle">Sum about the middle of the shape's vertices wherever it is, as the public measures do; otherwise only for
-    /// a shape far from its placement's origin (decision 83013).</param>
+    /// a shape far from its placement's origin (decision 3833).</param>
     public static void VolumeProperties(in Shape s,
                                         Properties vProps,
                                         bool onlyClosed = false,
@@ -1178,7 +1178,7 @@ internal static class MassPropertiesBuilder
     /// is infinite where nothing confirmed a face.</param>
     /// <param name="useTriangulation">Measure faces that carry a mesh on the mesh, the others as the rest says.</param>
     /// <param name="aboutMiddle">Sum about the middle of the shape's vertices wherever it is, as the public measures do; otherwise only for
-    /// a shape far from its placement's origin (decision 83013).</param>
+    /// a shape far from its placement's origin (decision 3833).</param>
     /// <returns>The largest relative error reached by a face.</returns>
     public static double VolumeProperties(in Shape s,
                                           Properties vProps,

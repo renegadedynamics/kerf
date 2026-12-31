@@ -1263,7 +1263,7 @@ public class Helix : BaseEdgeObject
         if (!(Math.Abs(coneAngle.Degrees) < 90))
             throw new LayerArgumentOutOfRangeException(nameof(coneAngle), coneAngle,
                 $"A helix's cone angle must be between -90° and 90°, from the axis; it was {Formatting.Number(coneAngle.Degrees)}°.");
-        // A cone that narrows ends at its tip: past it the helix went on, on the cone's other side (decision 87602)
+        // A cone that narrows ends at its tip: past it the helix went on, on the cone's other side (decision 3753)
         if (coneAngle.Degrees < 0)
         {
             var most = radius / -Math.Tan(coneAngle.Degrees * Constants.DegToRad);
@@ -1726,7 +1726,7 @@ public class PolarLine : BaseEdgeObject
     {
         var (dir, a) = Direction(angle, direction);
         // A line straight up has no run to give, nor a level one a rise: rounding left about 1e-16 of it, and the line was
-        // 1e17 long (decision 87605)
+        // 1e17 long (decision 3756)
         if (lengthMode != LengthMode.Diagonal
             && !(Math.Abs(lengthMode == LengthMode.Horizontal ? Math.Cos(a * Constants.DegToRad) : Math.Sin(a * Constants.DegToRad)) > 1e-12))
         {

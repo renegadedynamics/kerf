@@ -116,7 +116,7 @@ internal sealed class TrimShellCorner
         }
     }
 
-    // Kerf (decision 84609): where the first try leaves the corner untrimmed, a second takes the ends of the legs' sections for
+    // Kerf (decision 4145): where the first try leaves the corner untrimmed, a second takes the ends of the legs' sections for
     // the same vertices from further apart (OCCT stopped at the first)
     private const double WiderFuzzy = 1.0e-5;
 
@@ -452,7 +452,7 @@ internal sealed class TrimShellCorner
                 throw new global::Kerf.Engine.Foundation.ConstructionErrorException(FormattableString.Invariant(
                     $"BRepFill_TrimShellCorner: at the corner near {Tool.Pnt(merged)} the profile's sides merged into one vertex of tolerance {Tool.Tolerance(merged):G3}, so the corner can't be trimmed; the profile is too thin there for the corner to be trimmed: round the spine's corner, or make the profile thicker there (the transformed transition sweeps it, but turns the section round the corner, so its volume there is wrong)"));
             }
-            // Kerf (decision 84605): the two faces share a straight edge between those vertices only where that is how the
+            // Kerf (decision 4141): the two faces share a straight edge between those vertices only where that is how the
             // section runs: along the corner's axis. OCCT gave it to every pair that met at both, so a side curving out
             // from the axis (a half disc's arc, its flat side on the axis) was cut off by its chord, which its own face doesn't
             // hold. Such a pair shares nothing, and is filled between as any other on the outside of the corner
@@ -463,7 +463,7 @@ internal sealed class TrimShellCorner
                                                 ShapeCasts.Vertex(commonVertices.Last())).InternalEdge();
                 bHasNewEdge = true;
 
-                // Kerf (decision 84608): it runs between vertices merged from the legs' own, so it may lie that far (some 1e-7
+                // Kerf (decision 4144): it runs between vertices merged from the legs' own, so it may lie that far (some 1e-7
                 // to 1e-6) off the two faces it bounds; it states that, where OCCT left it at 1e-7 and the faces were
                 // found invalid
                 double off = 0;
@@ -960,7 +960,7 @@ internal sealed class TrimShellCorner
 
     //=================================================================================================
 
-    // Kerf (decision 84608): the section between the two faces ends where the sides' edges meet at the corner. Where the
+    // Kerf (decision 4144): the section between the two faces ends where the sides' edges meet at the corner. Where the
     // section's edge starts on the corner's axis (a gutter or half disc with its flat side there, a circle with its seam
     // there) the intersection may stop some millionths short (at most 5e-6 in 1400 random sweeps), and gave its end a vertex of
     // its own, so no way was found from side to side, the corner was left untrimmed and the sweep failed. Such an end
@@ -1481,7 +1481,7 @@ internal sealed class TrimShellCorner
                 Tool.Range(ShapeCasts.Edge(e2), out f, out l);
                 bb.Range(newE2, apar2, l);
 
-                // Kerf (decision 84608): a vertex merged from several may state a last digit less than its distance to the
+                // Kerf (decision 4144): a vertex merged from several may state a last digit less than its distance to the
                 // edges it now ends (3.15700e-6 for 3.15706e-6), and the sweep was found invalid for that alone
                 double apart = Max(new EdgeCurveAdaptor(newE1).Value(apar1).DistanceTo(Tool.Pnt(commonVertex)),
                                    new EdgeCurveAdaptor(newE2).Value(apar2).DistanceTo(Tool.Pnt(commonVertex)));
@@ -1809,7 +1809,7 @@ internal sealed class TrimShellCorner
                                             in Face face,
                                             NCollection_List<Shape> orientedList)
     {
-        // Kerf (decision 84608): the ends already are the wanted vertices; this only tells which end is which, and one side of a
+        // Kerf (decision 4144): the ends already are the wanted vertices; this only tells which end is which, and one side of a
         // seam from the other. OCCT asked for each within its vertex's tolerance, which a vertex merged from several may
         // miss by twice that (1.7e-5 for 9e-6 at a turn of 8 degrees), and the corner was left untrimmed.
         // Where that fails it is asked again within four times that, and the vertex is then made to say so. Only of vertices merged
@@ -2438,7 +2438,7 @@ internal sealed class TrimShellCorner
                 }
                 else
                 {
-                    // Kerf (decision 84603): this section runs to the second u-edge, at the bound edge's end, so all of
+                    // Kerf (decision 4139): this section runs to the second u-edge, at the bound edge's end, so all of
                     // the bound edge after the section's start is cut away by it, however many vertices other faces left
                     // there. OCCT took only the stretch that ended at the u-edge's own vertex, and kept the pieces
                     // before it: strays that left the shell open (a gutter's bottom, where the other leg's inside

@@ -167,7 +167,7 @@ public class FilletLimitTests
     [InlineData(15)]
     public void A_radius_above_the_limit_goes_past_both_faces_and_says_what_the_limit_is(double radius)
     {
-        // The box within the round's circle, a depth at a time (kernel decision 88714)
+        // The box within the round's circle, a depth at a time (kernel decision 4074)
         var box = new Box(10, 10, 10);
         var made = Fillet(box, [At(box, 5, 5, 0)], radius).Value;
         const int steps = 200000;

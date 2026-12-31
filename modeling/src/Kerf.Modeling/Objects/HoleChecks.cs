@@ -2,7 +2,7 @@
 
 namespace Kerf.Modeling;
 
-/// <summary>What a hole's sizes must be, for the hole objects and the operations that cut holes alike (decision 87603).</summary>
+/// <summary>What a hole's sizes must be, for the hole objects and the operations that cut holes alike (decision 3754).</summary>
 internal static class HoleChecks
 {
     // Six figures, as a maker reads a size; and no minus sign on a zero
@@ -11,7 +11,7 @@ internal static class HoleChecks
     internal static ModelingException Refused(string message) => Failures.Expected(ModelingDiagnostics.HoleFailed, message);
 
     // What a counterbored and a countersunk hole can't be made of: the same for the operations and for the hole objects,
-    // which made a plain hole or one with its head the wrong way round (decision 87603)
+    // which made a plain hole or one with its head the wrong way round (decision 3754)
     internal static void CounterBore(double radius, double counterBoreRadius, double counterBoreDepth, double? depth)
     {
         Positive("radius", radius);

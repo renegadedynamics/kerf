@@ -11,7 +11,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepOffset;
 
-/// <summary>Review 2 of the drafts that go past what is beside them (decision 88302): what it found wrong at 1e7522163.</summary>
+/// <summary>Review 2 of the drafts that go past what is beside them (decision 3924): what it found wrong at 1e7522163.</summary>
 public class FacesThroughReview2Tests
 {
     private static Shape Box(double x0, double y0, double z0, double x1, double y1, double z1) => Solid.Box(new Point3D(x0, y0, z0), new Point3D(x1, y1, z1)).Value.Shape;

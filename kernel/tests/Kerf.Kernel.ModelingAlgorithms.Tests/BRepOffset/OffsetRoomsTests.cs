@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Hollows with several rooms (decisions 89303, 89306 and 89307): each room is there, or the hollow is refused, over a range of walls. The volumes are
+/// Hollows with several rooms (decisions 4088, 4089 and 3889): each room is there, or the hollow is refused, over a range of walls. The volumes are
 /// worked out from the sizes, not measured from Kerf.
 /// </summary>
 public class OffsetRoomsTests
@@ -198,7 +198,7 @@ public class OffsetRoomsTests
     }
 
     // Round joins, a slot 4 wide opened at one side, and so open: the far side's wall ends at the opening's plane, also where the wall is wider than the
-    // slot (decision 89308, the owner's ruling)
+    // slot (decision 3890, the owner's ruling)
     [Theory]
     [InlineData(3)]
     [InlineData(5)]
@@ -285,7 +285,7 @@ public class OffsetRoomsTests
     }
 
     // A kept face that lies above an opened one by less than the wall, on one side or all round: the round end of its wall would go on past the side between
-    // them and leave a strip beneath the opening, 1.2 to 59 mm³ more than is right in the first five (decision 89308). It is refused, and says where the strip is
+    // them and leave a strip beneath the opening, 1.2 to 59 mm³ more than is right in the first five (decision 3890). It is refused, and says where the strip is
     [Theory]
     [InlineData("step", 2.9, 3)]
     [InlineData("step", 4.8, 5)]
@@ -343,7 +343,7 @@ public class OffsetRoomsTests
     }
 
     // The face above slants down towards the opening, so its wall comes down further than it is thick, and beneath the opened floor where the side is higher than
-    // the wall too, by 0.01 to 361 mm³ here. A keyway's floor is clear from r - sqrt((r - t)² - (w / 2)²) deep on, a slope's from t / cos of its angle (decision 89308)
+    // the wall too, by 0.01 to 361 mm³ here. A keyway's floor is clear from r - sqrt((r - t)² - (w / 2)²) deep on, a slope's from t / cos of its angle (decision 3890)
     [Theory]
     [InlineData("key", 12, 6, 3, 3.3)]
     [InlineData("key", 12, 6, 3, 3.35)]
@@ -489,7 +489,7 @@ public class OffsetRoomsTests
     }
 
     // A round at the foot of a step, or along both edges of a slot's floor, runs on smoothly from the opened face. Its wall ends square to that face at the
-    // round's edge, as an opened face stays open (decision 89313). Rounded about the edge it held a quarter disc of the wall more, 169.646 mm³ here for a step
+    // round's edge, as an opened face stays open (decision 3888). Rounded about the edge it held a quarter disc of the wall more, 169.646 mm³ here for a step
     [Theory]
     [InlineData(false, 2.9, 0.4, 3, double.NaN)]
     [InlineData(false, 5, 0.4, 3, 12438.2910)]
@@ -556,7 +556,7 @@ public class OffsetRoomsTests
         Assert.Equal(volume, made.Value.Shape.IntegrateVolumeOrThrow(), 1e-3);
     }
 
-    // A round that falls away from the opened face has its wall straight in from its edge (decision 75003), and is no foot
+    // A round that falls away from the opened face has its wall straight in from its edge (decision 3998), and is no foot
     [Theory]
     [InlineData(1, 10121.5619)]
     [InlineData(3, 10070.0575)]
@@ -577,7 +577,7 @@ public class OffsetRoomsTests
     }
 
     // A block with a pocket whose floor slopes to a drain hole, and the floor and a side opened: the walls of the other sides end at the floor's own plane, run
-    // on, which isn't square to them. A sliver beneath a side's foot, a few hundredths thick, then has no wall, and that is right (decision 89306). The engine
+    // on, which isn't square to them. A sliver beneath a side's foot, a few hundredths thick, then has no wall, and that is right (decision 4089). The engine
     // makes it with one side and the floor named first. With the side named first, or the side across from it, it is refused, and said to be
     [Theory]
     [InlineData(3)]
@@ -630,7 +630,7 @@ public class OffsetRoomsTests
     }
 
     // A slot or pocket with a lip, its floor opened, 7 beneath the lip. What lies across the opening is several faces: a T-slot's two strips, the four
-    // corners of a cross, the ring about a round hole and about a square one. The floor stays open (decision 89308). The volumes are worked out by hand, those of
+    // corners of a cross, the ring about a round hole and about a square one. The floor stays open (decision 3890). The volumes are worked out by hand, those of
     // the cross as sums over sections. Four are refused still, as in 0.13.1, though a room remains beneath the floor and there is a right wall: the engine leaves
     // the offsets of faces out, and of the way by slabs nothing comes, or for the cross at 9 a wall 1.33 thick, which is told
     [Theory]
@@ -758,7 +758,7 @@ public class OffsetRoomsTests
     }
 
     // A boss over the brim of a pocket in a plate, all of it moved inwards. The rooms of the two are joined by a flat passage, twice the wall high, where the
-    // boss stands on the plate: every side of it is a wall run on past its face. It was lost and nothing said (decision 89309). Where the boss's room
+    // boss stands on the plate: every side of it is a wall run on past its face. It was lost and nothing said (decision 3892). Where the boss's room
     // lies wholly over the pocket's walls there is no passage, and what the engine makes is right: that is still made
     [Theory]
     [InlineData(6, 1, false)]

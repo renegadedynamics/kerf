@@ -14,7 +14,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// Curvature-continuous fillets (lane FSH, decisions 195401 to 195406). The volumes are closed forms of the section's own definition, integrated apart from Kerf
+/// Curvature-continuous fillets (lane FSH, decisions 3861 to 3866). The volumes are closed forms of the section's own definition, integrated apart from Kerf
 /// (Gauss-Legendre and tanh-sinh, the weight to 40 digits), and agree with SolidCore's recorded ones for the same shapes.
 /// </summary>
 public class CurvatureFilletTests
@@ -1520,7 +1520,7 @@ public class CurvatureFilletTests
         Built(both, Volume(both) + 2 * Math.PI * (10 * Area * 4 + Moment * 8), both.Fillet([foot], 2, Curved));
     }
 
-    /// <summary>A corner that ends at the rim of a rounded opening: the circular round is carried on to the rim and ends in a face of its own there (decision 88715), which this one doesn't read.</summary>
+    /// <summary>A corner that ends at the rim of a rounded opening: the circular round is carried on to the rim and ends in a face of its own there (decision 4075), which this one doesn't read.</summary>
     [Fact]
     public void A_corner_at_the_mouth_of_a_pocket_in_a_rounded_block_is_refused()
     {

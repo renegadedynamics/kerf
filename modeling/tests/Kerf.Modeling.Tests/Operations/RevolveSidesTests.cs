@@ -1,4 +1,4 @@
-// A revolution's two sides, and one up to a target (lane PFA, decision 81205). The profile is 5 to 10 from the axis and 4 high, so it
+// A revolution's two sides, and one up to a target (lane PFA, decision 4025). The profile is 5 to 10 from the axis and 4 high, so it
 // sweeps 150 for each radian; up to a plane x = c, its volume is 4 times the integral of r acos(c / r)
 using static Kerf.Modeling.Operations;
 using static Kerf.Modeling.Tests.Operations.PartFeatureWorlds;

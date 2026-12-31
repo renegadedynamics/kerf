@@ -52,7 +52,7 @@ internal class NodeInsertionMeshAlgo<RangeSplitter> : DelaunayBaseMeshAlgo
         {
             // Kerf: the triangulator can't always take the nodes about internal edges that meet at narrow angles. The face is
             // meshed with none inside their outline, as OCCT does: further from its surface, and said to be, but not lost
-            // (decision 84405)
+            // (decision 3953)
             _internalAsHoles = true;
             try
             {
@@ -121,7 +121,7 @@ internal class NodeInsertionMeshAlgo<RangeSplitter> : DelaunayBaseMeshAlgo
         {
             NCollection_Sequence<Point2D>? wire = wires[wireIt];
             // Kerf: a wire of internal edges only bounds nothing: taken as a hole, the nodes inside its outline were left out
-            // (decision 84405)
+            // (decision 3953)
             if (wire is not null && !wire.IsEmpty() && (_internalAsHoles || !IsInternal(dFace.GetWire(wireIt))))
             {
                 _classifier!.RegisterWire(wire,

@@ -15,17 +15,17 @@ using static Kerf.Engine.Fillets.Builder_0;
 
 namespace Kerf.Engine.Fillets;
 
-/// <summary>A corner filled with a patch that isn't what the ball leaves there (Kerf, decisions 86505 and 87301).</summary>
+/// <summary>A corner filled with a patch that isn't what the ball leaves there (Kerf, decisions 3843 and 3936).</summary>
 /// <param name="Corner">The corner, a vertex of the shape filleted.</param>
 /// <param name="SharpEdges">How many sharp edges meet there.</param>
 /// <param name="Rounds">How many of them are rounded.</param>
 /// <param name="Off">How far the balls that touch the patch are from resting on the faces round the corner: the most.</param>
 /// <param name="Radius">The smallest radius there.</param>
 /// <param name="Refused">Whether the fillet was refused for it.</param>
-/// <param name="Near">Whether it was refused, but is near enough to be kept and said where nothing better is built (decision 95903).</param>
+/// <param name="Near">Whether it was refused, but is near enough to be kept and said where nothing better is built (decision 4082).</param>
 internal readonly record struct PatchedCorner(Vertex Corner, int SharpEdges, int Rounds, double Off, double Radius, bool Refused, bool Near = false);
 
-// Kerf (decision 86505): the corners of two rounds that were filled with a patch, checked against the ball. Not a port.
+// Kerf (decision 3843): the corners of two rounds that were filled with a patch, checked against the ball. Not a port.
 internal partial class FilletBuilderBase
 {
     /// <summary>
@@ -35,40 +35,40 @@ internal partial class FilletBuilderBase
     private const double PatchOffBall = 0.05;
 
     /// <summary>
-    /// The same at a corner of more than three edges, where the fillet is built and the corner warned of (decision 87301).
+    /// The same at a corner of more than three edges, where the fillet is built and the corner warned of (decision 3936).
     /// </summary>
     private const double ManyEdgePatchOffBall = 0.01;
 
     /// <summary>
-    /// The same where the corner should be the mitre: a patch never is one, and between faces that turn little it measures nearer than it is (decision 87309).
+    /// The same where the corner should be the mitre: a patch never is one, and between faces that turn little it measures nearer than it is (decision 3944).
     /// </summary>
     private const double PatchForMitre = 1e-4;
 
     /// <summary>
-    /// How far off a patch at a corner of three edges may be and be kept, with a warning, where nothing better is built (decision 95903).
+    /// How far off a patch at a corner of three edges may be and be kept, with a warning, where nothing better is built (decision 4082).
     /// </summary>
     private const double PatchKeptOffBall = 0.1;
 
     /// <summary>Whether patches at corners of three edges are kept between <see cref="PatchOffBall"/> and <see cref="PatchKeptOffBall"/>, each noted
-    /// for a warning: asked for once everything else has failed (decision 95903).</summary>
+    /// for a warning: asked for once everything else has failed (decision 4082).</summary>
     internal bool KeepsNearPatches { get; set; }
 
-    /// <summary>Whether the last <see cref="Compute"/> was refused for nothing but patches near enough to be kept (decision 95903).</summary>
+    /// <summary>Whether the last <see cref="Compute"/> was refused for nothing but patches near enough to be kept (decision 4082).</summary>
     internal bool OnlyNearPatches => _patchesOff.Exists(static p => p.Refused) && _patchesOff.TrueForAll(static p => !p.Refused || p.Near)
                                      && _badstripes.IsEmpty() && _badvertices.Extent() == _patchesOff.Count(static p => p.Refused);
 
     private readonly List<PatchedCorner> _patchesOff = [];
     private bool _patchesMended; // whether a mitre was mended before the patches were judged
 
-    // Corners where two rounds meet round an edge that turns the other way and the mitre OCCT wants there wasn't found (decision 87311)
+    // Corners where two rounds meet round an edge that turns the other way and the mitre OCCT wants there wasn't found (decision 3946)
     private readonly List<Vertex> _patchedPivots = [];
 
     /// <summary>The corners where two rounds meet round an edge that turns the other way, filled with a patch: the ball turns on that edge
-    /// from one round to the other, and the patch has been checked against it (decision 87311).</summary>
+    /// from one round to the other, and the patch has been checked against it (decision 3946).</summary>
     internal IReadOnlyList<Vertex> PatchedPivots => _patchedPivots;
 
     /// <summary>Each vertex that was given a surface of its own by the last <see cref="Compute"/>, with the edges blended there: those of every
-    /// blend that ends at it or runs through it (decision 95101).</summary>
+    /// blend that ends at it or runs through it (decision 3961).</summary>
     internal IEnumerable<(Vertex At, List<Edge> Blended)> PatchedVertices()
     {
         for (int j = 1; j <= _vDataMap.Extent(); j++)
@@ -92,12 +92,12 @@ internal partial class FilletBuilderBase
 
     private List<Edge> EdgesAt(Vertex corner) => Distinct<Edge>(_veMap[corner], static s => ShapeCasts.Edge(s));
 
-    // Corners of three edges whose mitre wasn't found, filled with a patch that isn't kept unless the ball vouches for it (decision 195901)
+    // Corners of three edges whose mitre wasn't found, filled with a patch that isn't kept unless the ball vouches for it (decision 4080)
     private readonly List<Vertex> _missedMitres = [];
 
-    // A mitre that couldn't be found (decision 86502) mostly leaves a patch that stands off both rounds, but not always: where the third edge
+    // A mitre that couldn't be found (decision 3840) mostly leaves a patch that stands off both rounds, but not always: where the third edge
     // hardly turns, as between two strips of a loft, patch and mitre are one but for what the ball can't tell; and round an edge that turns the
-    // other way the ball turns on that edge, and the mitre isn't its skin (decision 87311). So a corner of three edges is filled and the patch
+    // other way the ball turns on that edge, and the mitre isn't its skin (decision 3946). So a corner of three edges is filled and the patch
     // checked at the end, and refused with its reason where it is off. Others are refused here
     private protected bool RefuseMissedMitre(int index)
     {
@@ -119,7 +119,7 @@ internal partial class FilletBuilderBase
         return false;
     }
 
-    /// <summary>Whether a corner that OCCT fills with a plate fails instead, which costs next to nothing (decision 87302).</summary>
+    /// <summary>Whether a corner that OCCT fills with a plate fails instead, which costs next to nothing (decision 3937).</summary>
     internal bool StopAtPlates { get; set; }
 
     /// <summary>The corners the last <see cref="Compute"/> filled with a patch that is off the ball.</summary>
@@ -130,8 +130,8 @@ internal partial class FilletBuilderBase
     // patch isn't so, the corner is one that couldn't be built, and is refused as such. Where the edges differ the patch joins a
     // convex round to a concave one, or goes round an edge, and where three rounds or more meet it can be a blend between them:
     // those aren't checked. Where more than three edges meet OCCT blends the rounds too, and nearly every such patch is off the
-    // ball: those fillets are built, and each such corner noted for a warning (decision 87301); but where two rounds meet and a mitre
-    // was mended, without which the fillet wasn't built, it is refused (decision 86508)
+    // ball: those fillets are built, and each such corner noted for a warning (decision 3936); but where two rounds meet and a mitre
+    // was mended, without which the fillet wasn't built, it is refused (decision 3846)
     private void RefusePatchesOffTheBall()
     {
         bool mended = _patchesMended = _miterMended;
@@ -222,13 +222,13 @@ internal partial class FilletBuilderBase
             }
             else if (missed && !_patchedPivots.Exists(p => p.IsSame(corner)))
             {
-                // A patch in the mitre's place is said to be there however near it measures, as at a corner of more edges (decision 87309)
+                // A patch in the mitre's place is said to be there however near it measures, as at a corner of more edges (decision 3944)
                 _patchesOff.Add(new PatchedCorner(corner, sharp, _vDataMap[j].Extent(), worst * radii.Min(), radii.Min(), false));
             }
         }
 
         // Built with such a patch the fillet leaves none unsaid, nor a figure from normals, which say more than the patch is off mostly and now and
-        // then less: each is measured where it lies, those too that the normals pass or that aren't asked above (decision 95903)
+        // then less: each is measured where it lies, those too that the normals pass or that aren't asked above (decision 4082)
         for (int j = 1; KeepsNearPatches && _done && j <= _vDataMap.Extent(); j++)
         {
             Vertex corner = _vDataMap.FindKey(j);
@@ -262,7 +262,7 @@ internal partial class FilletBuilderBase
 
     /// <summary>
     /// After a <see cref="Compute"/> refused for near patches alone (<see cref="OnlyNearPatches"/>), what one with <see cref="KeepsNearPatches"/> does: the
-    /// patches were judged last of all, once the part was put together, so they are judged again and the rest stands (decision 95903).
+    /// patches were judged last of all, once the part was put together, so they are judged again and the rest stands (decision 4082).
     /// </summary>
     internal void KeepNearPatches()
     {
@@ -285,7 +285,7 @@ internal partial class FilletBuilderBase
         _done = false;
     }
 
-    // Where the part can't be put together round such a patch the engine throws, and says nothing: the corners do (decision 195901)
+    // Where the part can't be put together round such a patch the engine throws, and says nothing: the corners do (decision 4080)
     private void RefuseMissedMitres()
     {
         _patchesOff.Clear();
@@ -296,7 +296,7 @@ internal partial class FilletBuilderBase
     }
 
     // The corners where a chain of rounds ends and nothing was made that closes it, though none said so: its end has no point there. Putting the
-    // part together throws then, and says nothing: the corners do (decision 95904)
+    // part together throws then, and says nothing: the corners do (decision 4083)
     private bool RefuseOpenEnds()
     {
         List<Vertex> open = [];
@@ -326,7 +326,7 @@ internal partial class FilletBuilderBase
     }
 
     // A patch at a corner of more than three edges, measured: noted where it's off the ball by more than a hundredth of the radius
-    // (decision 87301). Every surface made for a corner is asked, so that what was built exactly passes
+    // (decision 3936). Every surface made for a corner is asked, so that what was built exactly passes
     private PatchedCorner? NoteManyEdgePatch(Vertex corner, NCollection_List<Stripe> stripes, int sharp)
     {
         List<double> radii = [];
@@ -359,7 +359,7 @@ internal partial class FilletBuilderBase
         // The ball of each round rests on the two faces beside its own edge. Where every edge is rounded by one radius a ball may also roll
         // from one round to the next, on two faces that don't meet in an edge, but not on the two beside an edge left sharp. Otherwise the
         // corner should be the mitre, which a patch never is, so that one in its place is said to be there however near it measures: between
-        // faces that turn little, a patch 0.05 of the radius off measured under 0.01 (decision 87309)
+        // faces that turn little, a patch 0.05 of the radius off measured under 0.01 (decision 3944)
         bool ball = rounded.Count >= sharp && radii.Max() - radii.Min() < Tolerances.Linear;
         double passed = ball || rounded.Count < 2 ? ManyEdgePatchOffBall : PatchForMitre;
         if (rounded.Count > 2 && ball)
@@ -619,7 +619,7 @@ internal partial class FilletBuilderBase
     }
 
     // How far the patches at a corner are from the skin the balls leave there: at points of each, the distance to the nearest centre a ball can
-    // have clear of the faces, less its radius; the most, as a share of the radius, or infinite where no ball is found (decision 95903). The
+    // have clear of the faces, less its radius; the most, as a share of the radius, or infinite where no ball is found (decision 4082). The
     // balls are those of each round, of which the one that reaches least tells, or where the radii are one those clear of every face there
     private double OffInPlace(List<(Face One, Face Two, double Radius)> rests, Vertex corner, FaceDistances distances)
     {

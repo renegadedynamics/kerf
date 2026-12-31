@@ -141,7 +141,7 @@ public class ChamferBendTests
         Edge arc = clipped.AllEdges().First(e => new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle && e.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9));
         Assert.True(clipped.Chamfer([arc], 9).IsSuccess);
 
-        // The part is 10 high, and just under 10 builds, though 10 itself doesn't. 12, where the arc closes on the top, was said till 89624, and doesn't build either
+        // The part is 10 high, and just under 10 builds, though 10 itself doesn't. 12, where the arc closes on the top, was said till 3822, and doesn't build either
         Diagnostic refused = clipped.Chamfer([arc], 12.1).Error!;
         Assert.Equal(FilletDiagnostics.TooLarge, refused.Code);
         Assert.Contains("the round face of radius 12 runs out", refused.Message, StringComparison.Ordinal);

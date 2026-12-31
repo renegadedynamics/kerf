@@ -1,5 +1,5 @@
 // Kerf: the crossings of a classifier's line with a face on a surface of revolution or extrusion, found along the swept
-// curve alone, so that none is missed (not a port of an OCCT file; decision 78002).
+// curve alone, so that none is missed (not a port of an OCCT file; decision 3803).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Geometry.Conversion;
@@ -27,7 +27,7 @@ namespace Kerf.Engine.Classification;
 /// near one not).
 /// </para>
 /// <para>
-/// The offset of such a surface (decision 198101) is swept by its curve offset in the plane across the sweep: the curve
+/// The offset of such a surface (decision 3807) is swept by its curve offset in the plane across the sweep: the curve
 /// itself for an extrusion, seen along it, and for a revolution the profile in the plane through the axis, which its curve must
 /// lie in. That curve isn't rational, so each piece bounds it from the curve's: its points by the curve's hull and the
 /// range of its unit normal, and its slope, which is the curve's times one plus the offset times the curvature, by the
@@ -878,7 +878,7 @@ internal sealed class SweptProof : ILineProof
     }
 
     // The piece's crossing by Newton's method on the two equations, from its middle: false where it doesn't settle. Both
-    // unknowns must: on a line square to the axis the height gives t in a step or two, while w still moves (decision 78005)
+    // unknowns must: on a line square to the axis the height gives t in a step or two, while w still moves (decision 3806)
     private bool Newton(in Piece piece, double span, in Track l, Enclosure over, double scale, out double t, out double w)
     {
         (t, w) = (0.5, 0.5 * (over.Low + over.High));

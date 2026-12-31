@@ -1574,7 +1574,7 @@ internal partial class FilletBuilderBase
             }
         }
 
-        // Kerf (decision 87302): asked only whether the fillet needs a plate
+        // Kerf (decision 3937): asked only whether the fillet needs a plate
         if (StopAtPlates)
         {
             throw new FailureException("the corner would be filled with a plate");

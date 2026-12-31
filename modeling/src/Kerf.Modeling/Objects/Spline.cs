@@ -16,7 +16,7 @@ public sealed record SplinePoint(Point3D Point)
     /// <summary>
     /// How strongly a tangent condition pulls the curve: the length of its tangent, the curve's speed there in its
     /// chord-length parametrization (where 1 is about the speed of a curve drawn evenly through its points); smaller turns
-    /// tighter at the point, larger carries the direction further. Null (the default) is 1 on a closed spline (decision 84507);
+    /// tighter at the point, larger carries the direction further. Null (the default) is 1 on a closed spline (decision 3775);
     /// on an open one, a length taken from the points near it: that of the quadratic through three of them, the part of its
     /// derivative along the tangent plus the part across it. That is about 1, but not exactly, and the same however the points
     /// and the tangent are turned together (kernel decision 3652; build123d's changes with the turn, unless the tangent lies
@@ -114,7 +114,7 @@ public class Spline : BaseEdgeObject
     /// <summary>
     /// A spline through the points in order, with the tangent conditions they carry; closed if <paramref name="periodic"/>
     /// (give the first point once): the same curve whichever point comes first, its bend running on over the first as over
-    /// every other free point (decision 84507; until 0.14 it broke there). Each point is on the curve within 1e-9 of the
+    /// every other free point (decision 3775; until 0.14 it broke there). Each point is on the curve within 1e-9 of the
     /// points' extent (or, far from the origin, what their coordinates round by), and each condition holds within 1e-9 rad.
     /// Where any point has a condition both are measured, and a miss is a failure, never a curve; through free points alone
     /// the poles are worked out to pass through them, and not measured again. Through two points with a tangent at one alone,
@@ -149,7 +149,7 @@ public class Spline : BaseEdgeObject
         Failures.Try(() => new Spline(points, periodic));
 
     /// <summary>A spline through the points, periodic (closed) if <paramref name="periodic"/>: then the same curve whichever
-    /// point comes first (decision 84507).</summary>
+    /// point comes first (decision 3775).</summary>
     /// <exception cref="ArgumentException">Fewer than two points (three if periodic), or a point that isn't finite.</exception>
     public Spline(IEnumerable<Point3D> points, bool periodic = false)
         : this(Checked((points ?? throw new LayerArgumentNullException(nameof(points))).Select(p => new SplinePoint(p)), periodic), periodic)
@@ -438,7 +438,7 @@ internal static class SplineBuilder
     }
 
     /// <summary>
-    /// The closed cubic through the points, the same curve whichever comes first (decision 84507): its bend (second
+    /// The closed cubic through the points, the same curve whichever comes first (decision 3775): its bend (second
     /// derivative) runs on over every free point, the first too, and over a point with a tangent its direction does.
     /// </summary>
     /// <remarks>

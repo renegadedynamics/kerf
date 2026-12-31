@@ -1,4 +1,4 @@
-// The record of what an operation made from what, held against the geometry (kernel decisions 74001 to 74004): the referee of
+// The record of what an operation made from what, held against the geometry (kernel decisions 3894 to 3897): the referee of
 // HistoryReferee.cs over random parts, faults planted to show that it sees them, and the cases the faults were traced on.
 using Kerf.Geometry;
 using Ops = Kerf.Modeling.Operations;
@@ -14,7 +14,7 @@ public class HistoryTruthTests
     public static TheoryData<int> Seeds => [.. Enumerable.Range(1000, 16), 1118, 1286, 1311];
 
     // How many edges and corners of the round offsets are said to be unknown, though the referee could place them: what they met
-    // at one end isn't what they meet now, so by the faces round them they could be others (decision 74003). None anywhere else
+    // at one end isn't what they meet now, so by the faces round them they could be others (decision 3896). None anywhere else
     private static readonly Dictionary<int, int> Unknown = new() { [1000] = 2, [1009] = 4, [1011] = 1, [1118] = 5, [1286] = 2 };
 
     [Theory]
@@ -87,7 +87,7 @@ public class HistoryTruthTests
         Assert.NotEmpty(HistoryReferee.Faults(With(s => s.IsSame(a) ? [.. Went(a), .. Went(b)] : Went(s)), Block, made, moves));
     }
 
-    /// <summary>Every edge and corner of a drafted box is in the result, and was called removed (decision 74002).</summary>
+    /// <summary>Every edge and corner of a drafted box is in the result, and was called removed (decision 3895).</summary>
     [Fact]
     public void ADraftSaysWhereEveryEdgeAndCornerWent()
     {
@@ -104,7 +104,7 @@ public class HistoryTruthTests
 
     /// <summary>
     /// A cylinder's corners are the two ends of its seam. An offset's seam is in the kernel's list twice, so the far end could be
-    /// taken for the near one (decision 74003).
+    /// taken for the near one (decision 3896).
     /// </summary>
     [Theory]
     [InlineData(JoinKind.Arc)]
@@ -123,7 +123,7 @@ public class HistoryTruthTests
 
     /// <summary>
     /// A round offset binds nothing to an edge its faces' offsets meet in, and called it gone: every edge and corner of a box
-    /// offset inwards (decision 74003). Each is told by its faces, so the edge keeps its maker.
+    /// offset inwards (decision 3896). Each is told by its faces, so the edge keeps its maker.
     /// </summary>
     [Fact]
     public void ABoxOffsetInwardsKeepsItsEdgesAndCorners()
@@ -140,7 +140,7 @@ public class HistoryTruthTests
     /// <summary>
     /// A cylinder cut flat has two lines between the same two faces. With one chamfered the faces share one edge, and an offset that
     /// swallows the chamfer and the other line's corner leaves them sharing one again: the wrong one, along the wall the other
-    /// way round (decision 74003). What became of the line and its ends is unknown.
+    /// way round (decision 3896). What became of the line and its ends is unknown.
     /// </summary>
     [Theory]
     [InlineData(0.3, -1.2, true)]
@@ -195,7 +195,7 @@ public class HistoryTruthTests
 
     /// <summary>
     /// An offset the kernel makes invalid is repaired, which rebuilds some of its faces: the record named those from before the
-    /// repair, which aren't in the result (decision 74004).
+    /// repair, which aren't in the result (decision 3897).
     /// </summary>
     [Theory]
     [InlineData(1232, JoinKind.Arc)]
@@ -206,7 +206,7 @@ public class HistoryTruthTests
         var offset = Ops.Offset(part, -0.4, new ModelOffsetOptions { Join = join });
         if (join == JoinKind.Intersection && offset.IsFailure)
         {
-            // The one repaired here kept 4.1 mm³ within the distance of the part's faces, as near as 0.05, by a grid of points (kernel decision 89303)
+            // The one repaired here kept 4.1 mm³ within the distance of the part's faces, as near as 0.05, by a grid of points (kernel decision 4088)
             Assert.Equal("offset.face-left-out", offset.Error!.Code.Value);
             return;
         }
@@ -218,7 +218,7 @@ public class HistoryTruthTests
                     i => Assert.Contains(i, present));
     }
 
-    /// <summary>The corner where a cylinder's seam meets its opening has the rim's corner for its image (decision 74003).</summary>
+    /// <summary>The corner where a cylinder's seam meets its opening has the rim's corner for its image (decision 3896).</summary>
     [Theory]
     [InlineData(-1)]
     [InlineData(1)]
@@ -233,7 +233,7 @@ public class HistoryTruthTests
 
     /// <summary>
     /// Corners chamfered at an angle, one group after another: each is gone, and what the step made is known. A corner that made
-    /// its chamfer lost its removal where the groups' histories were merged (decision 74001).
+    /// its chamfer lost its removal where the groups' histories were merged (decision 3894).
     /// </summary>
     [Theory]
     [InlineData(20)]
@@ -251,7 +251,7 @@ public class HistoryTruthTests
     }
 
     /// <summary>
-    /// The ends a 2D fillet or chamfer makes are its own, though it makes them from the corner it cuts away (decision 74004).
+    /// The ends a 2D fillet or chamfer makes are its own, though it makes them from the corner it cuts away (decision 3897).
     /// </summary>
     [Theory]
     [InlineData(true, true)]
@@ -270,7 +270,7 @@ public class HistoryTruthTests
         Assert.Equal(4, made.EdgesMadeBy(given).Value.Count);
     }
 
-    /// <summary>Every edge of a box with a hole, filleted, is gone, though each made its fillet (decision 74001).</summary>
+    /// <summary>Every edge of a box with a hole, filleted, is gone, though each made its fillet (decision 3894).</summary>
     [Fact]
     public void EveryEdgeFilletedIsRemoved()
     {
@@ -282,7 +282,7 @@ public class HistoryTruthTests
         Assert.All(holed.Vertices(), v => Assert.True(made.History!.IsRemoved(v)));
     }
 
-    /// <summary>A draft's record followed by an offset's names nothing the last result hasn't (decision 74004).</summary>
+    /// <summary>A draft's record followed by an offset's names nothing the last result hasn't (decision 3897).</summary>
     [Fact]
     public void ADraftThenAnOffsetMergedNamesOnlyWhatIsThere()
     {
@@ -296,7 +296,7 @@ public class HistoryTruthTests
 
     /// <summary>
     /// Merged with a fillet's, chamfer's, offset's or draft's record, what made others and is gone is said to be both; a
-    /// Boolean's record merges as OCCT's does, which keeps one of the two (decision 74001).
+    /// Boolean's record merges as OCCT's does, which keeps one of the two (decision 3894).
     /// </summary>
     [Fact]
     public void MergedRecordsKeepThatAMakerIsGone()
@@ -321,7 +321,7 @@ public class HistoryTruthTests
 
     /// <summary>
     /// A box hollowed and its cavity filled again: its bottom, sides, edges and corners are where they were, and none is called
-    /// removed for the cavity's having gone (decision 74001).
+    /// removed for the cavity's having gone (decision 3894).
     /// </summary>
     [Theory]
     [InlineData(JoinKind.Intersection)]
@@ -346,7 +346,7 @@ public class HistoryTruthTests
         Assert.All(shell.History!.Generated(bottom), floor => Assert.True(filled.History!.IsRemoved(floor)));
     }
 
-    /// <summary>What an algorithm says nothing of is unknown, not removed (decision 74004).</summary>
+    /// <summary>What an algorithm says nothing of is unknown, not removed (decision 3897).</summary>
     [Fact]
     public void SilenceIsNotRemoval()
     {

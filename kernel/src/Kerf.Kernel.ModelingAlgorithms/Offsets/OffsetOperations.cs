@@ -128,7 +128,7 @@ public static partial class OffsetOperations
         /// <para>How it differs from <c>Hollow</c>, which takes only a solid: given a solid and no openings, this makes the
         /// offset turned inside out (OCCT's thick solid), where <c>Hollow</c> makes a wall of the given thickness; with
         /// openings both make the wall, and this returns it as a <see cref="Shape"/>, which may be several solids, with the warning
-        /// <see cref="OffsetDiagnostics.NotConnectedShell"/> (decision 89307).</para>
+        /// <see cref="OffsetDiagnostics.NotConnectedShell"/> (decision 3889).</para>
         /// </summary>
         /// <exception cref="ArgumentException">The shape is null, or an opening isn't one of its faces.</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="thickness"/> is zero.</exception>
@@ -284,13 +284,13 @@ public static partial class OffsetOperations
         where T : struct, IShape<T>
     {
         Result<ShapeWithHistory<T>> made = CheckedMade(input, distance, options, what, openings, isWall, reversed, build, progress, cancellationToken);
-        // Decision 189901: whichever way it was made, and whichever check it passed. A plain failure, as Kerf.Modeling would repair an invalid result, and the
+        // Decision 3777: whichever way it was made, and whichever check it passed. A plain failure, as Kerf.Modeling would repair an invalid result, and the
         // repair leaves the gap
         if (options.CheckResult && made.TryGetValue(out ShapeWithHistory<T>? whole) && OffsetSeams.Parted(input, whole.Shape.AsShape(), distance, what, cancellationToken) is { } parted)
         {
             return Result<ShapeWithHistory<T>>.Failure([parted, .. made.Diagnostics]);
         }
-        // Decision 89307: a wall of several solids says so every time, whichever way it was made
+        // Decision 3889: a wall of several solids says so every time, whichever way it was made
         if (isWall && openings.Length > 0 && made.TryGetValue(out ShapeWithHistory<T>? walls) && walls.Shape.AsShape().AllSolids().Length is var solids && solids > Math.Max(1, input.AllSolids().Length))
         {
             made = Result<ShapeWithHistory<T>>.Success(walls, [.. made.Diagnostics, Diagnostic.Warning(OffsetDiagnostics.NotConnectedShell,
@@ -303,7 +303,7 @@ public static partial class OffsetOperations
     }
 
     /// <summary>A solid's whole offset, checked, on the way to another operation's result: not made again on a scaled copy where it
-    /// fails, as that operation is itself (decision 75003).</summary>
+    /// fails, as that operation is itself (decision 3998).</summary>
     internal static Result<ShapeWithHistory<Shape>> OffsetOnce(Shape s, double distance, OffsetOptions options, bool scaledToo, CancellationToken cancellationToken) =>
         InexactFits.Watched(() => CheckedMade(s, distance, options with { CheckResult = true }, "The offset's result", [], isWall: false, reversed: false,
                                               (on, _, d, o, p) => OffsetShape(on, d, o, p, cancellationToken), null, cancellationToken, scaledToo: scaledToo));
@@ -360,7 +360,7 @@ public static partial class OffsetOperations
         Diagnostic? parted = null;
         // And why it is refused otherwise, said after the engine's own reasons
         Diagnostic? unlaid = null;
-        // The first wall refused for a strip left beneath an opening (decision 89308), which is said before every other reason: another wall is what it needs
+        // The first wall refused for a strip left beneath an opening (decision 3890), which is said before every other reason: another wall is what it needs
         Diagnostic? strip = null;
         Diagnostic? meetCache = null;
         if (!options.CheckResult)
@@ -379,7 +379,7 @@ public static partial class OffsetOperations
         bool folded = false;
         if (made.TryGetValue(out ShapeWithHistory<T>? built))
         {
-            // Decision 87502: a fold is cut away along its crease first, and what that leaves passes every check a first result
+            // Decision 3996: a fold is cut away along its crease first, and what that leaves passes every check a first result
             // does; where it can't be, the folded result is judged below. A face past its centre and still there is no fold to cut
             if (folds.Folded.Count > 0 && OffsetLimits.Remains(input, distance, built.Shape.AsShape(), Images(built.History), what) is null
                 && Creased(built, options, out folded) is { } creased)
@@ -403,7 +403,7 @@ public static partial class OffsetOperations
         {
             return Result<ShapeWithHistory<T>>.Success(other, [.. retried.Diagnostics, JoinWarning(wrong ?? made.Error!), .. Warned(otherUnverified, folds, what)]);
         }
-        // Decision 87904: the same solid by round joins, so nothing is said of the join
+        // Decision 3901: the same solid by round joins, so nothing is said of the join
         if (RoundInstead(input, openings, distance, options, cancellationToken) is { } round
             && Build(round, null) is var rounded
             && rounded.TryGetValue(out ShapeWithHistory<T>? same)
@@ -411,7 +411,7 @@ public static partial class OffsetOperations
         {
             return Result<ShapeWithHistory<T>>.Success(same, [.. rounded.Diagnostics, .. Warned(sameUnverified, folds, what)]);
         }
-        // Decision 89302: opened at flat faces, the wall has another way to be made, tried where the engine's own came to nothing or came
+        // Decision 3885: opened at flat faces, the wall has another way to be made, tried where the engine's own came to nothing or came
         // out wrong; for a part small enough to be made scaled up, only where that fails too
         bool small = scaledToo && Scaled.Exponent(input) is not null;
         if (!small && Laid() is { } opened)
@@ -480,7 +480,7 @@ public static partial class OffsetOperations
                 : default(Result<ShapeWithHistory<T>>?);
         }
 
-        // Where one solid is what is given, a wall of several can't be (decision 89307)
+        // Where one solid is what is given, a wall of several can't be (decision 3889)
         EngineOutcome Alone(EngineOutcome open) =>
             typeof(T) == typeof(Solid) && open.IsDone && open.Shape().AllSolids().Length is > 1 and var solids
                 ? new EngineOutcome(false, static () => default, Failure: Diagnostic.Error(OffsetDiagnostics.NotConnectedShell,
@@ -535,7 +535,7 @@ public static partial class OffsetOperations
             {
                 return Result<ShapeWithHistory<T>>.Invalid(built!, wrong, made.Diagnostics);
             }
-            // Nothing made, or nothing valid: a bend tighter than the distance is said, after the engine's own account (decision 87501)
+            // Nothing made, or nothing valid: a bend tighter than the distance is said, after the engine's own account (decision 3995)
             return made.IsSuccess || OffsetFolds.Note(folds, what) is not { } note ? made
                 : made.TryGetInvalid(out ShapeWithHistory<T>? notValid) ? Result<ShapeWithHistory<T>>.Invalid(notValid, [.. made.Diagnostics, note])
                 : Result<ShapeWithHistory<T>>.Failure([.. made.Diagnostics, note]);
@@ -590,7 +590,7 @@ public static partial class OffsetOperations
             notChecked = null;
             Shape shape = result.Shape.AsShape();
             Shape outward = reversed ? shape.Reversed() : shape;
-            // Decision 89307
+            // Decision 3889
             if (isWall && OffsetSlabs.Unfounded(input, openings, shape, result.History, distance, what) is { } unfounded)
             {
                 return unfounded;
@@ -603,13 +603,13 @@ public static partial class OffsetOperations
             if (input.AllSolids().Length == 0)
             {
                 // A face or shell that folds over itself is still said, as a warning: moved past a bend it has no inside to be wrong
-                // about (decision 87501)
+                // about (decision 3995)
                 notChecked = (foldless ? OffsetFolds.Untold(folds, options.Tolerance, shape, Images(result.History), what) : OffsetFolds.Check(folds, options.Tolerance, shape, Images(result.History), what)) is { } over
                     ? over with { Severity = Severity.Warning }
                     : null;
                 return null;
             }
-            // Decision 87501: a face moved past the radius of a hollow bend in it, its fold still in the result
+            // Decision 3995: a face moved past the radius of a hollow bend in it, its fold still in the result
             Diagnostic? fold = foldless ? OffsetFolds.Untold(folds, options.Tolerance, shape, Images(result.History), what) : OffsetFolds.Check(folds, options.Tolerance, shape, Images(result.History), what);
             if (fold is { IsError: true })
             {
@@ -619,7 +619,7 @@ public static partial class OffsetOperations
             {
                 return crossing;
             }
-            // Decision 75004
+            // Decision 3999
             if (OffsetOpenings.Covered(outward, input, openings, distance, join, what) is { } covered)
             {
                 return covered;
@@ -713,7 +713,7 @@ public static partial class OffsetOperations
             return Result<ShapeWithHistory<Solid>>.Failure([OffsetLimits.PointedRefused(faces[0])]);
         }
         Result<ShapeWithHistory<Solid>> made = Thickened(s, thickness, options, progress, cancellationToken, splitAtApexes: true);
-        // A round join can turn a sheet's end back over a wall beside it (decision 88806). Not asked of one face, though it is built as
+        // A round join can turn a sheet's end back over a wall beside it (decision 4155). Not asked of one face, though it is built as
         // the halves of a cone: they may stand apart along the cone's seam, wall to wall, as the face's own ends do there
         if (options.CheckResult && faces.Length > 1 && made.TryGetValue(out ShapeWithHistory<Solid>? whole) && CheckFacesMeet(whole.Shape, cancellationToken) is { } folded)
         {
@@ -734,7 +734,7 @@ public static partial class OffsetOperations
         {
             return Thickened(s, thickness, options, progress, cancellationToken, splitAtApexes, slightBends: false, out _);
         }
-        // Decision 88802: slight bends between curved faces are joined as bends, and closed by a tolerance, as OCCT does, only where
+        // Decision 4151: slight bends between curved faces are joined as bends, and closed by a tolerance, as OCCT does, only where
         // that fails; a sheet made only to a tolerance far past the one asked says so, as an offset does (decision 3146)
         Result<ShapeWithHistory<Solid>> made = Thickened(s, thickness, options, progress, cancellationToken, splitAtApexes, slightBends: true, out bool bent);
         if (made.IsFailure && bent)
@@ -935,7 +935,7 @@ public static partial class OffsetOperations
         return Whole(built, engine, s, [], distance, options, isWall: false, reversed: false, "The offset's result", cancellationToken);
     }
 
-    // Decision 89303: what was made; a failure where a room is proved lost, most often with the shells the engine threw away; or what was made with a
+    // Decision 4088: what was made; a failure where a room is proved lost, most often with the shells the engine threw away; or what was made with a
     // warning, where that couldn't be told. Asked of the result once it is frozen, as a classifier is kept only for a shape that is. Not of one that
     // isn't valid: a face turned the wrong way tells a point's side wrongly, and what a repair makes of it is asked in its turn (OffsetVolumes.CheckFaces)
     private static Result<ShapeWithHistory<T>> Whole<T>(Result<ShapeWithHistory<T>> built, MakeOffset? engine, Shape s, Face[] openings, double distance, OffsetOptions options,
@@ -947,7 +947,7 @@ public static partial class OffsetOperations
             return built;
         }
         Shape shape = made.Shape.AsShape();
-        // Decision 96152: closed scraps of moved faces beside what is left, all of them nearer the surface than the distance
+        // Decision 3934: closed scraps of moved faces beside what is left, all of them nearer the surface than the distance
         IReadOnlyList<Face> dropped = engine?.DroppedFaces ?? [];
         if (!isWall && OffsetScraps.Cleared(s, distance, made, cancellationToken) is { } cleared)
         {
@@ -956,12 +956,12 @@ public static partial class OffsetOperations
             shape = made.Shape.AsShape();
             built = Result<ShapeWithHistory<T>>.Success(made, built.Diagnostics);
         }
-        // Nothing left to have lost a room (decision 89310): refused with what was made, as the checks to come would
+        // Nothing left to have lost a room (decision 4186): refused with what was made, as the checks to come would
         if (distance < 0 && !isWall && OffsetVolumes.HoldsNothing(s, shape, what) is { } nothing)
         {
             return Result<ShapeWithHistory<T>>.Invalid(made, nothing, built.Diagnostics);
         }
-        // Made without the engine, about plugs (decision 75003), it's asked everything, as a repaired one is
+        // Made without the engine, about plugs (decision 3998), it's asked everything, as a repaired one is
         return Lost(s, openings, distance, options.Join, dropped, reversed ? shape.Reversed() : shape, isWall, what, cancellationToken, remade: engine is null) switch
         {
             null => built,
@@ -1000,7 +1000,7 @@ public static partial class OffsetOperations
             {
                 return new EngineOutcome(false, static () => default, Failure: unread);
             }
-            // Decision 75003: a flat opening with rounded edges, which the engine shuts. Not on a copy scaled after that failed: it makes no
+            // Decision 3998: a flat opening with rounded edges, which the engine shuts. Not on a copy scaled after that failed: it makes no
             // more of one there, at twice the cost
             if (first && OffsetPlugs.Open(s, [.. faces.Select(static f => (Face)f)], thickness, options, cancellationToken) is { } plugged)
             {
@@ -1024,7 +1024,7 @@ public static partial class OffsetOperations
         return Whole(built, engine, s, [.. faces.Select(static f => (Face)f)], thickness, options, isWall: !faces.IsEmpty(), reversed: faces.IsEmpty() && thickness > 0, what, cancellationToken);
     }
 
-    // Decision 89307: the engine's "not connected" on a solid that is one shell said as what it is: the faces kept hang together
+    // Decision 3889: the engine's "not connected" on a solid that is one shell said as what it is: the faces kept hang together
     // only through the openings, so their wall would be several pieces
     private static Diagnostic? KeptApart(MakeOffset offset, Shape s, NCollection_List<Shape> faces, double distance, string what)
     {
@@ -1153,7 +1153,7 @@ public static partial class OffsetOperations
             ? options with { Join = JoinKind.Intersection }
             : null;
 
-    // Moved inwards, a solid with no concave edge has the same offset by either join (decision 87904), but where a curved face's wall is
+    // Moved inwards, a solid with no concave edge has the same offset by either join (decision 3901), but where a curved face's wall is
     // carried on to an opening it doesn't meet squarely, as a mitre carries it straight: the options to try again with where mitred joins failed or came out
     // wrong, or null
     private static OffsetOptions? RoundInstead(Shape s, IReadOnlyCollection<Face> openings, double distance, OffsetOptions options, CancellationToken cancellationToken) =>

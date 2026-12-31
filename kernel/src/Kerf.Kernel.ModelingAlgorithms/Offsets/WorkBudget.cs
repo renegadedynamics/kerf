@@ -4,7 +4,7 @@ namespace Kerf.Offsets;
 
 /// <summary>
 /// The work one operation may spend on what it tries beyond OCCT's own way, or on a check that may never end, all its tries together
-/// (decision 88307): counted in the steps at which the engine looks whether it was cancelled, each a job of a Boolean, a face classified, a
+/// (decision 3929): counted in the steps at which the engine looks whether it was cancelled, each a job of a Boolean, a face classified, a
 /// piece of a search. The count is the same on any machine, however busy, where a clock would refuse on one what another makes.
 /// </summary>
 /// <param name="most">How many such steps.</param>

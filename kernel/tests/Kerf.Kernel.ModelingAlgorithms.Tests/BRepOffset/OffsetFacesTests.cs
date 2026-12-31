@@ -189,7 +189,7 @@ public class OffsetFacesTests(ITestOutputHelper output)
     }
 
     // Past both faces' ends: a 30 x 30 x 20 box, its upright (30, 0) rounded 3, the front and the side both in 28, leaving a 2 x 2
-    // column narrower than the round on both its faces: put back as the fillet builds it, past both, with its warning (decision 88714)
+    // column narrower than the round on both its faces: put back as the fillet builds it, past both, with its warning (decision 4074)
     [Fact]
     public void A_round_past_both_faces_ends_is_put_back_and_says_both()
     {

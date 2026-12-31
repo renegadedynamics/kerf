@@ -11,7 +11,7 @@ using Kerf.Topology;
 namespace Kerf.Offsets;
 
 /// <summary>
-/// The faces of solids that go through each other along an edge lying inside one of them, dividing it into nothing (decision 88201): a
+/// The faces of solids that go through each other along an edge lying inside one of them, dividing it into nothing (decision 3795): a
 /// Boolean that lost part of a crossing leaves both faces whole there (issues 207 and 236), and the validity check passes them.
 /// </summary>
 /// <remarks>

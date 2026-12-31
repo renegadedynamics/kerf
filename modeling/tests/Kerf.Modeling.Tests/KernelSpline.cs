@@ -5,7 +5,7 @@ using Kerf.Modeling;
 
 /// <summary>
 /// The kernel's closed interpolation through points, as OCCT's, whose bend breaks at the first point. It is what
-/// <see cref="Spline"/> made for closed curves before decision 84507, and what build123d's closed spline is. Tests whose
+/// <see cref="Spline"/> made for closed curves before decision 3775, and what build123d's closed spline is. Tests whose
 /// subject is something else (lofts, sweeps, Booleans) keep their recorded figures on it.
 /// </summary>
 internal static class KernelSpline

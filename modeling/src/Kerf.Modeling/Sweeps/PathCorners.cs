@@ -6,7 +6,7 @@ using Kerf.Construction;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// A sweep's path cut at the corners inside its edges (kernel decision 84606): a spline whose tangent turns at a knot, as
+/// A sweep's path cut at the corners inside its edges (kernel decision 4142): a spline whose tangent turns at a knot, as
 /// legs joined into one curve have (a <see cref="ProjectedCurve"/> of several, an imported or a joined edge). Cut there, the
 /// corner is a join, and <see cref="SweepCorners"/> says what is done at it as between two edges.
 /// </summary>

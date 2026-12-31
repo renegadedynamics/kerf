@@ -20,7 +20,7 @@ internal static partial class FilletLimits
     private const int Listed = 4;
 
     /// <summary>
-    /// A blend with a warning where it ran on over a sharp join into edges that weren't asked for (decision 95006): ChFi3d takes a chain on
+    /// A blend with a warning where it ran on over a sharp join into edges that weren't asked for (decision 3880): ChFi3d takes a chain on
     /// wherever the faces go on within 0.1 radians. One that an inner blend of the same call gave is dropped, as that wasn't told of all the edges.
     /// It only says: the blend is as it was where the chains can't be found, and a fit kept past its tolerance in finding them isn't in the result.
     /// </summary>

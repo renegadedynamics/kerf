@@ -10,7 +10,7 @@ using Kerf.Topology;
 namespace Kerf.Offsets;
 
 /// <summary>
-/// A proof that two flat or round faces lie apart (decision 86604), for <see cref="MovedFacesMeet"/>: their distance, which it otherwise
+/// A proof that two flat or round faces lie apart (decision 3994), for <see cref="MovedFacesMeet"/>: their distance, which it otherwise
 /// asks for, takes seconds where one of them is a torus, and often can't be told from none.
 /// </summary>
 /// <remarks>

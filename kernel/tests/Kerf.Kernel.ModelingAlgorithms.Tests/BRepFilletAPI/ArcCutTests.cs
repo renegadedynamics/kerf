@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
-/// A blend of an arc that ends at cuts takes what blending the whole rim before making the cuts would (decision 95502). What is right is the integral of
+/// A blend of an arc that ends at cuts takes what blending the whole rim before making the cuts would (decision 3751). What is right is the integral of
 /// the blend's section over the parts of the circle that are there, worked out here and not by the kernel.
 /// </summary>
 public class ArcCutTests

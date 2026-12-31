@@ -1,4 +1,4 @@
-// A closed Spline is the same curve whichever of its points comes first (decision 84507, issue 209).
+// A closed Spline is the same curve whichever of its points comes first (decision 3775, issue 209).
 using Xunit.Abstractions;
 using static Kerf.Modeling.Operations;
 

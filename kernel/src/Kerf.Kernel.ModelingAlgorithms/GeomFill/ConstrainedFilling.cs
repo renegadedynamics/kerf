@@ -1158,7 +1158,7 @@ internal class ConstrainedFilling
     // curve's breaks, with the second-order bound between, refined where it is largest
     private void MeasureAgainstBoundaries()
     {
-        // Kerf (decision 86109): the same filling of the same boundaries, made twice in one operation, is measured once
+        // Kerf (decision 4056): the same filling of the same boundaries, made twice in one operation, is measured once
         if (s_measured is null)
         {
             Measure();
@@ -1179,7 +1179,7 @@ internal class ConstrainedFilling
 
     /// <summary>
     /// Until it's disposed of, a filling made again on this thread, bit for bit, of boundaries that are the same bit for bit, has the
-    /// <see cref="Strays"/> it had, not measured again: for an operation that blends a part twice, with and without a feature (decision 86109).
+    /// <see cref="Strays"/> it had, not measured again: for an operation that blends a part twice, with and without a feature (decision 4056).
     /// </summary>
     internal static Remembering Remember() => new(s_measured is null);
 

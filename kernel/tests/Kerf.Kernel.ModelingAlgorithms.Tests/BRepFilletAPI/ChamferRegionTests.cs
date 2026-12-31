@@ -12,8 +12,8 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
-/// Chamfers as wide as a face beside them, and at corners whose walls lean differently, cut as the region they take (lane CRN; decisions 189601
-/// to 189604). Volumes are closed forms, or of convex cells counted apart from Kerf.
+/// Chamfers as wide as a face beside them, and at corners whose walls lean differently, cut as the region they take (lane CRN; decisions 3811
+/// to 3814). Volumes are closed forms, or of convex cells counted apart from Kerf.
 /// </summary>
 public class ChamferRegionTests
 {
@@ -65,7 +65,7 @@ public class ChamferRegionTests
         Result<ShapeWithHistory<Shape>> past = shape.Chamfer(edges, length);
         Assert.True(past.IsFailure);
 
-        // The most that fits is looked for on one edge only: on several a try costs too much (189604)
+        // The most that fits is looked for on one edge only: on several a try costs too much (3814)
         double limit = fits;
         if (edges.Length == 1 || past.Error!.Code == FilletDiagnostics.TooLarge)
         {
@@ -108,7 +108,7 @@ public class ChamferRegionTests
         Refused(basin, front, 1.001, 1);
     }
 
-    // Past a rim that ends at a convex edge, at corners, leaning walls or a shared face: what's right there isn't decided, and 3183 doesn't cover it (decision 189602).
+    // Past a rim that ends at a convex edge, at corners, leaning walls or a shared face: what's right there isn't decided, and 3183 doesn't cover it (decision 3812).
     // The region would build each of these by itself
     [Theory]
     [InlineData(1, 30, 20, 70, 40, "f", 2)]
@@ -144,7 +144,7 @@ public class ChamferRegionTests
     }
 
     // Told to go on past the rim, each chamfer is its own plane, cut where the slab is, and at a corner both: volumes by inclusion and exclusion of convex cells,
-    // apart from Kerf. The first two are SolidCore's 1080 past the rim and its 5835 with two edges (decision 89624)
+    // apart from Kerf. The first two are SolidCore's 1080 past the rim and its 5835 with two edges (decision 3822)
     [Theory]
     [InlineData(1, 30, 20, 70, 40, "f", 2, 144459.882858)]
     [InlineData(1, 30, 20, 70, 40, "fr", 2, 144372.054184)]
@@ -174,7 +174,7 @@ public class ChamferRegionTests
         Shape made = Right(plate.Chamfer(rim, 5), volume, 11);
         Assert.Equal(volume, made.IntegrateVolume().Value, 1e-7);
 
-        // Past the floor, a concave edge: refused, with the most that fits (the owner's ruling, 28 December 2026; decision 189602)
+        // Past the floor, a concave edge: refused, with the most that fits (the owner's ruling, 28 December 2026; decision 3812)
         Refused(plate, rim, 5.5, 5);
         Refused(plate, rim, 5 + 1e-6, 5);
     }
@@ -275,7 +275,7 @@ public class ChamferRegionTests
     private static double LeaningLess(double thick, double nx, double nz, double d, double s = 1) =>
         (100 * s * s * thick) + (500 * s * s * s * (nx + nz)) - ((10 * s * d * d) - (d * d * d / 3));
 
-    // Before, the size and a nanometre built with the corner of the two edges still standing, 1.3 too much (attack 1; decision 189605)
+    // Before, the size and a nanometre built with the corner of the two edges still standing, 1.3 too much (attack 1; decision 3815)
     [Theory]
     [InlineData(0.2, 0.2, 8)]
     [InlineData(0.4, 0.1, 8)]
@@ -306,7 +306,7 @@ public class ChamferRegionTests
         Right(part.Chamfer(edges, thick + 4e-9), volume, 8, volume * 1e-12);
     }
 
-    // How far a size is past the face is measured in the face, whatever the slant beyond it hides (attack 1; decision 189602).
+    // How far a size is past the face is measured in the face, whatever the slant beyond it hides (attack 1; decision 3812).
     // From a slant of 10 up the chamfers there before build these by themselves, unchanged
     [Theory]
     [InlineData(0.5)]
@@ -570,7 +570,7 @@ public class ChamferRegionTests
         Assert.True(disc.Chamfer([arc], 1).IsFailure);
     }
 
-    // A 10 x 10 pocket with upright walls and a floor that slopes, 1.5 deep at y = 5 and 2.5 at y = -5: the chamfer ends at the walls (87801). With the walls splines
+    // A 10 x 10 pocket with upright walls and a floor that slopes, 1.5 deep at y = 5 and 2.5 at y = -5: the chamfer ends at the walls (3783). With the walls splines
     // it ran on past the edge's end into the block, 9 too much, and the refusal of 1.7 sent the caller there (attack 2)
     [Theory]
     [InlineData(false)]

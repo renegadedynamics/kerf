@@ -192,7 +192,7 @@ public class SvgTests
     public void Arcs_near_a_half_turn_are_read_back_where_they_are(double r)
     {
         // An SVG arc is given by its rounded ends and radius: a half circle's came back with its centre off by the square
-        // root of the rounding times the radius, 0.26 for a radius of 150 (decision 87613)
+        // root of the rounding times the radius, 0.26 for a radius of 150 (decision 3764)
         foreach (double sweep in new[] { 0.5, 0.65, 0.9, 0.99, 1, 1.01, 1.5, 1.9, 2 })
         {
             for (int turn = 0; turn < 18; turn++)

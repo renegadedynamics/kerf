@@ -14,7 +14,7 @@ using Kerf.Topology;
 namespace Kerf.Fillets;
 
 /// <summary>
-/// The rounds of <see cref="CollapseTightFillets"/> as faces, put in the solid without a Boolean (decision 195202; docs/fillet-corners.md):
+/// The rounds of <see cref="CollapseTightFillets"/> as faces, put in the solid without a Boolean (decision 4148; docs/fillet-corners.md):
 /// cylinders along the walls, tori over the corners that aren't tight, and over a tight one the arc shrunk to its point, exact as a rational
 /// B-spline. The face, the walls and the faces at a chain's ends are made again with the new edges in place of the old. What is given has
 /// been shown to have nothing else of the shape in what the rounds take or fill, and none of it at a round but what borders it.

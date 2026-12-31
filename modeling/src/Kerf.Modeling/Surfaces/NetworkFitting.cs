@@ -217,7 +217,7 @@ internal static class NetworkFitting
         }
 
         // The knots: the blending functions' own, then a knot more in each span where a curve of the family is past the
-        // limit, and only there, until every curve fits (decision 84104). Every span halved alike sometimes fits in fewer,
+        // limit, and only there, until every curve fits (decision 3984). Every span halved alike sometimes fits in fewer,
         // where a knot of the curves' own is a poor place to split: tried after, in as many spans as are fewer. Where the
         // first comes to nothing, every span halved alike as far as the most spans allow, once
         double[] coarse = [0, .. blend.InteriorKnots, 1];

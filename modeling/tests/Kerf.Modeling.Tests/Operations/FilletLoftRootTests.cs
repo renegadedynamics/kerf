@@ -6,7 +6,7 @@ using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests.Operations;
 
-/// <summary>Fillets along the root of a twisted lofted blade on a drum, whose strips meet at corners that hardly turn (kernel decision 195901).</summary>
+/// <summary>Fillets along the root of a twisted lofted blade on a drum, whose strips meet at corners that hardly turn (kernel decision 4080).</summary>
 public class FilletLoftRootTests
 {
     private static Placement Turned(double x, double y, double z) => Placement.Rotation(Angle.FromDegrees(x), Angle.FromDegrees(y), Angle.FromDegrees(z));
@@ -125,7 +125,7 @@ public class FilletLoftRootTests
     }
 
     // Each corner is a patch that a ball rolling about the post's upright edge would leave elsewhere, by 0.02 to 0.06 of the radius (decision
-    // 95903): built as 0.13.1 built it, and said. `off` is the most, by points of every patch
+    // 4082): built as 0.13.1 built it, and said. `off` is the most, by points of every patch
     [Theory]
     [InlineData("slab", 0, 15, false, 0.25, 0.7620789, 0.055)]
     [InlineData("slab", 0, 15, false, 1.0, 12.45184, 0.055)]
@@ -232,7 +232,7 @@ public class FilletLoftRootTests
         Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.CornerPatched);
     }
 
-    // A round's end that nothing closed, though nothing said so: the message was "the operation failed", of a program error (decision 95904)
+    // A round's end that nothing closed, though nothing said so: the message was "the operation failed", of a program error (decision 4083)
     [Fact]
     public void A_round_whose_end_nothing_closes_says_where()
     {

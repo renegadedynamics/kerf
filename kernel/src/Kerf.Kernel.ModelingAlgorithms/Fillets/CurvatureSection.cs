@@ -5,7 +5,7 @@ using Kerf.Geometry;
 namespace Kerf.Fillets;
 
 /// <summary>
-/// The section of a curvature-continuous round, in the plane square to the edge (<see cref="FilletSection.Curvature"/>; decision 195401).
+/// The section of a curvature-continuous round, in the plane square to the edge (<see cref="FilletSection.Curvature"/>; decision 3861).
 /// </summary>
 /// <remarks>
 /// <para>F_i(d) is the foot on side i of the point at distance d from both sides. With T_i(u) = c0 + c1 (u - 1) + c2 (u - 1)², c0 = F_i(r), c1 = r F_i'(r)

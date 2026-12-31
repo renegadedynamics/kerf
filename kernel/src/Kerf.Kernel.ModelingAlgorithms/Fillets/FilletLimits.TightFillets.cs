@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Fillets;
 
 /// <summary>
-/// Fillets past tight corners (decision 195201; docs/fillet-corners.md): a chain of lines and arcs round a planar face, its walls square to
+/// Fillets past tight corners (decision 4147; docs/fillet-corners.md): a chain of lines and arcs round a planar face, its walls square to
 /// it, rounded by more than the radius of one of its corners. The corner is used up: the rounds of the walls beside it are carried on until
 /// they meet, and over the arc the wall's contact shrinks to the point where they do. Only reached with
 /// <see cref="TightCorners.Collapse"/>, and only where a corner is tight: ChFi3d does the rest, as before. This file reads the shape; the

@@ -1,4 +1,4 @@
-// Mitred hollows of parts with a low riser, where the wall and the round at the riser's foot use up its flat (kernel decision 96153). The flat's
+// Mitred hollows of parts with a low riser, where the wall and the round at the riser's foot use up its flat (kernel decision 3935). The flat's
 // offset has no width, and couldn't be meshed to be measured, so the hollow was refused though right.
 using Kerf.Construction;
 using Kerf.Offsets;

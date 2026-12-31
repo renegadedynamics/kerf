@@ -9,7 +9,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
-/// <summary>A face whose bends couldn't be bounded, and whose offset the result has no record of (decision 87501): said unless its offset
+/// <summary>A face whose bends couldn't be bounded, and whose offset the result has no record of (decision 3995): said unless its offset
 /// has no place there.</summary>
 public class OffsetFoldsTests
 {

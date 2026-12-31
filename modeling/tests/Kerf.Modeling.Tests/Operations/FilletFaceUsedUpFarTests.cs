@@ -4,7 +4,7 @@ using static Kerf.Modeling.Operations;
 namespace Kerf.Modeling.Tests.Operations;
 
 /// <summary>
-/// A fillet that uses a face up exactly, on a part turned and placed from the origin (kernel decisions 95851 and 95852). The ring between a hub's rim and its
+/// A fillet that uses a face up exactly, on a part turned and placed from the origin (kernel decisions 3824 and 3825). The ring between a hub's rim and its
 /// bore's is as wide as the two rounds together. Between 110 and 155 m away a Boolean lost the bore's round: the part was given with that edge sharp,
 /// 43.49 and 67.76 mm³ too large, valid and without a word, where 0.13.1 refused it. Volumes by Pappus.
 /// </summary>
@@ -66,7 +66,7 @@ public class FilletFaceUsedUpFarTests
         Assert.DoesNotContain(made.Warnings, w => w.Severity == Severity.Warning);
     }
 
-    /// <summary>What's left of a tube's wall between its two rounds is as wide as the tolerance (kernel decisions 95853 and 95854): it ran for minutes, and couldn't be cancelled.</summary>
+    /// <summary>What's left of a tube's wall between its two rounds is as wide as the tolerance (kernel decisions 3826 and 3827): it ran for minutes, and couldn't be cancelled.</summary>
     [Theory]
     [InlineData(3e-7, 0)]
     [InlineData(3e-7, 50_000)]

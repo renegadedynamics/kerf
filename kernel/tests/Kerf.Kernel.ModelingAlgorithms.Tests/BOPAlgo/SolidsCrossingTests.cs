@@ -12,9 +12,9 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// A union of several is refused where two solids of its result go through each other (decision 84804): what overlap is found,
+/// A union of several is refused where two solids of its result go through each other (decision 3781): what overlap is found,
 /// and that solids whose boxes meet but which are apart cost nothing to speak of. And a partition that lost an edge is made
-/// again with a fuzzy value before it is refused (decision 84802).
+/// again with a fuzzy value before it is refused (decision 3779).
 /// </summary>
 public class SolidsCrossingTests
 {

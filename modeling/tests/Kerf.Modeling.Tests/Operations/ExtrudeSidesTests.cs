@@ -1,4 +1,4 @@
-// An extrusion's two sides, start and end offsets (lane PFA, decisions 81203 and 81204), against volumes and extents worked by hand
+// An extrusion's two sides, start and end offsets (lane PFA, decisions 4023 and 4024), against volumes and extents worked by hand
 using static Kerf.Modeling.Operations;
 using static Kerf.Modeling.Tests.Operations.PartFeatureWorlds;
 

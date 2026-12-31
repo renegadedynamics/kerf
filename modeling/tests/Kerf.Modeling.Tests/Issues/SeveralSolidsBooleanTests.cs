@@ -10,7 +10,7 @@ namespace Kerf.Modeling.Tests.Issues;
 using BooleanKind = Kerf.Booleans.BooleanKind;
 
 /// <summary>
-/// Booleans of several solids on a side, none lost with nothing said (decision 87406): a ball of 7.5 that only touches a plate, a rod
+/// Booleans of several solids on a side, none lost with nothing said (decision 4121): a ball of 7.5 that only touches a plate, a rod
 /// through the ball, and a small ball half in the plate, added in every order. In 6 of the 24 one or two of them were gone.
 /// </summary>
 public class SeveralSolidsBooleanTests

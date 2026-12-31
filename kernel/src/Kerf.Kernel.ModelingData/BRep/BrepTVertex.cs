@@ -21,7 +21,7 @@ internal class BrepTVertex : TVertex
 {
     private Point3D _pnt;
 
-    // Kerf (decision 87707): where the point was drawn and what places it there, for a vertex made in a frame near the origin
+    // Kerf (decision 3860): where the point was drawn and what places it there, for a vertex made in a frame near the origin
     // and used far from it; null for every other. _pnt is then the point placed, rounded as coordinates there are
     private PlacedPoint? _drawn;
     private double _tolerance;
@@ -94,7 +94,7 @@ internal class BrepTVertex : TVertex
         BrepTVertex view = View();
         if (view._drawn is { } drawn)
         {
-            // Kerf (decision 87707): the two placements together, which may cancel, before the point is rounded by either
+            // Kerf (decision 3860): the two placements together, which may cancel, before the point is rounded by either
             Placement at = placement * drawn.Location;
             return at.IsIdentity ? drawn.Point : drawn.Point.Transformed(at.Transform);
         }
@@ -103,7 +103,7 @@ internal class BrepTVertex : TVertex
 
     /// <summary>What places the point as it was drawn (<see cref="Drawn"/>) in the vertex's own coordinate system: the identity
     /// but for a vertex made near the origin for a place far from it, as a face's surface and an edge's curves have a location
-    /// of their own (Kerf, decision 87707).</summary>
+    /// of their own (Kerf, decision 3860).</summary>
     internal Placement Location() => View()._drawn?.Location ?? new Placement();
 
     /// <summary>The point as it was drawn, before <see cref="Location"/> places it: read with that, it isn't rounded.</summary>

@@ -9,7 +9,7 @@ using Kerf.Topology;
 namespace Kerf.Fillets;
 
 /// <summary>
-/// The corners where a convex edge and a concave one end together and another sharp edge is left as it is (lane MXC; decision 95101). Whatever
+/// The corners where a convex edge and a concave one end together and another sharp edge is left as it is (lane MXC; decision 3961). Whatever
 /// goes there has one blend pass over the other, and ChFi3d fills the corner with a smooth patch between the two instead.
 /// </summary>
 internal static class MixedCorners

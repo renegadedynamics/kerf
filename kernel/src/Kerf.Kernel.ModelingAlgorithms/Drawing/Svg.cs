@@ -510,7 +510,7 @@ public static class Svg
         }
 
         // A circle's or an ellipse's arc as SVG arcs, in pieces of a quarter turn or less where it is more than a third of
-        // one (decision 87613). SVG gives an arc its ends and radii, and a reader works the centre out from them: near a half
+        // one (decision 3764). SVG gives an arc its ends and radii, and a reader works the centre out from them: near a half
         // turn the ends' rounding moves it by the square root of the rounding times the radius (0.1 for a radius of 10 at
         // three decimals), and at a third of a turn or less by about as much as the ends
         private void Arcs(StringBuilder d, TrimmedCurve2D arc)

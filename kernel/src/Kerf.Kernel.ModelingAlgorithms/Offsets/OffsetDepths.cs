@@ -16,7 +16,7 @@ namespace Kerf.Offsets;
 
 /// <summary>
 /// Whether the edges a wall was made with, beside a solid with openings, are the thickness from the faces it keeps (decision
-/// 87904). At an opening the engine cuts the moved faces in the order the solid's own meet; where the moved ones meet in another
+/// 3901). At an opening the engine cuts the moved faces in the order the solid's own meet; where the moved ones meet in another
 /// order, the wall is thin in a strip beside their edges, or its rim runs on past the wall's end, which points across a face can miss.
 /// </summary>
 /// <remarks>
@@ -25,7 +25,7 @@ namespace Kerf.Offsets;
 /// the faces moved and carried on meet, so no further than that from the surface, run on, of each face the nearest edge is of.
 /// That holds where the walls are carried on to an opening too. The edges of the rim lie on the opening's surface, run on, so may
 /// be nearer.
-/// Inwards, an opening's round falls away from it, and the walls beneath go straight in (decision 75003), so none is measured to
+/// Inwards, an opening's round falls away from it, and the walls beneath go straight in (decision 3998), so none is measured to
 /// it, and beside one only nearer is told. Outwards nearer isn't told: a wall is cut off there by more than the opening's surface.
 /// </remarks>
 internal static class OffsetDepths
@@ -139,7 +139,7 @@ internal static class OffsetDepths
         }
         return null;
 
-        // The walls that count at a point: straight beneath an opening not those of a round at its foot, nor of the face above that round (decision 89313)
+        // The walls that count at a point: straight beneath an opening not those of a round at its foot, nor of the face above that round (decision 3888)
         OffsetWalls Beside(Point3D p)
         {
             foreach ((Face opening, Vector3D up, Face[] above) in feet ??= distance < 0 && rounds ? [.. Footed(input, openings)] : [])
@@ -216,7 +216,7 @@ internal static class OffsetDepths
     // What a strip's error says, and by which it is known
     private const string Left = "left beneath the opened face";
 
-    /// <summary>Whether an error is that of a strip of wall left beneath an opening (decision 89308), which is said before the reasons of the ways tried first.</summary>
+    /// <summary>Whether an error is that of a strip of wall left beneath an opening (decision 3890), which is said before the reasons of the ways tried first.</summary>
     internal static bool IsStrip(Diagnostic said) => said.Message.Contains(Left, StringComparison.Ordinal);
 
     // Whether a point on a flat face's plane is on the face
@@ -308,7 +308,7 @@ internal static class OffsetDepths
         static double Gap(double least, double most, double a, double b) => Math.Max(0, Math.Max(least - Math.Max(a, b), Math.Min(a, b) - most));
     }
 
-    // The error where wall is left just beneath a flat opening that only faces across the opening are near enough to have there (decision 89308): the round
+    // The error where wall is left just beneath a flat opening that only faces across the opening are near enough to have there (decision 3890): the round
     // end of the wall under a step or boss lower than the thickness goes on past its side. Asked about the foot of each edge above the opening, and
     // about the opening's own edges, where anything rises from it
     // Without a result, asked of a wall that couldn't be made: whether what rises beside an opening is lower than the wall, which would leave a strip there
@@ -357,7 +357,7 @@ internal static class OffsetDepths
                     }
                 }
             }
-            // The faces that rise from the opening's edge, a round that runs on smoothly from it too: their walls end at its plane (decision 89313)
+            // The faces that rise from the opening's edge, a round that runs on smoothly from it too: their walls end at its plane (decision 3888)
             Face[] ending = [.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)) && f.AllEdges().Any(e => opening.AllEdges().Any(o => o.IsSame(e)))
                 && f.AllEdges().Any(e => !e.IsDegenerate && Tool.Curve(e, out double first, out double last) is { } curve && Enumerable.Range(0, Feet + 1).Any(i => Above(curve.Value(first + (last - first) * i / Feet)) > close)))];
             if (!rises && ending.Length == 0)
@@ -636,7 +636,7 @@ internal static class OffsetDepths
     }
 }
 
-/// <summary>What a flat or a cylindrical face says of points without its edges: quick answers for many points, each the same as the face's distance gives (decision 89308).</summary>
+/// <summary>What a flat or a cylindrical face says of points without its edges: quick answers for many points, each the same as the face's distance gives (decision 3890).</summary>
 internal sealed class PlainFace
 {
     private readonly Face _face;
@@ -738,7 +738,7 @@ internal sealed class PlainFace
 }
 
 /// <summary>
-/// Where the wall of a solid's kept faces can reach (decisions 87904 and 87907): the distance from them with round joins, and
+/// Where the wall of a solid's kept faces can reach (decisions 3901 and 3904): the distance from them with round joins, and
 /// with mitred ones, and where a wall is carried on to an opening, the distance along the normal of each.
 /// </summary>
 internal sealed class OffsetWalls(Shape input, Face[] kept, IReadOnlyCollection<Face> openings, double distance, JoinKind join)
@@ -802,7 +802,7 @@ internal sealed class OffsetWalls(Shape input, Face[] kept, IReadOnlyCollection<
 
     /// <summary>How far past the wall's thickness a point is, as measured from the solid, where it is further than that by more
     /// than <paramref name="allowed"/>; null where it isn't, or it can't be told.</summary>
-    /// <remarks><paramref name="inFront"/> (decision 89303) asks more of a mitre before it holds a point: that the point is before
+    /// <remarks><paramref name="inFront"/> (decision 4088) asks more of a mitre before it holds a point: that the point is before
     /// both faces of the mitre's edge, or past the edge from both, as a mitre's points are. Without it a point further from every face than the
     /// thickness is let off by any edge near enough whose faces' surfaces, run on, it lies behind. And that the edge has a mitre:
     /// a seam has none, nor has an edge where the two faces run on smoothly, or where their walls overlap. And that a wall carried on past an
@@ -954,7 +954,7 @@ internal sealed class OffsetWalls(Shape input, Face[] kept, IReadOnlyCollection<
     }
 
     /// <summary>Whether a point is shown to be in the mitre of a sharp edge, away from any opening: within the thickness of the surfaces of both its
-    /// faces, run on, and before both (decision 89304).</summary>
+    /// faces, run on, and before both (decision 3886).</summary>
     public bool InMitre(Point3D p, double allowed) =>
         join != JoinKind.Arc && Sides.Keys.Any(of => of.Type == ShapeKind.Edge && !Open.Contains(of) && Holds(of, p, allowed, inFront: true));
 
@@ -1163,7 +1163,7 @@ internal sealed class OffsetWalls(Shape input, Face[] kept, IReadOnlyCollection<
             foreach (Vector3D lid in lids)
             {
                 double turn = walls[i].Cross(lid).Magnitude;
-                // Kerf (decision 96151): at a hollow edge however little they turn, as the wall runs up to the opening's surface and ends there (Reaches)
+                // Kerf (decision 3933): at a hollow edge however little they turn, as the wall runs up to the opening's surface and ends there (Reaches)
                 most = turn > (Hollows.ContainsKey(of) ? Shallow : Sliver) ? Math.Max(most, 1 / turn) : most;
             }
         }

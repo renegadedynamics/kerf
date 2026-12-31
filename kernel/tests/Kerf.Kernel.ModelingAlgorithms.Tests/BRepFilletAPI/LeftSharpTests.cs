@@ -12,7 +12,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
-/// <summary>An edge asked for that a blend's result still has (decision 95851): what a check of volumes can't see where a Boolean misses the same twice.</summary>
+/// <summary>An edge asked for that a blend's result still has (decision 3824): what a check of volumes can't see where a Boolean misses the same twice.</summary>
 public class LeftSharpTests
 {
     private static Shape Box(double x, double y, double z, double w, double d, double h) => Solid.Box(new Point3D(x, y, z), new Point3D(x + w, y + d, z + h)).Value.Shape;

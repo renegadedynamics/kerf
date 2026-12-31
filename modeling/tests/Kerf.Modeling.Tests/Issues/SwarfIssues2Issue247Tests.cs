@@ -7,7 +7,7 @@ using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests.Issues;
 
-/// <summary>GitHub issue 247: a ball whose pole comes within 0.01 of a bar's side, cut from it or made common with it, ran for days (decisions 86701 to 86703).</summary>
+/// <summary>GitHub issue 247: a ball whose pole comes within 0.01 of a bar's side, cut from it or made common with it, ran for days (decisions 3907 to 3909).</summary>
 public class SwarfIssues2Issue247Tests
 {
     [Theory]
@@ -28,7 +28,7 @@ public class SwarfIssues2Issue247Tests
     /// <summary>
     /// A ball two fifths in a ring, one of its poles by the ring's side: every Boolean of it with its sphere turned loses the same
     /// crossing, so the common came out the whole ball (1.2696) and agreed with the cut. It is asked for at points, and right or
-    /// refused (decision 86703).
+    /// refused (decision 3909).
     /// </summary>
     [Fact]
     public void A_ball_turned_that_loses_a_crossing_is_not_kept()
@@ -52,7 +52,7 @@ public class SwarfIssues2Issue247Tests
         }
     }
 
-    /// <summary>A sheet has no inside for points to prove, so its cut isn't made with the ball turned: it removed nothing, valid (decision 86703).</summary>
+    /// <summary>A sheet has no inside for points to prove, so its cut isn't made with the ball turned: it removed nothing, valid (decision 3909).</summary>
     [Fact]
     public void A_sheet_is_not_cut_by_a_ball_turned()
     {
@@ -66,7 +66,7 @@ public class SwarfIssues2Issue247Tests
         }
     }
 
-    /// <summary>Four balls about a ring or a bar, a pole of each near its side: one was lost, or a quarter of what they share (decisions 86702 and 86703).</summary>
+    /// <summary>Four balls about a ring or a bar, a pole of each near its side: one was lost, or a quarter of what they share (decisions 3908 and 3909).</summary>
     [Fact]
     public void Four_balls_are_all_cut_and_joined_or_refused()
     {
@@ -88,7 +88,7 @@ public class SwarfIssues2Issue247Tests
         }
     }
 
-    /// <summary>Two unions the base refused, whose older ways of making again passed a wrong result when an end beside a pole was moved with held steps (decision 86701).</summary>
+    /// <summary>Two unions the base refused, whose older ways of making again passed a wrong result when an end beside a pole was moved with held steps (decision 3907).</summary>
     [Fact]
     public void A_union_with_a_ball_s_pole_near_is_right_or_refused()
     {
@@ -106,7 +106,7 @@ public class SwarfIssues2Issue247Tests
         RefusedOr(3.759, 0.02, bar.Volume + ball.Volume, bar.Add(ball));
     }
 
-    /// <summary>GitHub issue 241's cut: an attempt whose section ended 5.6 turns round the pole ran past 100 s, and it's refused now, so the next way is reached (decision 86701).</summary>
+    /// <summary>GitHub issue 241's cut: an attempt whose section ended 5.6 turns round the pole ran past 100 s, and it's refused now, so the next way is reached (decision 3907).</summary>
     [Fact]
     public void An_end_moved_many_turns_round_a_pole_is_refused_and_the_cut_made_another_way()
     {
@@ -118,7 +118,7 @@ public class SwarfIssues2Issue247Tests
         }
     }
 
-    /// <summary>A cut made right before is made the same way still, by an attempt whose section ends 1.8 turns round the pole (decision 86701).</summary>
+    /// <summary>A cut made right before is made the same way still, by an attempt whose section ends 1.8 turns round the pole (decision 3907).</summary>
     [Fact]
     public void A_cut_right_before_is_unchanged()
     {
@@ -131,7 +131,7 @@ public class SwarfIssues2Issue247Tests
     /// <summary>
     /// A rod and sets of four balls whose Booleans ran for days on 0.13.1, and then came out valid and wrong: an attempt was refused for a curve
     /// that ran away, and what was given after it removed nothing, or half, or three quarters, or lost a sliver. It's proved right now, or refused
-    /// (decision 86705).
+    /// (decision 3911).
     /// </summary>
     [Fact]
     public void A_cut_given_after_a_curve_ran_away_is_right_or_refused()
@@ -153,7 +153,7 @@ public class SwarfIssues2Issue247Tests
         Fourth();
         RefusedOr(57.125, 0.3, bar.Volume, bar.Subtract(Turned(Ball(1.606969953704444, new Point3D(6.9261662811893565, 0.41318401686897266, 12.782400592390418),
             new Direction3D(0.4912391013890687, -0.2571199392474553, -0.8322099988030937), new Direction3D(0.8710247673094379, 0.14501007622927933, 0.4693484127229134)))));
-        // Two moved by up to 1e-5 of their size, refused by the other limit (decision 86701), which the proof wasn't asked after
+        // Two moved by up to 1e-5 of their size, refused by the other limit (decision 3907), which the proof wasn't asked after
         RefusedOr(57.146, 0.02, bar.Volume, bar.Subtract(Turned(Ball(1.6069832919315912, new Point3D(6.926164005671377, 0.4131628008388656, 12.782402609813111),
             new Direction3D(0.49123977128007124, -0.25711403660971255, -0.8322114270370017), new Direction3D(0.8710243895050835, 0.1450070079080305, 0.46935006183536093)))));
 
@@ -173,7 +173,7 @@ public class SwarfIssues2Issue247Tests
         static Part[] Turned(Part ball) => [.. Enumerable.Range(0, 4).Select(i => (Part)(Placement.Rotation(Axis3D.ZAxis, Angle.FromDegrees(90 * i)) * ball))];
     }
 
-    /// <summary>A Boolean that takes seconds stops soon after its limit (decision 86704).</summary>
+    /// <summary>A Boolean that takes seconds stops soon after its limit (decision 3910).</summary>
     [Fact]
     public void A_limit_stops_a_long_cut()
     {

@@ -240,7 +240,7 @@ public class OffsetFaceLeftOutTests
         Assert.Equal(5, round.Value.Shape.AllSolids().Length);
         Assert.Equal(1866.1044, round.Value.Shape.IntegrateVolume(Measured).Value, 1e-3);
         // With mitred joins the engine gives a sliver of 0.44 at a corner. That is found, and round joins, which make the same solid
-        // here, are used (decision 87904)
+        // here, are used (decision 3901)
         Result<ShapeWithHistory<Shape>> mitred = plate.ThickSolid([], -2, AsTheLayer with { Join = JoinKind.Intersection });
         Assert.True(mitred.IsSuccess, mitred.Error?.Message);
         Assert.Equal(5, mitred.Value.Shape.AllSolids().Length);
@@ -290,7 +290,7 @@ public class OffsetFaceLeftOutTests
     [Fact]
     public void What_cant_be_checked_says_so()
     {
-        // A distance no more than about 120 times the faces' tolerance leaves no segment to try, nor a room to look for (decision 89303); a face has no inside
+        // A distance no more than about 120 times the faces' tolerance leaves no segment to try, nor a room to look for (decision 4088); a face has no inside
         Solid box = Solid.Box(40, 30, 20).Value.Shape;
         Diagnostic? tiny = OffsetVolumes.CheckFaces(box, -1e-6, JoinKind.Arc, box, [], "The offset");
         Assert.NotNull(tiny);

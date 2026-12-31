@@ -855,7 +855,7 @@ internal partial class UnifySameDomain
     // The points each edge of a wire is taken at, to tell which way it winds and what it covers
     private const int LoopSamples = 24;
 
-    // Kerf (decision 86902): whether loops closed on the surface's parameters wind as holes, taken together: the area they bound,
+    // Kerf (decision 4100): whether loops closed on the surface's parameters wind as holes, taken together: the area they bound,
     // the face on their left, is less than nothing, so the face is the rest of the closed surface
     private static bool AreHolesOnly(NCollection_Sequence<Shape> wires, in Face refFace)
     {
@@ -882,7 +882,7 @@ internal partial class UnifySameDomain
         return area <= 0.0;
     }
 
-    // Kerf (decision 86902): the whole of a surface closed both ways less the holes, its two seams on iso-lines clear of every
+    // Kerf (decision 4100): the whole of a surface closed both ways less the holes, its two seams on iso-lines clear of every
     // hole and internal edge: where the surface starts if that is clear, else in the middle of the widest gap, which only a
     // periodic surface allows. Null where there is no such gap. The surface isn't changed; the holes' curves on it are moved by whole periods
     // to lie between the seams.
@@ -962,7 +962,7 @@ internal partial class UnifySameDomain
         return whole;
     }
 
-    // Kerf (decision 86903): a face whose seams lie elsewhere than where its periodic surface starts keeps its other loops between
+    // Kerf (decision 4101): a face whose seams lie elsewhere than where its periodic surface starts keeps its other loops between
     // them. ShapeFix_Wire::FixShifted, which fixes each loop alone, centres it on the surface's own range: a hole moved so lay a period
     // away from the bound it is in
     private static void PutHolesBetweenSeams(in Face face)

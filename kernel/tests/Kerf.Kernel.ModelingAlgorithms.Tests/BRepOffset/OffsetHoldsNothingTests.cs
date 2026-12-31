@@ -11,7 +11,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepOffset;
 
 /// <summary>
 /// What an offset of trj4_s1-pe-203's housing by -2.8 made: two discs laid on each other, valid and of volume 0, which every
-/// check on an offset's result passed (decision 89310). No small part whose offset comes to that was found, so the discs are
+/// check on an offset's result passed (decision 4186). No small part whose offset comes to that was found, so the discs are
 /// made here (not a valid solid, but the check is asked for no more than the volume) and given to it as what a disc 2 thick leaves,
 /// moved inwards by 1. Mitred, that offset was the same two discs beside a thick one, whose volume hid them.
 /// </summary>
@@ -68,7 +68,7 @@ public class OffsetHoldsNothingTests
         Assert.Null(OffsetVolumes.Check(Disc(21, 0, 2), -1 + 2e-7, join, Disc(20 + 2e-7, 1 - 2e-7, 1 + 2e-7), "The offset"));
 
     // The volumes that HoldsNothing measured are used by the Check that comes next, of the same input and result alone: whatever was asked before it,
-    // of another shape or of the same one turned or placed otherwise, what it says is what it says with nothing remembered (decision 89303)
+    // of another shape or of the same one turned or placed otherwise, what it says is what it says with nothing remembered (decision 4088)
     [Theory]
     [InlineData(JoinKind.Arc)]
     [InlineData(JoinKind.Intersection)]

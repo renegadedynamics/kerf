@@ -264,7 +264,7 @@ public class BOPAlgo_CheckNativeTests(ITestOutputHelper output)
         List<Case> aCases = Cases.Value;
         int anIdentical = 0;
         List<string> aDiffs = [];
-        // The runs side by side, four at once, the longest texts (data/occ's shapes) first; compared in the cases' order (decision 71002)
+        // The runs side by side, four at once, the longest texts (data/occ's shapes) first; compared in the cases' order (decision 4126)
         var aPorts = new Dictionary<Case, string>(ReferenceEqualityComparer.Instance);
         Parallel.ForEach(Partitioner.Create(aCases.OrderByDescending(c => c.ShapesText.Length), EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { MaxDegreeOfParallelism = 4 }, aCase =>
         {

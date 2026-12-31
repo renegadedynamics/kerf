@@ -7,7 +7,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.Results;
 
-/// <summary>What the general checks keep of a face (decision 88208): what they cost on a face with many corners.</summary>
+/// <summary>What the general checks keep of a face (decision 3802): what they cost on a face with many corners.</summary>
 public class FaceFactsReviewTests
 {
     private static Shape Plate(int across, int along)

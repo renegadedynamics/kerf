@@ -1,4 +1,4 @@
-// Hollows that came out wrong with nothing said, or were refused, though they could be made (kernel decisions 87901 to 87908).
+// Hollows that came out wrong with nothing said, or were refused, though they could be made (kernel decisions 3898 to 3905).
 // Each volume here is worked out by hand, or as the planes of a solid moved in by the thickness, never by an offset.
 using Kerf.Offsets;
 using static Kerf.Modeling.Operations;

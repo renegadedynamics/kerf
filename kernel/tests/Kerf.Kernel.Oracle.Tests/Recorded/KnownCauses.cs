@@ -21,9 +21,9 @@ internal static class KnownCauses
     public const string SweepsBySections =
         "decision 2917's sweeps through several sections (d2a587c08: 896ea447d, 824ef5617): blended by length and the sections placed where the sweep shows them, so the port's results differ from native's and feed its arguments";
 
-    /// <summary>Decision 84801.</summary>
+    /// <summary>Decision 3778.</summary>
     public const string CrossingsOverSeams =
-        "decision 84801: the ellipses two tubes cross in are found whole over their seams, so the corner is mitred and valid (area 190.590); native leaves it untrimmed, the tubes through each other, and invalid (423.386)";
+        "decision 3778: the ellipses two tubes cross in are found whole over their seams, so the corner is mitred and valid (area 190.590); native leaves it untrimmed, the tubes through each other, and invalid (423.386)";
 
     /// <summary>Cause C: decision 2793.</summary>
     public const string ExactForms =
@@ -65,9 +65,9 @@ internal static class KnownCauses
     public const string StraightMitre =
         "decision 2893's straight mitre (fix/straight-mitre; the owner's decision 9 of 5 December 2026): a mitred offset carries each curved face on along its tangent past its edge, where native OCCT carried it on round its own curve, so the port's result differs from native's (build123d's Offset3D cup: the cone's wall carried on straight, the same cone, exact to 1.5e-15) and feeds its arguments";
 
-    /// <summary>Decisions 84601 and 84603 to 84609 (lane SWC).</summary>
+    /// <summary>Decisions 4137 and 4139 to 4145 (lane SWC).</summary>
     public const string SweepCorners =
-        "decisions 84601 and 84603 to 84609's sweep corners (m3/swc): a section drawn square to one side of the path's corner goes to that side, where native OCCT carried it lying flat along the other, and a corner's fillings and cuts are made another way, so the raw pipe's result differs from native's; at each of these corners native's own result is invalid, or a section swept flat";
+        "decisions 4137 and 4139 to 4145's sweep corners (m3/swc): a section drawn square to one side of the path's corner goes to that side, where native OCCT carried it lying flat along the other, and a corner's fillings and cuts are made another way, so the raw pipe's result differs from native's; at each of these corners native's own result is invalid, or a section swept flat";
 
     /// <summary>Lane SPM's honest SameParameter (branch fix/same-parameter-honest).</summary>
     public const string HonestSameParameter =

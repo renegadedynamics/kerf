@@ -1,4 +1,4 @@
-// Lane patch-seam of 0.14.0 (decisions 95351 to 95357): an edge sewn from two that run along one curve at different paces, as
+// Lane patch-seam of 0.14.0 (decisions 4011 to 4017): an edge sewn from two that run along one curve at different paces, as
 // an arc and the edge of an exact patch of arcs do, is refused no more for the sewing's own coarse fit: the faces are sewn once
 // more with such edges fitted closer. Edges that truly lie apart are warned of or refused as before, faces accepted at the first
 // try are never sewn again, and nothing else ever asks for the closer fit. Every distance is measured here on the solid
@@ -37,7 +37,7 @@ public class SewingPaceTests
         return (walls, Patch.Make(Enumerable.Range(0, 4).Select(i => (IShape)Top(i, (over ?? up)[i]))).Value.Faces()[0]);
     }
 
-    // The volume under the Coons formula of decision 84301, each arc run by the tangent of a quarter of its angle: two
+    // The volume under the Coons formula of decision 4003, each arc run by the tangent of a quarter of its angle: two
     // meshes of the formula, their error taken out
     private static double Under(double[] up)
     {
@@ -130,7 +130,7 @@ public class SewingPaceTests
     private static double Loosest(IEnumerable<Shape> shapes) => shapes.SelectMany(s => s.SubShapes<Vertex>()).Max(v => v.Tolerance);
 
     // A part of the second try whose edges come within the tolerance asked, but not its corners, says so with both figures,
-    // whether or not an edge was raised as well (decision 95355)
+    // whether or not an edge was raised as well (decision 4015)
     [Theory]
     [InlineData(2, 2, 0, 0)]
     [InlineData(2, 1, 3, 1.5)]
@@ -337,7 +337,7 @@ public class SewingPaceTests
     }
 
     // The floor pushed out through the wall beside it, by past at most, its edges where they were; or held back inside. No section
-    // tells of it, as the crossing touches no edge: only the proof refuses it (decision 95356)
+    // tells of it, as the crossing touches no edge: only the proof refuses it (decision 4016)
     [Theory]
     [InlineData(0.003)]
     [InlineData(0.05)]
@@ -404,7 +404,7 @@ public class SewingPaceTests
     }
 
     // These sew at the first try, so the proof is never asked, and the section can find no crossing, as it touches no edge: the search on the
-    // faces themselves does (decision 95359)
+    // faces themselves does (decision 4019)
     [Theory]
     [InlineData(0.05, false)]
     [InlineData(0.3, true)]
@@ -434,7 +434,7 @@ public class SewingPaceTests
         Assert.InRange(found.Value.Depth, 0.5 * deep, 1.25 * deep);
     }
 
-    // Boxes with straight sides whose lid bulges out through the wall y = 0, or stays inside: the wall flat, the lid's edges where they were (decision 95359)
+    // Boxes with straight sides whose lid bulges out through the wall y = 0, or stays inside: the wall flat, the lid's edges where they were (decision 4019)
     [Theory]
     [InlineData(1, false, 0.05)]
     [InlineData(3, true, 1)]
@@ -475,7 +475,7 @@ public class SewingPaceTests
     }
 
     // The review's floors: one patch whose middle goes out through the wall y = 0, by past, or stays inside; its spline whole, or kept only from a part of
-    // the way on, the face going past its first knot by the surface continued (decision 95359)
+    // the way on, the face going past its first knot by the surface continued (decision 4019)
     [Theory]
     [InlineData(1.5, false, 0, 0.01)]
     [InlineData(2, true, 0, 0.3)]
@@ -683,7 +683,7 @@ public class SewingPaceTests
     }
 
     // Two flat faces are never proved clear by themselves, however far apart: they are the section's to judge, and the proof of a whole solid leaves
-    // them out, so that a section of them that works only turned round is refused as before (decision 95358)
+    // them out, so that a section of them that works only turned round is refused as before (decision 4018)
     [Fact]
     public void Two_flat_faces_are_not_proved_apart_by_themselves()
     {
@@ -808,7 +808,7 @@ public class SewingPaceTests
         return faces;
     }
 
-    // Right boxes whose two patches the kernel's section can't cut in the order given, and can the other way round (decision 95358)
+    // Right boxes whose two patches the kernel's section can't cut in the order given, and can the other way round (decision 4018)
     [Theory]
     [InlineData(1, 620, true)]
     [InlineData(2, 620, true)]
@@ -911,7 +911,7 @@ public class SewingPaceTests
     }
 
     // Patches that truly cross, by the depth given, starting at the straight side they share or beside it. The section of the first ones fails as given and finds only
-    // that side the other way round: the proof alone keeps those from being built (decision 95358)
+    // that side the other way round: the proof alone keeps those from being built (decision 4018)
     [Theory]
     [InlineData(1, 620, true, true, false, -0.131036049700, 5e-5, "enclose-invalid")]
     [InlineData(1, 620, true, true, false, -0.131189767711, 1.4e-4, "enclose-invalid")]
@@ -931,7 +931,7 @@ public class SewingPaceTests
     }
 
     // Of four patches, two have a section that fails as given and works the other way round, and the other two cross where the section finds only the side they share.
-    // A part refused before isn't built with that crossing unseen: the whole of it must be proved clear (decision 95358)
+    // A part refused before isn't built with that crossing unseen: the whole of it must be proved clear (decision 4018)
     [Theory]
     [InlineData(2, 620, true, 1, true, -0.02, 0.0022)]
     [InlineData(2, 600, false, 0, true, -0.006642268045, 1e-4)]
@@ -947,7 +947,7 @@ public class SewingPaceTests
 
     // The same boxes with a floor folded over itself in its own plane, which no section and no search for crossings looks for. The proof of the whole part does, and
     // says so of the fold on any system; but Enclose asks for it only where a section failed as given, which turns on the last digits. So each system is held to its
-    // own sections: the part is refused where one failed, and else built, with the right volume and the fold unsaid (decision 95358). On the Mac it was written on
+    // own sections: the part is refused where one failed, and else built, with the right volume and the fold unsaid (decision 4018). On the Mac it was written on
     // the first three have one that fails, and the fourth, the first moved by a millionth of a micron, has none. So the refusal is tested only on a system where
     // a section fails, today that Mac. The fold is far from the edge of the proof's answer: moved by 12 in place of 20 it is found too, and by 3 nothing folds
     [Theory]
@@ -1005,7 +1005,7 @@ public class SewingPaceTests
     }
 
     // A right wedge whose lid lies a little low, as from a file: the edges it shares with the walls state that gap, and the walls reach past the lid by no more than
-    // it. The search counts only what lies past what the edges state, so nothing is said (decision 95359). They state a twentieth more than the gap, far above the
+    // it. The search counts only what lies past what the edges state, so nothing is said (decision 4019). They state a twentieth more than the gap, far above the
     // last digits. The lid comes down to 0.002 mm over the floor, less the gap, in a crease 0.3 mm from the side they share, and doesn't reach it. The walls'
     // edges are splines with the lid's own knots: with plain lines there, the search finds nothing to leave out
     [Theory]
@@ -1208,7 +1208,7 @@ public class SewingPaceTests
     }
 
     // A sector of a bowed ring whose bowed face is taken out and patched. Its edges, fitted closer, leave the vertices no
-    // looser than they need themselves; Enclose's check for crossing faces needs more of them (decision 95353)
+    // looser than they need themselves; Enclose's check for crossing faces needs more of them (decision 4013)
     [Theory]
     [InlineData(21, 18, 1.8, 7, 90)]
     [InlineData(32, 31, 7.75, 5, 90)]

@@ -43,13 +43,13 @@ internal struct ToolParameters : IEquatable<ToolParameters>
 
     /// <summary>
     /// Kerf: whether a face whose deflection its edges' tolerances raise is made again to the deflection asked where its mesh
-    /// strays from that, and an edge divided to it (decision 84401). Off, it stays as it is made, and is warned of.
+    /// strays from that, and an edge divided to it (decision 3949). Off, it stays as it is made, and is warned of.
     /// </summary>
     public bool LooseToAsked;
 
     /// <summary>
     /// Kerf: counts the work of the faces that may need a second try, and of that try, which it ends when that comes to too much
-    /// (decision 84406); null for other faces.
+    /// (decision 3954); null for other faces.
     /// </summary>
     public MeshWork? Work;
 

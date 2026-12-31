@@ -306,7 +306,7 @@ public class BRepAdaptor_CompCurveTests
         Assert.Equal(1, aC.NbIntervals(C0));
     }
 
-    // Kerf (decision 73001): the first edge closed, or meeting the second at both ends, says nothing of the way it is walked
+    // Kerf (decision 4058): the first edge closed, or meeting the second at both ends, says nothing of the way it is walked
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

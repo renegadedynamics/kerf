@@ -1,4 +1,4 @@
-// A referee for the tags an operation's result carries (decisions 77001 to 77004): it asks where things lie, never what the
+// A referee for the tags an operation's result carries (decisions 3968 to 3971): it asks where things lie, never what the
 // operation recorded, and says where the tags disagree. It judges one step at a time: after several, another body's face may
 // lie where a tagged one was cut away, which is no fault.
 using Kerf.Geometry;
@@ -15,7 +15,7 @@ internal sealed record TagMoves(Transform3D? Map = null, params ShapeKind[] Judg
 {
     public static TagMoves None { get; } = new();
 
-    /// <summary>A cut's tools give a tag to nothing the part already had (decision 77007).</summary>
+    /// <summary>A cut's tools give a tag to nothing the part already had (decision 3974).</summary>
     public static TagMoves Cut { get; } = new() { ToolsMake = true };
 
     public bool ToolsMake { get; init; }

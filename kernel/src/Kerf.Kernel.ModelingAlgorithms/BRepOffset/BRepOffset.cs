@@ -19,7 +19,7 @@ internal static class BRepOffset
     private const double LeastTurn = 1e-9;
 
     /// <summary>
-    /// Kerf (decision 189301): whether a surface that counts as only C0, by the multiplicity of its knots, is smooth all the same over the
+    /// Kerf (decision 3884): whether a surface that counts as only C0, by the multiplicity of its knots, is smooth all the same over the
     /// parameters given: its normal doesn't turn across any line of such knots there. A circle written as a quadratic spline (a revolved
     /// spline, a fillet's band, most of what a STEP file holds) has a double knot each quarter turn, and a cubic through points as three
     /// Béziers a triple one at each point, though both are smooth. The offset of such a surface is as whole as that of any C1 one.

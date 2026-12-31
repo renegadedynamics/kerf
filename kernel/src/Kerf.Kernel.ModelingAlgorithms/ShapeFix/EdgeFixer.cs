@@ -783,7 +783,7 @@ internal partial class EdgeFixer : Transient
         // distance as measured on every knot span, peaks refined, where those figures and the edge's own tolerance fall
         // short of it (5% over it, as BRepLib states it, decision 3633)
         double infinite = global::Kerf.Engine.Foundation.Precision.Infinite();
-        // Each measure is made only where the choice or the statement reads it (decision 88502): BRepLib's curves only where
+        // Each measure is made only where the choice or the statement reads it (decision 3913): BRepLib's curves only where
         // they would be taken, the original ones not where BRepLib's are. The edge keeps its original curves until then
         bool isNative = NativeSameParameterStatement.IsNative;
         double stated = double.NaN;

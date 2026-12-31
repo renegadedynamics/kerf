@@ -17,7 +17,7 @@ namespace Kerf.Offsets;
 
 /// <summary>
 /// Flat faces moved exactly level with a face of the solid that looks the same way and that they then touch (a step brought up to the
-/// next, a pocket's floor to the top it was sunk from): the two become one face, and the walls between them go (decision 86602).
+/// next, a pocket's floor to the top it was sunk from): the two become one face, and the walls between them go (decision 3992).
 /// </summary>
 /// <remarks>
 /// Only where every face beside a moved one runs straight along its normal, so that it sweeps a prism on the way. The prism is fused to the

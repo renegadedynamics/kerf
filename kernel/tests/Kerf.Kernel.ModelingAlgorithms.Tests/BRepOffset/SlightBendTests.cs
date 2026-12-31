@@ -11,7 +11,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
 /// A shell thickened over a bend of under 0.1 radians beside a curved face, which OCCT takes for smooth and covers with a tolerance:
-/// mitred (decision 88802).
+/// mitred (decision 4151).
 /// </summary>
 public class SlightBendTests
 {

@@ -1251,7 +1251,7 @@ internal static class OffsetTool
             Point3D pref = bAcurve.Value((bAcurve.FirstParameter() + bAcurve.LastParameter()) / 2);
             Vertex vref = new LibraryMakeVertex(pref).InternalVertex();
             double minDist = RealLast();
-            // Kerf (decision 75005): whether what is nearest lies on the cap
+            // Kerf (decision 4000): whether what is nearest lies on the cap
             bool onCap = false;
             NCollection_List<Shape>.Iterator itl = new(compList);
             for (; itl.More(); itl.Next())
@@ -1265,7 +1265,7 @@ internal static class OffsetTool
                 }
 
                 double dist = projector.Value();
-                // Kerf (decision 75005): the offset outwards of a face that runs on smoothly from a wall's opening (an edge's
+                // Kerf (decision 4000): the offset outwards of a face that runs on smoothly from a wall's opening (an edge's
                 // rounding) meets the opening's surface twice, as far to either side of the edge between them, and OCCT takes
                 // whichever rounding makes the nearer. The wall ends at the one off the opening
                 bool on = !cap.IsDefault && LiesOver(cap, projector.PointOnShape2(1));
@@ -1285,7 +1285,7 @@ internal static class OffsetTool
 
     //=================================================================================================
 
-    // Kerf (decision 75005): whether a point lies within a face, off its edges
+    // Kerf (decision 4000): whether a point lies within a face, off its edges
     private static bool LiesOver(Face face, Point3D point) =>
         Tool.Surface(face)!.TryProjectNearest(point, out var on)
         && new FClass2d(face, global::Kerf.Engine.Foundation.Precision.Confusion()).Perform(new Point2D(on.U, on.V)) == In;
@@ -1386,7 +1386,7 @@ internal static class OffsetTool
     /// The section of <paramref name="f1"/> and <paramref name="f2"/>: <paramref name="lInt1"/> receives its edges
     /// oriented on F1, <paramref name="lInt2"/> the same edges oriented on F2. With a reference edge, the section
     /// edges nearest to it are kept and glued where they can be.
-    /// Kerf (decision 75005): of two as near, those off <paramref name="cap"/>, the opening of a wall made outwards, are kept.
+    /// Kerf (decision 4000): of two as near, those off <paramref name="cap"/>, the opening of a wall made outwards, are kept.
     /// </summary>
     public static bool Inter3D(in Face f1, in Face f2, NCollection_List<Shape> lInt1,
                                NCollection_List<Shape> lInt2, Containment side, in Edge refEdge,
@@ -4265,7 +4265,7 @@ internal static class OffsetTool
 
         MakeFace(s, uu1, uu2, vv1, vv2, uclosed, vclosed, isVV1degen, isVV2degen, ref nf);
         nf.Location(l);
-        nf = ShapeCasts.Face(Kerf.Construction.LocalFrame.Settled(nf)); // Kerf (decision 87707): the place of the surface within the face isn't the face's
+        nf = ShapeCasts.Face(Kerf.Construction.LocalFrame.Settled(nf)); // Kerf (decision 3860): the place of the surface within the face isn't the face's
         /*
           if (S->DynamicType() == STANDARD_TYPE(Geom_RectangularTrimmedSurface)) {
             BRep_Builder B;

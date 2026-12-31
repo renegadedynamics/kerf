@@ -7,7 +7,7 @@ using Kerf.Geometry;
 namespace Kerf.Engine.Construction.Surfaces;
 
 /// <summary>
-/// How a Gordon surface made by a smooth law compares with the creased one it would replace (decision 84107): whether its
+/// How a Gordon surface made by a smooth law compares with the creased one it would replace (decision 3987): whether its
 /// normal is turned over anywhere, and how many times that one's are its largest curvature (<c>Sharper</c>), its bending
 /// energy (<c>Energy</c>, the squares of the principal curvatures over the area) and, at the worst place, its curvature
 /// beside that one's largest near there (<c>Nearby</c>).

@@ -6,7 +6,7 @@ namespace Kerf.Modeling;
 
 /// <summary>
 /// The check of a shell the kernel's 3D offset made (a hollow, or an offset with openings): one solid in is one solid out
-/// unless the kernel says how many its wall falls into (its decision 89307),
+/// unless the kernel says how many its wall falls into (its decision 3889),
 /// and points across each face it made lie at the thickness from the input's surface, by Kerf's proved distances
 /// (decision 2922). A failure is a proof that the shell is wrong; a pass proves nothing beyond the points measured.
 /// </summary>
@@ -29,14 +29,14 @@ namespace Kerf.Modeling;
 /// </para>
 /// <para>
 /// Not measured, as the thickness says nothing of them: a point nearest an opening's edge, and a point of an opening's walls
-/// where they go straight in from a rounded edge of a flat opening (kernel decision 75003): no deeper than the thickness,
+/// where they go straight in from a rounded edge of a flat opening (kernel decision 3998): no deeper than the thickness,
 /// right under the edge, its foot there the thickness from the surface.
 /// </para>
 /// </remarks>
 internal static class ShellReferee
 {
     /// <summary>Null where the shell passes; otherwise the failure, carrying the shell. <paramref name="several"/>: the number of solids the kernel
-    /// said its wall is, having found each to be a wall asked for and clear of the others (kernel decision 89307); null where it said nothing of it.</summary>
+    /// said its wall is, having found each to be a wall asked for and clear of the others (kernel decision 3889); null where it said nothing of it.</summary>
     internal static ModelingException? Check(Shape input, Shape shell, double thickness, JoinKind join, IReadOnlyCollection<Face> openings, double tolerance, int? several = null)
     {
         var solidsIn = input.Solids().Count;
@@ -53,7 +53,7 @@ internal static class ShellReferee
         var depth = Math.Abs(thickness);
         var onInput = Math.Max(tolerance, 1e-7 * size);
         var openingSurfaces = openings.Select(f => f.AsSurface()).ToList();
-        // The rounded edges of the flat openings, from which an opening's walls go straight in (kernel decision 75003)
+        // The rounded edges of the flat openings, from which an opening's walls go straight in (kernel decision 3998)
         var rounded = thickness < 0 ? openings.SelectMany(o => Rounded(o, faces)).ToList() : [];
         // Under such an edge, no deeper than the thickness, the solid is as thick beside the wall as the round there leaves it.
         // Only where the wall's foot, the thickness below the edge, is the thickness from the solid's surface: past a round
@@ -72,7 +72,7 @@ internal static class ShellReferee
         var unsampled = 0;
         foreach (var face in shell.Faces())
         {
-            // A face of no width has no triangle, and is measured along its edges, which are all there is of it (kernel decision 96153)
+            // A face of no width has no triangle, and is measured along its edges, which are all there is of it (kernel decision 3935)
             if ((Points(face) ?? OfNoWidth(face, tolerance)) is not { } points)
             {
                 if (Nearest(faces, rims, face.Center(), depth, tolerance) is not { } kept || kept.D > onInput + 2 * kept.Allowance)
@@ -96,7 +96,7 @@ internal static class ShellReferee
                     suspects.Add((off, at, d < depth));
         }
         // Mitred and inwards, a point further than the thickness is right in a mitre, as beside a step lower than the wall, whose upper face,
-        // and not its edge, is nearest: by the kernel's own rule of where a wall can be, which no point of a room is within (kernel decision 89304).
+        // and not its edge, is nearest: by the kernel's own rule of where a wall can be, which no point of a room is within (kernel decision 3886).
         // A point nearer than the thickness is wrong in a mitre as anywhere: a hollow left inside the wall
         if (join == JoinKind.Intersection && thickness < 0 && suspects.Count > 0)
         {
@@ -158,7 +158,7 @@ internal static class ShellReferee
         if (edges.Count == 0)
             yield break;
         var corners = opening.Vertices();
-        // Beneath an opening nothing that rises from a round at its foot has a wall (kernel decision 89313)
+        // Beneath an opening nothing that rises from a round at its foot has a wall (kernel decision 3888)
         var level = opening.Center();
         bool Rises(Face face) => face.Vertices().Count > 0 && face.Vertices().All(v => (v.Center() - level).Dot(outwards) > -1e-6);
         var others = kept.Where(f => !Rises(f.Face)).Where(f => !curved.Contains(f) || !(f.Face.Edges().Any(x => edges.Any(e => e.IsSame(x)))

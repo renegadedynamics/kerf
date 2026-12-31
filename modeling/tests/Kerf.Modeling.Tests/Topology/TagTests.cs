@@ -249,7 +249,7 @@ public class TagTests
         var tops = Unclean().Faces().GroupBy(Axis3D.ZAxis).Last();
         var cleaned = Unclean().WithTag("J", tops).Clean();
         Assert.True(Assert.Single(cleaned.Faces().GroupBy(Axis3D.ZAxis).Last()).IsSame(cleaned.TaggedFace("J").Value));
-        // One of the two tagged: they stay two, and nothing else does; merging them is asked for (decision 77003)
+        // One of the two tagged: they stay two, and nothing else does; merging them is asked for (decision 3970)
         var one = Unclean().WithTag("J", tops[0]);
         var kept = one.Clean();
         Assert.Equal(7, kept.Faces().Count);

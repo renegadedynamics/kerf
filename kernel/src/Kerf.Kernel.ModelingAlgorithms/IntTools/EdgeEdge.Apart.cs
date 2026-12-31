@@ -6,7 +6,7 @@ using static Kerf.Geometry.CurveKind;
 
 namespace Kerf.Engine.Intersection.Tools;
 
-// Kerf: two curves that run beside one another just past the tolerance (decision 95853)
+// Kerf: two curves that run beside one another just past the tolerance (decision 3826)
 internal partial class EdgeEdge
 {
     // The pairs of ranges looked at by boxes alone. Of 245,000 pairs of edges of ordinary parts none asked for more than 512, so all of them are as they were
@@ -25,7 +25,7 @@ internal partial class EdgeEdge
     // Pieces this many tolerances apart are joined when they're merged
     private const double Joined = 20;
 
-    // What a construction with a work budget is told: how many pairs this intersection has looked at, every 256 past ByBoxesAlone (decision 95857);
+    // What a construction with a work budget is told: how many pairs this intersection has looked at, every 256 past ByBoxesAlone (decision 3830);
     // null where none runs
     internal static readonly AsyncLocal<Action<int>?> Counted = new();
 

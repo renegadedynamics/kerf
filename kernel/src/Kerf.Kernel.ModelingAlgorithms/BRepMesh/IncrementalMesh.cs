@@ -466,7 +466,7 @@ internal class IncrementalMesh : DiscretRoot
                 {
                     _unproven++;
                 }
-                // (by its bound where that's more than was asked, decision 84401)
+                // (by its bound where that's more than was asked, decision 3949)
                 _kept = Math.Max(_kept, measure.Limit > 0 ? Math.Max(measure.Limit, measure.Bound) : double.PositiveInfinity);
                 if (measure.Limit > 0 ? measure.Bound > measure.Limit : dFace.ExceededLimit > 0)
                 {

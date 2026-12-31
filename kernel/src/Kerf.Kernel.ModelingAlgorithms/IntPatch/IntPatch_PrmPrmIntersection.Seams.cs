@@ -1,5 +1,5 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
-// Kerf's own (decision 84801): a line that ends on the seam of a closed surface goes on from its other side.
+// Kerf's own (decision 3778): a line that ends on the seam of a closed surface goes on from its other side.
 
 using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Intersection.Walking;
@@ -56,7 +56,7 @@ internal partial class PrmPrmIntersection
 
     /// <summary>
     /// Walks on, from the other side of the seam, each line that ends on the seam of a surface closed that way where no line
-    /// begins (decision 84801). A line is walked within the surfaces' ranges, so a loop that crosses a seam comes as a line on
+    /// begins (decision 3778). A line is walked within the surfaces' ranges, so a loop that crosses a seam comes as a line on
     /// each side of it, each found only if the start points fell on it: of a loop with 7% of its length past a seam the short
     /// piece could be missed, and the loop left open, silently, in OCCT too. The point where it goes on is known exactly, so
     /// nothing is searched for: where every line that reaches a seam already has its other side, this only compares ends.

@@ -13,7 +13,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepOffset;
 
-/// <summary>A wall drafted or moved across the floor of a slot, or the top of a rib, of any shape: nothing of it is left on the wrong side of the wall (decision 88308).</summary>
+/// <summary>A wall drafted or moved across the floor of a slot, or the top of a rib, of any shape: nothing of it is left on the wrong side of the wall (decision 3930).</summary>
 public class FacesThroughFloorsTests
 {
     private static double Volume(Shape s) => s.IntegrateVolume(new MassOptions { Tolerance = 1e-10 }).Value;
@@ -80,7 +80,7 @@ public class FacesThroughFloorsTests
         double Out(double y, double z) => y > y0 && y < y1 && z > z0 && z < z1 ? at(y, z) : double.PositiveInfinity;
         Result<ShapeWithHistory<Shape>> made = part.Draft(Walls(part), Direction3D.UnitZ, Angle.FromDegrees(top ? -degrees : degrees), new Plane3D(new Point3D(0, 0, top ? 10 : -10), Direction3D.UnitZ));
         Assert.True(made.IsSuccess, made.Error?.Message);
-        // (a stepped floor whose upper step is cut level says so: decision 88309; nothing else is said)
+        // (a stepped floor whose upper step is cut level says so: decision 3931; nothing else is said)
         Assert.Empty(made.Diagnostics.Where(static d => d.Code != OffsetDiagnostics.CutLevel));
         Assert.True(floor == "stepped" || !made.Diagnostics.Any());
         Assert.Equal(Volume(made.Value.Shape), Behind((y, z) => Math.Min(Wall(z), Out(y, z)), z0, z1, y0, y1), 0.02);
@@ -191,8 +191,8 @@ public class FacesThroughFloorsTests
     }
 
     // Round a shaft: a waist of two cones between narrow lands, the lands moved in to less than the waist's middle. The waist meets the lands' ends at
-    // its foot, far inside where the lands go to, so the lands don't reach it and it stays whole, its middle 0.2 proud of them (decision 88309; cut off
-    // flush with the lands under 88308, as a slot's floor still is that comes out at a face beside the wall). Two lands and two whole cones
+    // its foot, far inside where the lands go to, so the lands don't reach it and it stays whole, its middle 0.2 proud of them (decision 3931; cut off
+    // flush with the lands under 3930, as a slot's floor still is that comes out at a face beside the wall). Two lands and two whole cones
     [Theory]
     [InlineData(60, 1)]
     [InlineData(120, 3)]
@@ -222,7 +222,7 @@ public class FacesThroughFloorsTests
     }
 
     // Three feet round a pin in their middle. The pin isn't picked and the feet's ends don't reach it: it stays as long as it was, as a post in a tray
-    // does when the rim goes down past its top (decision 88309, which withdraws 88308's ruling that the pin counts as between the feet and is cut
+    // does when the rim goes down past its top (decision 3931, which withdraws 3930's ruling that the pin counts as between the feet and is cut
     // flush with them, 22282.60288). The feet lose 3 * 16 * 1.5 and nothing else changes
     [Theory]
     [InlineData(0, 0)]

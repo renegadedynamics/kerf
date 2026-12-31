@@ -193,7 +193,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         Check.AlmostEqual(20 * 10 - 4 * 1 + Math.PI * 1, r.Area, 5);
         Check.Near(new Vector3D(0, 0, 1), r.Faces()[0].NormalAt());
 
-        // Round ends at half the side, and refused past it (decision 87607)
+        // Round ends at half the side, and refused past it (decision 3758)
         Check.AlmostEqual(10 * 10 + Math.PI * 25, new RectangleRounded(20, 10, 5).Area, 5);
         Check.AlmostEqual(10 * 10 + Math.PI * 25, new RectangleRounded(10, 20, 5).Area, 5);
         Assert.Throws<ModelingException>(() => new RectangleRounded(20, 10, 5.001));
@@ -434,7 +434,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         Check.AlmostEqual(400 - 4 * (1 - Math.PI / 4) - Math.PI * 9, face.Area, 9);
     }
 
-    // ---- the one corner of a single closed edge (decision 84506, issue 157) ----
+    // ---- the one corner of a single closed edge (decision 3774, issue 157) ----
 
     // Closed B-splines that turn a corner where they start: a drop, a leaf, a spline through points, and a heart, whose corner
     // is an inside one (rounding it adds to the face)
@@ -592,7 +592,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     // One that goes no more than half round with nothing it cuts away inside it stays as it was, though another would cut less away:
-    // this cuts off 95% of one half, and an arc that trims 3% of each fits too (a question for the owner, decision 84508)
+    // this cuts off 95% of one half, and an arc that trims 3% of each fits too (a question for the owner, decision 3776)
     [Fact]
     public void ANearestArcThatFitsStaysThoughAnotherCutsLessAway()
     {

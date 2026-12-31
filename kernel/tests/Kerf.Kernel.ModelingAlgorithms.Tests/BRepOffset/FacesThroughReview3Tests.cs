@@ -11,7 +11,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepOffset;
 
-/// <summary>Review 3 of the drafts that go past what is beside them (decisions 88302 and 88304): what it found wrong at 24742f95e.</summary>
+/// <summary>Review 3 of the drafts that go past what is beside them (decisions 3924 and 3926): what it found wrong at 24742f95e.</summary>
 public class FacesThroughReview3Tests
 {
     private static double Volume(Shape s) => s.IntegrateVolume(new MassOptions { Tolerance = 1e-10 }).Value;

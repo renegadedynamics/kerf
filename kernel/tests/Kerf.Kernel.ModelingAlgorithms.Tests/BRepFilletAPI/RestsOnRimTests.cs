@@ -10,7 +10,7 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
-/// <summary>An inside edge's round that reaches over a hole's mouth is its ball's, at rest on the rim, and says so (decision 95007).</summary>
+/// <summary>An inside edge's round that reaches over a hole's mouth is its ball's, at rest on the rim, and says so (decision 3881).</summary>
 public class RestsOnRimTests
 {
     private static Shape Box(double x0, double y0, double z0, double x1, double y1, double z1) => Solid.Box(new Point3D(x0, y0, z0), new Point3D(x1, y1, z1)).Value.Shape;

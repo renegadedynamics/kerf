@@ -6,7 +6,7 @@ using static Kerf.Modeling.Operations;
 namespace Kerf.Modeling.Tests.Operations;
 
 /// <summary>
-/// Issue 211: the foot of a boss whose uprights are sharp, rounded all the way round (kernel decisions 88706 to 88708). The ball turns about each
+/// Issue 211: the foot of a boss whose uprights are sharp, rounded all the way round (kernel decisions 4066 to 4068). The ball turns about each
 /// upright, so each corner has a part of a ring. Every volume is worked out by hand from the outline.
 /// </summary>
 public class FilletBossFootTests

@@ -152,7 +152,7 @@ public class FilletLimitsTests
         Diagnostic above = box.Fillet([box.AllEdges()[0]], 10.001).Error!;
         Assert.True(above.TryGetValue(DiagnosticValue.Limit, out double limit));
         Assert.Equal(10, limit);
-        // Further past it the round is built past both faces (decision 88714), and its warning carries the number
+        // Further past it the round is built past both faces (decision 4074), and its warning carries the number
         Diagnostic past = Assert.Single(box.Fillet([box.AllEdges()[0]], 11).Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
         Assert.True(past.TryGetValue(DiagnosticValue.Limit, out limit));
         Assert.Equal(10, limit);
@@ -173,7 +173,7 @@ public class FilletLimitsTests
         // the face to 2 on the other leaves a trapezoid of 10 (2 + 2/11) / 2 = 120/11 of the section
         Edge edge = box.AllEdges()[0];
         Face face = box.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)));
-        Assert.True(box.Chamfer([EdgeChamfer.Distances(edge, 11, 2, face)]).Error!.TryGetValue(DiagnosticValue.Limit, out limit)); // refused but where it's asked to go on (89624)
+        Assert.True(box.Chamfer([EdgeChamfer.Distances(edge, 11, 2, face)]).Error!.TryGetValue(DiagnosticValue.Limit, out limit)); // refused but where it's asked to go on (3822)
         Assert.Equal(10, limit);
         var two = box.Chamfer([EdgeChamfer.Distances(edge, 11, 2, face)], new ChamferOptions { NarrowFaces = NarrowFaceChamfer.Continue });
         Assert.True(two.IsSuccess, two.Error?.Message);
@@ -284,7 +284,7 @@ public class FilletLimitsTests
     [Fact]
     public void A_hole_in_the_way_of_a_rims_fillet_is_drilled_through_it()
     {
-        // The tool would run through the hole, so the section's answer is wrong, and the algorithm fails: refused until decision 86101,
+        // The tool would run through the hole, so the section's answer is wrong, and the algorithm fails: refused until decision 4048,
         // the round of the disc without the hole, drilled
         Shape disc = Solid.Cylinder(10, 5).Value.Shape.Cut(Solid.Cylinder(1, 5).Value.Shape.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(8, 0, 0))))).Value.Shape;
         var made = disc.Fillet([Circle(disc, 5)], 5);

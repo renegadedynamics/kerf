@@ -1,4 +1,4 @@
-// Decision 95360: a face whose surface begins level with its own corners isn't taken to go on where it doesn't. The parts are a bar 40 x 16 x 10 that
+// Decision 4020: a face whose surface begins level with its own corners isn't taken to go on where it doesn't. The parts are a bar 40 x 16 x 10 that
 // runs smoothly into a cylinder of radius 8, 20 high, with a curvature-continuous round and a corner patch, read from STEP files.
 using System.IO.Compression;
 using static Kerf.Modeling.Operations;

@@ -111,7 +111,7 @@ internal static partial class FilletLimits
                 singles.Add(single.AllSolids()[0]);
             }
 
-            // One after another: several tools in one Boolean count as what any of them holds, not what all do (decision 87307)
+            // One after another: several tools in one Boolean count as what any of them holds, not what all do (decision 3942)
             Shape common = singles[0];
             foreach (Shape single in singles.Skip(1))
             {

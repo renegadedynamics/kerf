@@ -7,7 +7,7 @@ using Kerf.Topology;
 namespace Kerf.Construction;
 
 /// <summary>
-/// Kerf (decision 82401, placeholder): where parts of a loft meet at an edge or a crease. The crossing test of
+/// Kerf (decision 3922, placeholder): where parts of a loft meet at an edge or a crease. The crossing test of
 /// <see cref="SurfaceFolds"/> takes the height of one cell's surface above another's from the foot of a point on a smooth
 /// stretch of one face, inside it. Where two parts touch at an edge (a corner of the section running along the loft, the
 /// circle between two faces of a ruled loft, the ring a loft ends at, the section it closes at in a crease) the nearest
@@ -95,7 +95,7 @@ internal static partial class SurfaceFolds
 
         foreach (Sampled g in grids)
         {
-            // Kerf (decision 84703, placeholder)
+            // Kerf (decision 3849, placeholder)
             Cancellation.ThrowIfRequested();
             Face face = faces[g.Face - 1];
             List<Edge> own = edgesOf[g.Face - 1];
@@ -375,7 +375,7 @@ internal static partial class SurfaceFolds
     /// <summary>
     /// The height of a point above a part of the result near a cell, out of the solid: its distance from the nearest
     /// point of the cell's face, over the cell and its neighbours, signed by the face's outward normal there. It goes on
-    /// across the face's own sides (decision 82401, placeholder). Where the nearest point is on a side, the face past that
+    /// across the face's own sides (decision 3922, placeholder). Where the nearest point is on a side, the face past that
     /// side is asked, over its cells beside the edge: the nearer of the two answers stands; where both end on the edge
     /// the point is nearest the edge itself, outside the solid past an edge that sticks out and inside it past one that
     /// is sunk in. Where the nearest point is inside the face but in a cell beside a side, the face past the side is asked
@@ -726,7 +726,7 @@ internal static partial class SurfaceFolds
     private static readonly double[] SidesAt = [1.0 / 4096, 1.0 / 1024, 1.0 / 256, 1.0 / 64, 1.0 / 16, 1.0 / 4];
 
     /// <summary>
-    /// Kerf (decision 82401, placeholder): whether the two sheets that meet along an edge pass through each other right
+    /// Kerf (decision 3922, placeholder): whether the two sheets that meet along an edge pass through each other right
     /// beside it. Where the sheets fold back on each other (their outward normals more than a right angle apart), points
     /// of each a little way from the edge have feet on the other, and their heights above it have one sign all along: below,
     /// where the solid is the thin wedge between the sheets, or above, where it is everything but a thin slit. Along a
@@ -899,7 +899,7 @@ internal static partial class SurfaceFolds
     }
 
     /// <summary>
-    /// Kerf (decision 82401, placeholder): whether the edge along a side of a face passes into another part of the result.
+    /// Kerf (decision 3922, placeholder): whether the edge along a side of a face passes into another part of the result.
     /// The edge's points (<see cref="RidgeParameters"/>) are each asked against the cells whose triangles come within
     /// their sag, and half the points' spacing, of it: but for the cells of the edge's own two faces beside the point,
     /// those the faces reach from the edge without turning 60° (<see cref="Unturned"/>), and those that don't face the
@@ -998,7 +998,7 @@ internal static partial class SurfaceFolds
                     }
                 }
 
-                // In the order of the cubes the crossing test had (decision 84702, placeholder): the first that settles counts
+                // In the order of the cubes the crossing test had (decision 3848, placeholder): the first that settles counts
                 cells.Tree!.Touching(new Box(x0, y0, z0, x1, y1, z1).Grown(between * chord), candidates);
             }
 

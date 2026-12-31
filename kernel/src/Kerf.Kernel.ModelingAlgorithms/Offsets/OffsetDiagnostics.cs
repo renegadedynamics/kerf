@@ -124,7 +124,7 @@ public static class OffsetDiagnostics
     /// under it), and as its <see cref="DiagnosticValue.Bound"/> where only a freeform face's samples do. An offset or wall
     /// carries no size: the face could rightly have gone, as a rounded box's edges do, so the radius is where that face turns
     /// inside out, not where the operation stops working. Also a freeform face moved past the radius of a hollow bend in it, whose
-    /// fold couldn't be cut away (decision 87501): it names the face and the place, with the values <c>radius</c> (the
+    /// fold couldn't be cut away (decision 3995): it names the face and the place, with the values <c>radius</c> (the
     /// bend's), <c>distance</c> (asked) and <c>nearest</c> (how near the result comes); and, as a warning, such a fold in the
     /// offset of a face or shell, where it couldn't be cut away.</summary>
     public static DiagnosticCode TooLarge { get; } = new("offset.too-large");
@@ -135,18 +135,18 @@ public static class OffsetDiagnostics
     /// faces could be tried: <c>offset.unverified</c>. The result passed every other check; this one says nothing of it.
     /// From <c>OffsetFaces</c>, whether two faces it names meet, or whether the moved faces passed over the whole of one that is gone, couldn't be decided, or
     /// two already met (decision 3737). Also that how tightly a face or an edge it names bends couldn't be bounded, so its offset
-    /// may fold over itself (decision 87501). From <c>OffsetFaces</c> and <c>Draft</c>, that a narrow part of a face moved outwards lies beside a
-    /// face that is neither flat nor round, so whether a piece of what it adds was cut off couldn't be told (decision 88309), or that there are
+    /// may fold over itself (decision 3995). From <c>OffsetFaces</c> and <c>Draft</c>, that a narrow part of a face moved outwards lies beside a
+    /// face that is neither flat nor round, so whether a piece of what it adds was cut off couldn't be told (decision 3931), or that there are
     /// too many hollows beside a face moved inwards to look in each for what it left there.
     /// Also that the result may have small gaps filled in that should be open, as the search for them couldn't
     /// decide, with the values <c>x</c>, <c>y</c>, <c>z</c> and <c>depth</c> where it was one point, or ran out of the work it is limited to (decision
-    /// 89303); without it, a gap filled in can still have been missed.
+    /// 4088); without it, a gap filled in can still have been missed.
     /// </summary>
     public static DiagnosticCode Unverified { get; } = new("offset.unverified");
 
     /// <summary>
     /// A warning from <c>OffsetFaces</c> and <c>Draft</c>: a face moved or drafted inwards went right through the wall it was a side of, so the
-    /// wall's other side is gone there and the space behind it (a pocket, a bore) is open: <c>offset.through-wall</c> (decision 88309). The result
+    /// wall's other side is gone there and the space behind it (a pocket, a bore) is open: <c>offset.through-wall</c> (decision 3931). The result
     /// is what was asked for; a smaller distance or angle keeps the wall closed. It names the faces that went through, and the message a place.
     /// </summary>
     public static DiagnosticCode ThroughWall { get; } = new("offset.through-wall");
@@ -155,14 +155,14 @@ public static class OffsetDiagnostics
     /// A warning from <c>OffsetFaces</c> and <c>Draft</c>: the faces went past the top of something that wasn't picked and is joined to the faces
     /// beside them (a rib from wall to wall of a tray whose rim is lowered past the rib's top, a bar across a bore, the upper step of a pocket's
     /// floor), and it was cut level with them: <c>offset.cut-level</c>
-    /// (decision 88309). It could as well have been left standing; to keep it, move the faces less far. It names the faces lost, and the
+    /// (decision 3931). It could as well have been left standing; to keep it, move the faces less far. It names the faces lost, and the
     /// message a place. A post that stands free in a hollow isn't reached and stays.
     /// </summary>
     public static DiagnosticCode CutLevel { get; } = new("offset.cut-level");
 
     /// <summary>
     /// A warning: a drafted face went in past a step or pad beside it that wasn't picked, and left it hanging out past the face:
-    /// <c>offset.left-hanging</c> (decision 88302). It could as well have been cut along the face. It names the faces left hanging (those in
+    /// <c>offset.left-hanging</c> (decision 3924). It could as well have been cut along the face. It names the faces left hanging (those in
     /// whose surface the overhang's own face lies), and the message a place. With the step's or pad's own faces picked too it leans with the face;
     /// with a smaller angle the face stays clear of it.
     /// </summary>
@@ -170,7 +170,7 @@ public static class OffsetDiagnostics
 
     /// <summary>
     /// A warning: a face to be drafted has no part left in the result, as the faces beside it now run over the whole of it: <c>offset.face-gone</c>
-    /// (decision 88302). It names the face, and the message a place where it was. <c>OffsetFaces</c> never says
+    /// (decision 3924). It names the face, and the message a place where it was. <c>OffsetFaces</c> never says
     /// this: it refuses most such moves, and one it makes may leave nothing of a face it was given with nothing said.
     /// </summary>
     public static DiagnosticCode FaceGone { get; } = new("offset.face-gone");
@@ -245,7 +245,7 @@ public static class OffsetDiagnostics
     /// <summary>
     /// The faces a hollow keeps fall into groups that share no edge with each other: <c>offset.not-connected-shell</c>. A warning, every time, where the wall is made as
     /// several solids (a block open round its pocket is its walls and, apart from them, the pocket's lining), with the number of them as its value <c>solids</c>
-    /// (decision 89307). An error where it couldn't be made so: it is outwards, the walls touch, or a piece is left that is no wall. <c>Hollow</c> of a solid gives one solid, so
+    /// (decision 3889). An error where it couldn't be made so: it is outwards, the walls touch, or a piece is left that is no wall. <c>Hollow</c> of a solid gives one solid, so
     /// there it is always an error; <c>ThickSolid</c> gives them all.
     /// </summary>
     public static DiagnosticCode NotConnectedShell { get; } = new("offset.not-connected-shell");

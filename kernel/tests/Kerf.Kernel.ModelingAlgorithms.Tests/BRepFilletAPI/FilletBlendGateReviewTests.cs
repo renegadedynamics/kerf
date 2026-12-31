@@ -12,10 +12,10 @@ using Xunit;
 
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
-/// <summary>Review of lane GAT: what its gate on fillets of one radius and chamfers (decision 88401) still lets by, or says wrongly.</summary>
+/// <summary>Review of lane GAT: what its gate on fillets of one radius and chamfers (decision 3867) still lets by, or says wrongly.</summary>
 public class FilletBlendGateReviewTests
 {
-    // Told to go on past a face too narrow for it, which a chamfer is refused for otherwise (decision 89624)
+    // Told to go on past a face too narrow for it, which a chamfer is refused for otherwise (decision 3822)
     private static readonly ChamferOptions GoOn = new() { NarrowFaces = NarrowFaceChamfer.Continue };
 
     private static Shape Block(double x0, double y0, double z0, double x1, double y1, double z1) =>
@@ -77,7 +77,7 @@ public class FilletBlendGateReviewTests
     }
 
     /// <summary>A gusset on an end wall that leans 75° from square, 3.5 along it from the edge's own end. A blend of 1 meets the wall further off than it reaches along the edge's faces, and with
-    /// the wall's own edges chamfered beyond the gusset that wall meets neither of those faces: only what the gusset hides leads to it (decision 95108).</summary>
+    /// the wall's own edges chamfered beyond the gusset that wall meets neither of those faces: only what the gusset hides leads to it (decision 3967).</summary>
     [Theory]
     [InlineData("chamfer", 0.763447)]
     [InlineData("fillet", 0.219800)]
@@ -179,7 +179,7 @@ public class FilletBlendGateReviewTests
     }
 
     /// <summary>What an attack on the first mends found: a part of what stands past an edge's end is gone, or something is filled over it, and no face that was asked shows it. It hid behind an edge
-    /// picked elsewhere on it, or on the end; in touching the edge at its very end; or in a feature that its volume showed to be right (decision 88406).</summary>
+    /// picked elsewhere on it, or on the end; in touching the edge at its very end; or in a feature that its volume showed to be right (decision 3872).</summary>
     [Theory]
     [InlineData("ledge, its own edge picked")]
     [InlineData("lug, its own edge picked")]
@@ -225,7 +225,7 @@ public class FilletBlendGateReviewTests
                 said++;
             }
         }
-        // The algorithm builds none of this one, with the second edge or without, and a cut would go on into the lug (88407)
+        // The algorithm builds none of this one, with the second edge or without, and a cut would go on into the lug (3873)
         Assert.True(said > 0 || what == "lug, its own edge picked", "none built");
     }
 
@@ -248,7 +248,7 @@ public class FilletBlendGateReviewTests
         Assert.DoesNotContain(made.Diagnostics, static d => d.Code == FilletDiagnostics.PastEdgeEnd);
     }
 
-    /// <summary>A rim of a cup whose wall is thinner than the blend is cut as a region, whose tool is asked for its section (88407): a rim has no way along to leave out of it, and asking for one refused
+    /// <summary>A rim of a cup whose wall is thinner than the blend is cut as a region, whose tool is asked for its section (3873): a rim has no way along to leave out of it, and asking for one refused
     /// every rim cut like this. The volume is that of the section turned, up to the wall's other side.</summary>
     [Theory]
     [InlineData("fillet", 17)]
@@ -302,7 +302,7 @@ public class FilletBlendGateReviewTests
     }
 
     /// <summary>A small edge on a lug past the end of a large one, not meeting it: the blend cut as a region took a notch of 6 x 6 x 6 from the block and the lug's end with it, as each edge's tool was let go on
-    /// past its end wherever that was behind the other's faces (decision 88407).</summary>
+    /// past its end wherever that was behind the other's faces (decision 3873).</summary>
     [Theory]
     [InlineData("fillet")]
     [InlineData("chamfer")]

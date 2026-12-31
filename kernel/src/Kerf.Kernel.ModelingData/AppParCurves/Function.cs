@@ -241,7 +241,7 @@ internal class Function<MultiLine, ToolLine> : MultipleVarFunctionWithGradient
     /// <summary>The value of F at the parameters <paramref name="x"/>; false (and F 0) if the resolution fails.</summary>
     public override bool Value(math_Vector x, out double f)
     {
-        Cancellation.ThrowIfRequested(); // Kerf: a fit's search solves this over all its points hundreds of times (decision 86704)
+        Cancellation.ThrowIfRequested(); // Kerf: a fit's search solves this over all its points hundreds of times (decision 3910)
         _parameters.Initialized(x);
 
         // Resolution moindres carres:
@@ -352,7 +352,7 @@ internal class Function<MultiLine, ToolLine> : MultipleVarFunctionWithGradient
     /// <summary>Computes F and its gradient at <paramref name="x"/>.</summary>
     protected void Perform(math_Vector x)
     {
-        Cancellation.ThrowIfRequested(); // Kerf: as in Value (decision 86704)
+        Cancellation.ThrowIfRequested(); // Kerf: as in Value (decision 3910)
         int j;
 
         _parameters.Initialized(x);

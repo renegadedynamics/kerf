@@ -14,7 +14,7 @@ using Kerf.Topology;
 namespace Kerf.Offsets;
 
 /// <summary>
-/// Whether an offset lost a room with the faces the engine threw away (decision 89303). It keeps the shells of the moved faces that
+/// Whether an offset lost a room with the faces the engine threw away (decision 4088). It keeps the shells of the moved faces that
 /// close, and drops any other without a word, taking it for one the offset swallows. Where one face of a small room came out wrong,
 /// the room's other faces go with it, and the solid comes out valid with the room filled in.
 /// </summary>
@@ -115,10 +115,10 @@ internal static class OffsetRooms
             return null;
         }
         // The walls that count at a point. Straight behind a flat opening those of the faces that meet it at a hollow edge don't: they end
-        // at its plane (decision 89306)
+        // at its plane (decision 4089)
         var all = new Walls([.. kept.Select(static f => new Bound(f))], input, openings, distance, join);
         Lid[] lids = distance < 0 && openings.Count > 0 ? Lid.Of(openings, all, new FaceTolerances(tolerance, margin)) : [];
-        // Between two openings with a round between them the wall stays, however far from every face kept (decision 89314)
+        // Between two openings with a round between them the wall stays, however far from every face kept (decision 4090)
         OffsetCorners? corners = isWall && distance < 0 ? OffsetCorners.Of(openings, kept, asked) : null;
         long work = 0, budget = Allowed.Value ?? Budget + BudgetPerFace * kept.Length;
         Sides given = new(input, tolerance), got = new(result, tolerance);
@@ -134,7 +134,7 @@ internal static class OffsetRooms
             seeds[i] = [];
         }
         bool closely = remade || dropped.Count > 0;
-        // The faces that run on smoothly from an opening have walls that go straight in from its edge (decision 75003), no measure of a thin one
+        // The faces that run on smoothly from an opening have walls that go straight in from its edge (decision 3998), no measure of a thin one
         Face[] rounds = closely && openings.Count > 0 ? [.. OffsetWalls.Smooth(kept, openings)] : [];
         var held = new List<(Point3D From, Point3D At, Face Of)>();
         var climbs = new List<Point3D>();
@@ -465,7 +465,7 @@ internal static class OffsetRooms
         bool Loose() => (loosest = loosest >= 0 ? loosest : result.AllVertices().Select(static v => Tool.Tolerance(v)).Concat(result.AllEdges().Select(static e => Tool.Tolerance(e))).DefaultIfEmpty(0).Max()) > margin;
 
         // The classifier's word is no proof alone. A result whose corners the engine holds together by a tolerance has gaps there, and a line that goes
-        // through one tells the side of a point wrongly, however far off (decision 75004); and beside a fitted face at a rounded corner it has been
+        // through one tells the side of a point wrongly, however far off (decision 3999); and beside a fitted face at a rounded corner it has been
         // seen to tell it wrongly with no such gap. So the nearest of the result's faces must tell the same: of those that are equally near, as at an
         // edge, the one that looks most straight at the point
         bool Sure(Point3D p, Containment there)
@@ -630,7 +630,7 @@ internal static class OffsetRooms
     }
 
     // Whether no two of the faces but neighbors come that near, nor one that curves about the solid to itself, by their boxes. No room can then
-    // come between walls that aren't each other's neighbors, and the engine, which dropped nothing, made each (decision 89303). With mitred joins a
+    // come between walls that aren't each other's neighbors, and the engine, which dropped nothing, made each (decision 4088). With mitred joins a
     // curved face's wall is carried on straight past its edge, or round, and the engine has filled the room between the two: only of flat faces, and
     // round holes inwards, is nothing asked there
     private static bool Apart(Face[] faces, double near, bool round, bool inwards)
