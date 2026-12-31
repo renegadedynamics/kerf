@@ -1481,6 +1481,10 @@ internal static class MovedThrough
                 double Past(Point3D p) => Height(to, p) * (turned ? sign : -sign);
                 bool Within(Point3D p) => Past(p) > 2 * off && Off(p) > 2 * off;
                 bool Clear(BoundingBox box) => Most(from, box, sign) < off || Most(to, box, turned ? sign : -sign) < off;
+                if (!adds && Widened(beside, Off, Within) is { } widened)
+                {
+                    return widened;
+                }
                 if (asksLeft && !adds && Stuffed(from, to, faces, beside, Within) is { } stuffed)
                 {
                     return stuffed;
@@ -2429,6 +2433,62 @@ internal static class MovedThrough
                 }
             }
             return !added;
+        }
+
+        // Where a bar runs right through what is taken away, and before the moved faces only its top shows, all of it between the bar's sides, that show on the far side:
+        // past those sides nothing of it is left. Two ribs across a round bowl, the higher one's side moved in: a lump of 3.39 of 30455.9 was left on the bowl's floor
+        // beside the lower one, level with its top, with nothing said
+        string? Widened(HashSet<Shape> beside, Func<Point3D, double> behind, Func<Point3D, bool> within)
+        {
+            foreach (Face top in beside.Select(static f => ShapeCasts.Face(f)))
+            {
+                if (Basis(Tool.Surface(top)) is not PlaneSurface || Walls([top]) is not [var level])
+                {
+                    continue;
+                }
+                // (where the bar is level with what the moved faces are of, the two tops are one face)
+                Point3D[] skin = [.. neighbours.Edges(top).Where(static e => !e.IsDegenerate).SelectMany(Spaced).Where(p => behind(p) < 2 * off)];
+                // (only in a round hollow that the top ends at: elsewhere what is past the bar's side, under the moved faces' foot, is the block's own)
+                List<Surface> bowls = [.. neighbours.Edges(top).Where(static e => !e.IsDegenerate).SelectMany(neighbours.Faces).Where(f => beside.Contains(f)).DistinctBy(static f => (Shape)f, ShapeHasher.Instance).Select(Hollow).OfType<Surface>()];
+                if (bowls.Count == 0 || !Array.Exists(skin, p => behind(p) < -2 * off))
+                {
+                    continue;
+                }
+                foreach (Face far in before.Select(static b => b.Face).Where(f => f.IsSame(top) || !picked.Contains(f) && !beside.Contains(f) && Basis(Tool.Surface(f)) is PlaneSurface its && SameSurface(its, level.Surface)))
+                {
+                    if (Walls([far]) is not [var same] || !SameWall(same, level))
+                    {
+                        continue;
+                    }
+                    foreach (Edge edge in neighbours.Edges(far).Where(static e => !e.IsDegenerate && new EdgeCurveAdaptor(e).GetType() == CurveKind.Line))
+                    {
+                        if (neighbours.Faces(edge).FirstOrDefault(f => !f.IsSame(far)) is not { IsDefault: false } wall || picked.Contains(wall) || Basis(Tool.Surface(wall)) is not PlaneSurface
+                            || !(Leads(far, wall, edge) < -1e-4) || Walls([wall]) is not [var (plane, side)] || !Array.TrueForAll(skin, p => Height(plane, p) * side < 2 * off))
+                        {
+                            continue;
+                        }
+                        // (along the bar's edge, just past its side and under its top, as far as the top goes on the moved faces' side)
+                        var curve = new EdgeCurveAdaptor(edge);
+                        Point3D start = curve.Value(curve.FirstParameter());
+                        Vector3D way = new Vector3D(start, curve.Value(curve.LastParameter())).Normalized();
+                        double[] along = [.. skin.Select(p => new Vector3D(start, p).Dot(way))];
+                        (double low, double high) = (Math.Min(0, along.Min()), Math.Max(0, along.Max()));
+                        for (int k = 0; k < 64; k++)
+                        {
+                            Point3D q = start + way * (low + (high - low) * (k + 0.5) / 64) + Along(plane) * (side * 40 * off) - Along(level.Surface) * (level.Side * 40 * off);
+                            if (within(q) && bowls.Exists(b => Height(b, q) < -4 * off) && KeptClassifiers.State(made, q, Tolerances.Linear) == Containment.In && KeptClassifiers.State(solid, q, Tolerances.Linear) == Containment.In
+                                && KeptClassifiers.State(made, q + Along(level.Surface) * (level.Side * 80 * off), Tolerances.Linear) == Containment.Out)
+                            {
+                                return $"the moved faces would leave more of what runs through them than there is of it, by {LocalFrame.Said(q, "G6")}";
+                            }
+                        }
+                    }
+                }
+            }
+            return null;
+
+            static Surface? Hollow(Face face) => Basis(Tool.Surface(face)) is (CylindricalSurface or ConicalSurface or SphericalSurface or ToroidalSurface) and { } basis && PointOf(face) is { } at && Outward(face, at) is { } open
+                && Facing(basis, face) is var its && Height(its, at + open * 1e-3) < Height(its, at - open * 1e-3) ? its : null;
         }
 
         // Where the edge between two flat walls of a pocket ends in another hollow, a ring groove along a bore, and what the faces add comes to it again on that hollow's

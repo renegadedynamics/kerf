@@ -1502,6 +1502,24 @@ public class FacesThroughReview6Tests
         Assert.True(made.IsFailure || Math.Abs(Volume(made.Value.Shape) - Volume(Part(-4.32312))) < 1e-2, made.IsSuccess ? $"{Volume(made.Value.Shape):F5}" : "");
     }
 
+    // Two ribs across each other in a round bowl, the one's side moved in: before that side only the other's top shows, or a part of it, and its own sides only on the far
+    // side. A lump was left on the bowl's floor beside it, level with its top, 3.39 of 30455.85 and 0.265 of 30743.15, with nothing said; 0.13.1 refuses both
+    [Theory]
+    [InlineData(9.18, -0.12, 4.964, -20, 20, 4.762, -2.901, 0.427, 1.756, -4.306, 30632.8597)]
+    [InlineData(8.776, -0.754, 4.631, -5, 6, 3.602, 0.913, 5.843, 3.602, -3.215, 30791.7416)]
+    public void Nothing_is_left_beside_a_rib_in_a_bowl_when_the_one_across_it_is_made_narrower(double r, double x0, double x1, double end0, double end1, double height, double y0, double y1, double lower, double by, double before)
+    {
+        Shape ball = Solid.Sphere(r, new Frame3D(Point3D.Origin, Direction3D.UnitZ)).Value.Shape;
+        Shape In(Shape s) => s.Intersect(ball).Value.Shape;
+        Shape Part(double side) => One(Cut(Box(-20, -20, -20, 20, 20, 0), ball).Fuse(In(Box(x0, end0, -r, side, end1, height - r))).Value.Shape.Fuse(In(Box(-20, y0, -r, 20, y1, lower - r))).Value.Shape);
+        Shape part = Part(x1);
+        Assert.Equal(before, Volume(part), 3);
+        Face[] side = [.. On<PlaneSurface>(part).Where(f => f.AllVertices().All(v => Math.Abs(v.Point.X - x1) < 1e-6))];
+        Assert.NotEmpty(side);
+        Result<ShapeWithHistory<Shape>> made = part.OffsetFaces(side, by);
+        Assert.True(made.IsFailure || Math.Abs(Volume(made.Value.Shape) - Volume(Part(x1 + by))) < 1e-2, made.IsSuccess ? $"{Volume(made.Value.Shape):F5}" : "");
+    }
+
     // An outline in x and z, from one y to another
     private static Shape Slab((double X, double Z)[] outline, double y0, double y1) =>
         Face.FromWire(Wire.Polygon([.. outline.Select(p => new Point3D(p.X, y0, p.Z))], closed: true).Value).Value.Extrude(new Vector3D(0, y1 - y0, 0)).Value.Shape;
