@@ -38,7 +38,14 @@ public class WarningsReachObjectsTests(ITestOutputHelper output)
 
     // The object given to a member that can't take the plain one, warned alike: what the member needs to make anything (a
     // profile off the workplane to project, closed curves to find regions in, a mesh to make a solid of)
-    private static ModelShape For(MethodInfo member, ModelShape given) => (member.Name, given) switch
+    internal static ModelShape For(MethodInfo member, ModelShape given)
+    {
+        var own = OwnOf(member, given);
+        // Tagged as the one given is (TagCoverageTests)
+        return given.Tags.IsEmpty || !own.Tags.IsEmpty ? own : TagCorpusTests.Tagged("own", own);
+    }
+
+    private static ModelShape OwnOf(MethodInfo member, ModelShape given) => (member.Name, given) switch
     {
         ("Project", Sketch or Curve) => Warned(Placement.Translation(0, 0, 5) * given),
         ("FindRegions", Curve) => Warned<Curve>(new Polyline([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 6, 0), new Point3D(0, 6, 0)], close: true)),
@@ -51,7 +58,7 @@ public class WarningsReachObjectsTests(ITestOutputHelper output)
     private static readonly string[] MustJudge =
         ["Revolve", "Loft", "Sweep", "Extrude", "CutHole", "CutCounterBoreHole", "CutCounterSinkHole", "Draft", "MeshToSolid", "Project",
          "FindRegions", "op_Addition", "op_Subtraction", "op_BitwiseAnd", "op_Multiply", "Add", "Subtract", "Intersect", "Split",
-         "BoundingBox", "Offset", "Mirror", "Scale", "Fillet", "Chamfer"];
+         "BoundingBox", "Offset", "Mirror", "Scale", "Fillet", "Chamfer", "Rib", "Web", "Pipe"];
 
     // A stand-in a member needs to make anything, where the plain one would fail: by the member's name and the parameter's
     private static bool TryOwn(MethodBase member, ParameterInfo parameter, ModelShape given, out object? value)
@@ -62,6 +69,13 @@ public class WarningsReachObjectsTests(ITestOutputHelper output)
         {
             // About an axis in the profile's plane, clear of it
             ("Revolve", "axis") => new Axis3D(new Point3D(30, 0, 0), Direction3D.UnitY),
+            // Up to a slab the profile meets half a turn round
+            ("Revolve", "target") => (Shape)(Placement.Translation(60, 0, 0) * new Box(40, 60, 2)).Shape,
+            // A line over the box given, or over a slab under the line given, filled down to it
+            ("Rib" or "Web", "part") => (Part)(Placement.Translation(0, 0, -10) * new Box(40, 40, 4)),
+            ("Rib" or "Web", "direction") => new Vector3D(0, 0, -1),
+            ("Rib", "line") => new Line(new Point3D(-3, 0, 8), new Point3D(3, 0, 8)),
+            ("Web", "lines") => new List<IShape> { new Line(new Point3D(-3, 0, 8), new Point3D(3, 0, 8)) },
             // Along a line up from the profile's plane
             ("Sweep", "path") when type == typeof(Shape) => (Shape)new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 20)).Edges()[0],
             ("Sweep", "path") => new List<Edge> { new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 20)).Edges()[0] },
@@ -74,6 +88,8 @@ public class WarningsReachObjectsTests(ITestOutputHelper output)
             ("CutCounterBoreHole", "counterBoreDepth") => 1.0,
             ("CutCounterSinkHole", "counterSinkRadius") => 2.0,
             ("CutCounterSinkHole", "counterSinkAngle") => Angle.FromDegrees(82),
+            // The hole objects by the same sizes: a head wider than its hole, which is deeper than it
+            (_, "counterBoreRadius" or "counterSinkRadius" or "depth") when member.DeclaringType == typeof(CounterBoreHole) || member.DeclaringType == typeof(CounterSinkHole) => 2.0,
             // An arc from a point clear of the curve, tangent along it
             ("Make", "point") when member.DeclaringType == typeof(DoubleTangentArc) => new Point3D(0, 10, 0),
             ("Make", "tangent") when member.DeclaringType == typeof(DoubleTangentArc) => new Vector3D(1, 0, 0),
@@ -177,6 +193,9 @@ public class WarningsReachObjectsTests(ITestOutputHelper output)
             _ when type == typeof(Face) && shape.Faces().Count > 0 => shape.Faces()[0],
             _ when type == typeof(Vertex) && shape.Vertices().Count > 0 => shape.Vertices()[0],
             _ when type == typeof(IEnumerable<Edge>) => shape.Edges().ToList(),
+            _ when type == typeof(Kerf.Fillets.RadiusLaw) => Kerf.Fillets.RadiusLaw.ChordWidth(1),
+            _ when type == typeof(IEnumerable<Kerf.Fillets.EdgeFillet>) && shape.Edges().Count > 0 =>
+                new List<Kerf.Fillets.EdgeFillet> { new(shape.Edges()[0], 1, 0.5) },
             _ when type == typeof(IEnumerable<Face>) => shape.Faces().ToList(),
             _ when type == typeof(IEnumerable<Vertex>) => shape.Vertices().ToList(),
             _ when type.IsEnum => Enum.GetValues(type).GetValue(0),

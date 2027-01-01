@@ -6,6 +6,7 @@ using Kerf.Engine.Healing.Fixes;
 using Kerf.Engine.Intersection.CurveSurface;
 using Kerf.Engine.Numerics;
 using Kerf.Engine.Topology.Tools;
+using Kerf.Geometry;
 using Kerf.Topology;
 
 namespace Kerf.Engine.Classification;
@@ -46,6 +47,13 @@ internal sealed class CheckWork
     // IsEqual: the same TShape, placement and orientation
     private Dictionary<Shape, CurveSurfaceIntersector>? _intersectors;
     private Dictionary<Shape, FaceClassifier2D>? _classifiers;
+
+    // What each face contributes to the volume about the two points last asked of, those points, and the settings then (decision 4095)
+    private Dictionary<Shape, (double AboutLow, double AboutHigh)>? _contributions;
+    private (Point3D Low, Point3D High, Settings Under) _about;
+
+    // For the tests: contributions read back in this process
+    internal static int s_contributionsRead;
 
     // The settings what's held was made under
     private Settings _settings;
@@ -112,6 +120,53 @@ internal sealed class CheckWork
     }
 
     /// <summary>
+    /// What <paramref name="face"/> contributes to the volume about each of the two points, as an earlier check integrated it
+    /// (decision 4095); null for none. A check made again, or made of the result cleaned, asks about the same corners of the
+    /// same box, of the inputs' faces and those the result kept.
+    /// </summary>
+    internal (double AboutLow, double AboutHigh)? Contribution(in Face face, in Point3D low, in Point3D high)
+    {
+        Settings now = Settings.Now();
+        lock (_gate)
+        {
+            if (_contributions is not { } held || !IsAbout(low, high, now) || !held.TryGetValue(face, out (double, double) kept))
+            {
+                return null;
+            }
+            Interlocked.Increment(ref s_contributionsRead);
+            return kept;
+        }
+    }
+
+    /// <summary>Holds what faces contribute about two points, in place of those about any other two; nothing once the scope has ended.</summary>
+    internal void KeepContributions(List<(Face Face, double AboutLow, double AboutHigh)> made, in Point3D low, in Point3D high)
+    {
+        Settings now = Settings.Now();
+        lock (_gate)
+        {
+            if (_closed)
+            {
+                return;
+            }
+            if (_contributions is null || !IsAbout(low, high, now))
+            {
+                (_contributions, _about) = (new Dictionary<Shape, (double, double)>(EqualityComparer<Shape>.Default), (low, high, now));
+            }
+            foreach ((Face face, double aboutLow, double aboutHigh) in made)
+            {
+                _contributions[face] = (aboutLow, aboutHigh);
+            }
+        }
+    }
+
+    private bool IsAbout(in Point3D low, in Point3D high, Settings now) => _about.Under == now && SameBits(_about.Low, low) && SameBits(_about.High, high);
+
+    private static bool SameBits(in Point3D a, in Point3D b) =>
+        BitConverter.DoubleToInt64Bits(a.X) == BitConverter.DoubleToInt64Bits(b.X)
+        && BitConverter.DoubleToInt64Bits(a.Y) == BitConverter.DoubleToInt64Bits(b.Y)
+        && BitConverter.DoubleToInt64Bits(a.Z) == BitConverter.DoubleToInt64Bits(b.Z);
+
+    /// <summary>
     /// What a check that finished cleanly held, made under the settings in force now, for the next check, in place of
     /// everything held before; nothing once the scope has ended.
     /// </summary>
@@ -133,7 +188,7 @@ internal sealed class CheckWork
         lock (_gate)
         {
             _closed = true;
-            (_intersectors, _classifiers) = (null, null);
+            (_intersectors, _classifiers, _contributions) = (null, null, null);
         }
     }
 

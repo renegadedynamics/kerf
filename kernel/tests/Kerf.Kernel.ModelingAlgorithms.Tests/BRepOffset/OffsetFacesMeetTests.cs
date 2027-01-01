@@ -282,14 +282,16 @@ public class OffsetFacesMeetTests(ITestOutputHelper output)
         Made(beside, [On(beside, p => Is(p.Z, 1))], 7, 27 + 4.5 * Math.PI);
     }
 
-    // A boss's top moved down onto the plate it stands on: walls of no height, valid and with the right volume
+    // A boss's top moved down onto the plate it stands on: walls of no height, valid and with the right volume, which was refused; now it
+    // becomes one with the plate's top (decision 3992)
     [Fact]
-    public void A_boss_moved_down_to_nothing_is_refused()
+    public void A_boss_moved_down_to_nothing_is_gone()
     {
         Shape plate = Fuse(Box(0, 0, 0, 40, 30, 10), Box(10, 10, 10, 6, 6, 5));
         Face top = On(plate, p => Is(p.Z, 15));
         Made(plate, [top], -4.9, 12000 + 3.6);
-        Assert.False(plate.OffsetFaces([top], -5).IsSuccess);
+        Made(plate, [top], -5, 12000);
+        Assert.Equal(6, plate.OffsetFaces([top], -5).Value.Shape.AllFaces().Length);
     }
 
     // Two sides of a plate moved out 3.5 with a pocket and a block on its top: the block was left out of the result, 496.75 for 508.75,
@@ -325,18 +327,28 @@ public class OffsetFacesMeetTests(ITestOutputHelper output)
     }
 
     // Past a cavity shut inside: the floor of a pocket above it, another cavity's wall, the plate's top. At the end of the way no two
-    // faces meet, with the cavity's faces left hanging in the open. Every move of a solid with a shut cavity is refused today ("the
-    // shell's faces aren't connected"); should one be made, MovedFacesMeet must learn to ask where the cavities lie
+    // faces meet, with the cavity's faces left hanging in the open. Each is refused (OCCT's offset says "the shell's faces aren't
+    // connected"); should one be made, MovedFacesMeet must learn to ask where the cavities lie
     [Fact]
     public void Faces_moved_right_past_a_cavity_are_refused()
     {
         Shape plate = Cut(Cut(Box(0, 0, 0, 20, 20, 20), Box(5, 5, 16, 10, 10, 10)), Box(9, 9, 10, 2, 2, 2));
-        Assert.False(plate.OffsetFaces([On(plate, p => Is(p.Z, 16))], -5).IsSuccess);
         Assert.False(plate.OffsetFaces([On(plate, p => Is(p.Z, 16))], -8).IsSuccess);
         Shape two = Cut(Cut(Box(0, 0, 0, 30, 20, 20), Box(3, 5, 5, 5, 10, 10)), Box(12, 9, 9, 2, 2, 2));
         Assert.False(two.OffsetFaces([On(two, p => Is(p.X, 8))], -10).IsSuccess);
         Shape hollow = Cut(Box(0, 0, 0, 20, 20, 20), Box(9, 9, 10, 2, 2, 2));
         Assert.False(hollow.OffsetFaces([On(hollow, p => Is(p.Z, 20))], -12).IsSuccess);
+    }
+
+    // Into the cavity, and not past it, the pocket's floor opens it (decision 3923)
+    [Fact]
+    public void A_pocket_s_floor_moved_into_a_cavity_opens_it()
+    {
+        Shape plate = Cut(Cut(Box(0, 0, 0, 20, 20, 20), Box(5, 5, 16, 10, 10, 10)), Box(9, 9, 10, 2, 2, 2));
+        Result<ShapeWithHistory<Shape>> made = plate.OffsetFaces([On(plate, p => Is(p.Z, 16))], -5);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(8000 - 900 - 4, made.Value.Shape.IntegrateVolume().Value, 1e-6);
+        Assert.Single(made.Value.Shape.AllShells());
     }
 
     // What is left between a face moved and the next is kept however thin, its corners no looser than others' (decision 3739)
@@ -407,18 +419,24 @@ public class OffsetFacesMeetTests(ITestOutputHelper output)
         Made(s, [wall], distance, 48000 + 10 * Math.PI * (4 + distance) * (4 + distance));
     }
 
-    // A pin higher than the boss, and a hole the boss's foot goes over, aren't taken in
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void A_boss_grown_over_what_it_cant_take_in_is_refused(bool pin)
+    // A pin higher than the boss is taken in, its tip left standing on it (decision 3923; a solid that lost the tip was made on the way)
+    [Fact]
+    public void A_boss_grown_over_a_higher_pin_leaves_its_tip()
     {
-        Shape s = Fuse(Box(0, 0, 0, 80, 60, 10), Upright(20, 30, 10, 4, 10));
-        s = pin ? Fuse(s, Upright(10, 30, 10, 1, 12)) : Cut(s, Upright(10, 30, 6, 1, 10));
+        Shape s = Fuse(Fuse(Box(0, 0, 0, 80, 60, 10), Upright(20, 30, 10, 4, 10)), Upright(10, 30, 10, 1, 12));
         Face wall = s.AllFaces().Single(f => new FaceSurfaceAdaptor(f) is var a && a.GetType() == SurfaceKind.Cylinder && Is(a.Cylinder().Radius, 4));
         Result<ShapeWithHistory<Shape>> made = s.OffsetFaces([wall], 8);
-        output.WriteLine(made.IsSuccess ? $"made, {made.Value.Shape.IntegrateVolume().Value:R}" : made.Error!.Message);
-        Assert.False(made.IsSuccess);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(48000 + 1440 * Math.PI + 2 * Math.PI, made.Value.Shape.IntegrateVolume().Value, 1e-4);
+    }
+
+    // A hole the boss's foot goes over isn't
+    [Fact]
+    public void A_boss_grown_over_a_hole_it_cant_take_in_is_refused()
+    {
+        Shape s = Cut(Fuse(Box(0, 0, 0, 80, 60, 10), Upright(20, 30, 10, 4, 10)), Upright(10, 30, 6, 1, 10));
+        Face wall = s.AllFaces().Single(f => new FaceSurfaceAdaptor(f) is var a && a.GetType() == SurfaceKind.Cylinder && Is(a.Cylinder().Radius, 4));
+        Assert.False(s.OffsetFaces([wall], 8).IsSuccess);
     }
 
     // A slanted end moved in past a pocket broken out of it: the end's outline moves along as it goes, so that the pocket was passed
@@ -435,5 +453,24 @@ public class OffsetFacesMeetTests(ITestOutputHelper output)
         Result<ShapeWithHistory<Shape>> made = s.OffsetFaces([end], distance);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(volume, made.Value.Shape.IntegrateVolume().Value, 1e-9 * volume);
+    }
+
+    // Two bosses that overlap share two edges, and neither is moved: the top goes past the lower one, alone or with a side. With a section
+    // for each edge (decision 3898) between faces that stay where they are, the lower boss came back upside down and the move was refused
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void A_top_moved_past_the_lower_of_two_bosses_that_overlap(bool side, bool pocket)
+    {
+        const double by = 4.8, high = 13.2;
+        Shape s = Box(-15.1, -12.7, -6.2, 30.2, 25.4, 12.4);
+        s = pocket ? Cut(s, Box(-3.1, 2, 4.9, 5.4, 4.7, 30)) : s;
+        s = Fuse(Fuse(s, Upright(-3.243, -1.284, -5.9, 2.532, high + 5.9)), Upright(-1.884, -3.925, -5.9, 2.602, 7.5 + 5.9));
+        Face top = On(s, p => Is(p.Z, 6.2));
+        Face[] faces = side ? [top, On(s, p => Is(p.Y, -12.7))] : [top];
+        double volume = 30.2 * (side ? 25.4 + by : 25.4) * (12.4 + by) - (pocket ? 5.4 * 4.7 * (6.2 + by - 4.9) : 0) + Math.PI * 2.532 * 2.532 * (high - 6.2 - by);
+        Made(s, faces, by, volume);
     }
 }

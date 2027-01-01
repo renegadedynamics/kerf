@@ -202,9 +202,20 @@ public class ChamferMeetTests
         native.Build();
         Assert.False(native.IsDone);
 
-        Result<ShapeWithHistory<Shape>> made = shape.Chamfer(specs, NoLimit);
-        Assert.True(made.IsSuccess, made.Error?.ToString());
-        Shape result = made.Value.Shape;
+        // Its face narrows at the foot, against the slope of an earlier chamfer: refused whatever the option (3822)
+        foreach (NarrowFaceChamfer narrow in new[] { NarrowFaceChamfer.Refuse, NarrowFaceChamfer.Continue })
+        {
+            Diagnostic refused = shape.Chamfer(specs, NoLimit with { NarrowFaces = narrow }).Error!;
+            Assert.Equal(FilletDiagnostics.TooLarge, refused.Code);
+            Assert.True(refused.TryGetValue(DiagnosticValue.Limit, out double fits), refused.Message);
+            Assert.Equal(0.0261406591, fits, 1e-9);
+            Assert.True(refused.Message.Contains("against what stands there", StringComparison.Ordinal) && refused.Message.Contains("doesn't help here", StringComparison.Ordinal), refused.Message);
+        }
+
+        // What builds such stripes is asked by itself, and makes what it did
+        var made = ChamferMeet.Build(shape, native, specs, [reference], NoLimit, out _, out _);
+        Assert.True(made is { IsDone: true });
+        Shape result = made!.Value.Shape();
         Assert.Equal(ShapeKind.Solid, result.AllSolids().Single().Type);
         Assert.True(result.Validate().IsValid);
         Assert.Equal(39, result.AllFaces().Length); // the chamfer's face, and one of the input's gone under it

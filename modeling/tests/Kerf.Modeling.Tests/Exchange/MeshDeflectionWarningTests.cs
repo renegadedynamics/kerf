@@ -1,3 +1,6 @@
+using Kerf.Engine.Construction.Api;
+using Kerf.Engine.Topology.Adaptors;
+using Kerf.Engine.Topology.Brep;
 using Kerf.Exchange;
 using Ops = Kerf.Modeling.Operations;
 
@@ -12,12 +15,34 @@ using Kerf.Modeling;
 public class MeshDeflectionWarningTests
 {
     // A cylinder of radius 10 and height 40, its top edge filleted at 0.3: at a relative deflection of 0.005 and an angle
-    // of 0.5 the fillet, a torus, is 1.005 times its deflection by its guard's measure, and a point of it 1.032 times by the
-    // bound on every face's mesh once made (decisions 2860, 2868)
+    // of 0.5 a point of the fillet, a torus, was 1.032 times its deflection from it, with a warning (the kernel's decisions
+    // 2071, 2860, 2868); its triangles are split until it is within (decision 3950)
     private static Part FilletedCylinder()
     {
         var cylinder = new Cylinder(10, 40);
         return (Part)Ops.Fillet(cylinder, cylinder.Edges().Where(GeometryKind.Circle).GroupBy(Axis3D.ZAxis).Last(), 0.3).Value;
+    }
+
+    // A cylinder of radius 10 and height 40 whose top edge's curve is a circle of radius 10.05, with that said as its tolerance:
+    // the side's mesh follows its edge, 0.05 from the surface, however it is refined (the kernel's decision 3949)
+    internal static Part LooseCylinder()
+    {
+        Shape cylinder = new Copy(new Cylinder(10, 40).Shape).InternalShape();
+        var builder = new BrepBuilder();
+        foreach (Edge edge in cylinder.SubShapes<Edge>())
+        {
+            var curve = new EdgeCurveAdaptor(edge);
+            if (curve.GetType() == CurveKind.Circle && curve.Value(curve.FirstParameter()).Z > 0)
+            {
+                builder.UpdateEdge(edge, new CircleCurve3D(new Circle3D(curve.Circle().Frame, 10.05)), 0.051);
+                foreach (Vertex vertex in ((Shape)edge).SubShapes<Vertex>())
+                {
+                    builder.UpdateVertex(vertex, 0.051);
+                }
+            }
+        }
+
+        return new Part(cylinder);
     }
 
     private const string Code = "mesh.deflection-exceeded";
@@ -46,18 +71,17 @@ public class MeshDeflectionWarningTests
     [Fact]
     public void Tessellates_result_carries_the_warning()
     {
-        var part = FilletedCylinder();
-        var mesh = part.Tessellate(0.005, Angle.FromRadians(0.5));
+        var mesh = LooseCylinder().Tessellate(0.0005, Angle.FromRadians(0.5));
         var raised = Assert.Single(mesh.Diagnostics);
         Assert.Equal(Code, raised.Code.Value);
-        Assert.Contains("a point of it is 0.05586 from it, 1.032 times", raised.Message);
+        Assert.Contains("a point of it is 0.05 from it", raised.Message);
+        Assert.Contains("Its edges are up to 0.05 from its surface", raised.Message);
     }
 
     [Fact]
     public void Triangulates_mesh_carries_the_warning()
     {
-        var part = FilletedCylinder();
-        var mesh = part.Triangulate(0.005, Angle.FromRadians(0.5), isRelative: true);
+        var mesh = LooseCylinder().Triangulate(0.01, Angle.FromRadians(0.5));
         Assert.Equal(Code, Assert.Single(mesh.Warnings).Code.Value);
     }
 
@@ -65,6 +89,7 @@ public class MeshDeflectionWarningTests
     public void A_mesh_within_its_deflection_carries_nothing()
     {
         var part = FilletedCylinder();
+        Assert.Empty(part.Tessellate(0.005, Angle.FromRadians(0.5)).Diagnostics);
         Assert.Empty(part.Tessellate(0.01, Angle.FromRadians(0.5)).Diagnostics);
         Assert.Empty(part.Triangulate(0.01, Angle.FromRadians(0.5), isRelative: true).Warnings);
         Assert.Empty(part.Triangulate(0.05, Angle.FromRadians(0.5)).Warnings);

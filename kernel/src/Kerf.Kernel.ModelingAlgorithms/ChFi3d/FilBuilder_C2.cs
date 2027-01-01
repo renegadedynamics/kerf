@@ -330,6 +330,10 @@ internal partial class FilBuilder
         {
 
             _done = PerformTwoCornerbyInter(index);
+            if (RefuseMissedMitre(index))
+            {
+                return; // refused at this vertex: a patch filled in place of the mitre would stand off both rounds (Kerf, decision 3840)
+            }
 
 
             if (!_done)
@@ -351,6 +355,10 @@ internal partial class FilBuilder
             intf22 = sd2.InterferenceOnS2();
 
             _done = PerformTwoCornerbyInter(index);
+            if (RefuseMissedMitre(index))
+            {
+                return; // refused at this vertex: a patch filled in place of the mitre would stand off both rounds (Kerf, decision 3840)
+            }
 
             if (!_done)
             {
@@ -490,7 +498,7 @@ internal partial class FilBuilder
                         }
                     }
                     Surface? surfcoin = fil.InternalSurface();
-                    NoteFilling(fil);
+                    NoteFilling(fil, vtx);
                     _done = CompleteData(coin, surfcoin, hFaCo, pCurveOnFace, hFaPiv, pCurveOnPiv,
                                                             oFaCo, true, false, false, false, false);
                 }
@@ -752,7 +760,7 @@ internal partial class FilBuilder
                 ConstrainedFilling fil = new(8, 20);
                 fil.Init(bsam, bdif, bfac, true);
                 Surface? surfcoin = fil.InternalSurface();
-                NoteFilling(fil);
+                NoteFilling(fil, vtx);
                 Orientation osurfsam = sdsam.Orientation();
                 Curve2D? pcnul = null;
                 _done = CompleteData(coin, surfcoin, hsurfsam, pcsurfsam, hbrFopsam, pcnul, osurfsam, true, false, false, false,

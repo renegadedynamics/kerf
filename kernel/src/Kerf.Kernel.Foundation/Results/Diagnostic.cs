@@ -63,6 +63,32 @@ public readonly partial record struct DiagnosticCode
     /// </summary>
     public static DiagnosticCode InvalidResult { get; } = new("kerf.invalid-result");
 
+    /// <summary>
+    /// A face of a result has an outline that doesn't close (decision 3795): <c>kerf.outline-open</c>, naming the face; a warning where
+    /// what it was made from had such a fault.
+    /// </summary>
+    public static DiagnosticCode OutlineOpen { get; } = new("kerf.outline-open");
+
+    /// <summary>
+    /// A warning: a result's loosest edge or corner is looser than a thousandth of its size and than ten times the loosest of
+    /// what it was made from (decision 3796): <c>kerf.tolerance-grown</c>. Its values: <c>largest</c>, the result's largest
+    /// tolerance, and <c>inputs</c>, the largest of what it was made from. An operation whose own check says it with more to go on
+    /// (<c>boolean.tolerance-grown</c>, <c>offset.tolerance-grown</c>) says that instead.
+    /// </summary>
+    public static DiagnosticCode ToleranceGrown { get; } = new("kerf.tolerance-grown");
+
+    /// <summary>
+    /// Two faces of one solid of a result go through each other, where the operation changed at least one of them (decision 3799):
+    /// <c>kerf.faces-cross</c>, naming both; a warning in a sheet that is in no solid. The validity check looks at each face by itself and passes them.
+    /// </summary>
+    public static DiagnosticCode FacesCross { get; } = new("kerf.faces-cross");
+
+    /// <summary>
+    /// A warning: whether faces of a result go through each other couldn't be told (decision 3799): <c>kerf.crossing-undecided</c>. The
+    /// message says why: they lie too close together, a face couldn't be meshed to look, or there are too many to look at each.
+    /// </summary>
+    public static DiagnosticCode CrossingUndecided { get; } = new("kerf.crossing-undecided");
+
     /// <summary>The code's text.</summary>
     public override string ToString() => Value ?? "";
 

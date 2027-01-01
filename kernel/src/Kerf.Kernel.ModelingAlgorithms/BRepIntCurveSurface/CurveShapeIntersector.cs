@@ -40,6 +40,22 @@ internal class CurveShapeIntersector
     private readonly NCollection_Sequence<Shape> _faces = new();
     private NCollection_HArray1<Box>? _faceBoxes;
 
+    // Kerf (decision 4108): each face's polyhedra kept for the next line, where the intersector is itself kept
+    private Dictionary<(int NbU, int NbV, double U1, double V1, double U2, double V2), ThePolyhedronOfHInter>?[]? _polyhedra;
+
+    /// <summary>
+    /// Kerf (decision 4108): keeps the faces' polyhedra from one line to the next, until <see cref="Load"/>. The shape must
+    /// not change meanwhile.
+    /// </summary>
+    internal bool KeepsPolyhedra { get; init; }
+
+    /// <summary>
+    /// Kerf (decision 4108): about the bytes the intersector holds for the next line: 200 for a face and its box; 250 for a
+    /// polyhedron's point: its place, parameters and flag 41, its two triangles' boxes 112 and their places in the sort.
+    /// </summary>
+    internal long BytesKept =>
+        200L * _faces.Length() + 250L * (_polyhedra?.Sum(static p => p?.Values.Sum(static h => (long)h.PointCount) ?? 0) ?? 0);
+
     /// <summary>An empty intersector.</summary>
     public CurveShapeIntersector()
     {
@@ -80,6 +96,7 @@ internal class CurveShapeIntersector
         Clear();
         _faces.Clear();
         _faceBoxes = null;
+        _polyhedra = null;
         _tolerance = tol;
         var explorer = new Explorer(shape, global::Kerf.Topology.ShapeKind.Face);
         for (; explorer.More(); explorer.Next())
@@ -152,6 +169,9 @@ internal class CurveShapeIntersector
             }
 
             var surfForFastClass = new FaceSurfaceAdaptor(ShapeCasts.Face(curface));
+            _intcs.LinePolyhedra = KeepsPolyhedra && HasEnds(surfForFastClass)
+                ? (_polyhedra ??= new Dictionary<(int, int, double, double, double, double), ThePolyhedronOfHInter>?[_faces.Length() + 1])[i] ??= []
+                : null;
             _intcs.Perform(_curve, surfForFastClass);
             _currentnbpoints = _intcs.PointCount;
             if (_currentnbpoints == 0)
@@ -175,6 +195,10 @@ internal class CurveShapeIntersector
             return;
         }
     }
+
+    private static bool HasEnds(FaceSurfaceAdaptor s) =>
+        !global::Kerf.Engine.Foundation.Precision.IsInfinite(s.FirstUParameter()) && !global::Kerf.Engine.Foundation.Precision.IsInfinite(s.LastUParameter())
+        && !global::Kerf.Engine.Foundation.Precision.IsInfinite(s.FirstVParameter()) && !global::Kerf.Engine.Foundation.Precision.IsInfinite(s.LastVParameter());
 
     /// <summary>Finds the first point from the current index that is IN or ON the current face.</summary>
     protected bool FindPoint()

@@ -76,6 +76,31 @@ public class BRepTools_WireExplorerTests
         Assert.False(anExp.More());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALineUpToALoop_IsWalkedWhole(bool reversed)
+    {
+        // Kerf (decision 4060): OCCT walks the line of the reversed wire, and leaves the loop out
+        Vertex[] v = [.. Enumerable.Range(0, 5).Select(i => TestShapes.Vertex(new Point3D(i, i * i, 0)))];
+        Edge into = TestShapes.Edge(v[0], v[1]), out1 = TestShapes.Edge(v[1], v[4]);
+        Edge[] loop = [TestShapes.Edge(v[1], v[2]), TestShapes.Edge(v[2], v[3]), TestShapes.Edge(v[3], v[1])];
+        foreach (Edge[] edges in new Edge[][] { [into, .. loop], [.. loop, out1], [into, .. loop, out1], [out1, loop[2], into, loop[0], loop[1]] })
+        {
+            Wire made = MakeWire(edges);
+            Wire wire = reversed ? ShapeCasts.Wire(made.Reversed()) : made;
+            Assert.Equal(edges.Length, CheckChain(new WireExplorer(wire)));
+        }
+    }
+
+    [Fact]
+    public void ABranch_IsStillLeftOut()
+    {
+        Vertex[] v = [.. Enumerable.Range(0, 4).Select(i => TestShapes.Vertex(new Point3D(i, i * i, 0)))];
+        Wire wire = MakeWire(TestShapes.Edge(v[0], v[1]), TestShapes.Edge(v[1], v[2]), TestShapes.Edge(v[1], v[3]));
+        Assert.Equal(2, CheckChain(new WireExplorer(wire)));
+    }
+
     [Fact]
     public void EmptyAndNullWires()
     {

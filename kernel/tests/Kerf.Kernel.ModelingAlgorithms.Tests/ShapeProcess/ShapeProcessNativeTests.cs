@@ -229,6 +229,36 @@ public class ShapeProcessNativeTests(ITestOutputHelper output)
         // edge under a tolerance of 1e-7; Kerf stores the one curve, and the text is native's but for that curve and the numbers
         // of those after it
         ["4DCE375C80D164DE"] = "lane KMU's modifier without its placeholder curve (fix/understated-made-tolerances): CTO900_pro6050a.rle:",
+        // A whole torus's four seam uses share one vertex, so OCCT orders them by their vertices as they stand, jumps and all.
+        // res4.rle: OCCT's healing leaves it invalid, its volume 39,899.48; Kerf's leaves it valid and as read, 39,886.33.
+        // torus.rle and torusETR.rle are the same shapes either way, their seams listed from another place
+        // res4.rle: native 'FromIGES 1 59773677ed15871e 3 7 5 5 00f3cce232c9b143 1 73cfb6bad85cce40 cbf29ce484222325'
+        // port 'FromIGES 1 98d193b8e55f996f 3 8 5 5 00f3cce232c9b143 0 cbf29ce484222325 cbf29ce484222325'
+        ["F9DD01F45AB9BF29"] = "decision 4099, a torus's seams put in order by their curves: res4.rle:",
+        // res4.rle: native 'FromSTEP 1 59773677ed15871e 3 7 5 5 00f3cce232c9b143 1 73cfb6bad85cce40 cbf29ce484222325'
+        // port 'FromSTEP 1 98d193b8e55f996f 3 8 5 5 00f3cce232c9b143 0 cbf29ce484222325 cbf29ce484222325'
+        ["14EA86E693A78D39"] = "decision 4099, a torus's seams put in order by their curves: res4.rle:",
+        // res4.rle: native 'OP:FixShape 1 59773677ed15871e 3 7 5 5 00f3cce232c9b143 1 73cfb6bad85cce40 cbf29ce484222325'
+        // port 'OP:FixShape 1 98d193b8e55f996f 3 8 5 5 00f3cce232c9b143 0 cbf29ce484222325 cbf29ce484222325'
+        ["7A6B3401442EACD3"] = "decision 4099, a torus's seams put in order by their curves: res4.rle:",
+        // torus.rle: native 'FromIGES 1 530a6c78db460d5c 1 2 1 1 09058207b59eeacd 0 cbf29ce484222325 cbf29ce484222325'
+        // port 'FromIGES 1 ad12f7a7689c86f6 1 2 1 1 09058207b59eeacd 0 cbf29ce484222325 cbf29ce484222325'
+        ["4E64CA4058375BBC"] = "decision 4099, a torus's seams put in order by their curves: torus.rle:",
+        // torus.rle: native 'FromSTEP 1 530a6c78db460d5c 1 2 1 1 09058207b59eeacd 0 cbf29ce484222325 cbf29ce484222325'
+        // port 'FromSTEP 1 ad12f7a7689c86f6 1 2 1 1 09058207b59eeacd 0 cbf29ce484222325 cbf29ce484222325'
+        ["839798402B107320"] = "decision 4099, a torus's seams put in order by their curves: torus.rle:",
+        // torus.rle: native 'OP:FixShape 1 530a6c78db460d5c 1 2 1 1 09058207b59eeacd 0 cbf29ce484222325 cbf29ce484222325'
+        // port 'OP:FixShape 1 ad12f7a7689c86f6 1 2 1 1 09058207b59eeacd 0 cbf29ce484222325 cbf29ce484222325'
+        ["B07B5E80CAAED737"] = "decision 4099, a torus's seams put in order by their curves: torus.rle:",
+        // torusETR.rle: native 'FromIGES 1 44ac8f919cb2109b 1 2 1 3 985b8e2468e7e042 0 cbf29ce484222325 cbf29ce484222325'
+        // port 'FromIGES 1 07ff560e262f5999 1 2 1 3 985b8e2468e7e042 0 cbf29ce484222325 cbf29ce484222325'
+        ["68BB1A3FFCABE588"] = "decision 4099, a torus's seams put in order by their curves: torusETR.rle:",
+        // torusETR.rle: native 'FromSTEP 1 44ac8f919cb2109b 1 2 1 3 985b8e2468e7e042 0 cbf29ce484222325 cbf29ce484222325'
+        // port 'FromSTEP 1 07ff560e262f5999 1 2 1 3 985b8e2468e7e042 0 cbf29ce484222325 cbf29ce484222325'
+        ["51C59161420CAD74"] = "decision 4099, a torus's seams put in order by their curves: torusETR.rle:",
+        // torusETR.rle: native 'OP:FixShape 1 44ac8f919cb2109b 1 2 1 3 985b8e2468e7e042 0 cbf29ce484222325 cbf29ce484222325'
+        // port 'OP:FixShape 1 07ff560e262f5999 1 2 1 3 985b8e2468e7e042 0 cbf29ce484222325 cbf29ce484222325'
+        ["28539C5660989623"] = "decision 4099, a torus's seams put in order by their curves: torusETR.rle:",
     };
 
     private static string Metadata(string theKey) =>
@@ -321,9 +351,9 @@ public class ShapeProcessNativeTests(ITestOutputHelper output)
         }
         string aBRep = Text(aRes);
         ulong aHash = ShapeUpgradeNativeTests.Hash(aBRep);
-        if (s_dump is not null && s_name is not null)
+        if (s_dump is not null && s_name.Value is not null)
         {
-            File.WriteAllText(Path.Combine(s_dump, $"{s_name}.{(theRun.StartsWith("OP:", StringComparison.Ordinal) ? theRun[3..] : theRun)}.brep"), aBRep);
+            File.WriteAllText(Path.Combine(s_dump, $"{s_name.Value}.{(theRun.StartsWith("OP:", StringComparison.Ordinal) ? theRun[3..] : theRun)}.brep"), aBRep);
         }
 
         Dictionary<Shape, Shape> aMap = theContext.Map();
@@ -371,8 +401,7 @@ public class ShapeProcessNativeTests(ITestOutputHelper output)
     // KERF_SHPROC_DUMP: a directory the results' texts are written to, as the recorder's SHPROCREC_DUMP
     private static readonly string? s_dump = Environment.GetEnvironmentVariable("KERF_SHPROC_DUMP");
 
-    [ThreadStatic]
-    private static string? s_name;
+    private static readonly AsyncLocal<string?> s_name = new();
 
     private static string Run(string theRun, Func<string> theBody)
     {
@@ -431,25 +460,32 @@ public class ShapeProcessNativeTests(ITestOutputHelper output)
         "FixFaceSize", "DropSmallSolids", "DropSmallEdges", "FixShape", "SplitClosedEdges", "SplitCommonVertex",
     ];
 
-    /// <summary>The recorder's runs on a frozen shape.</summary>
+    /// <summary>
+    /// The recorder's runs on a frozen shape, in its order: made side by side, each from the shape as given, as one input's
+    /// runs take minutes (decision 4126).
+    /// </summary>
     internal static List<string> Runs(in Shape theShape)
     {
-        var aRecords = new List<string>
+        Shape aShape = theShape;
+        var aRuns = new List<Func<string>>
         {
-            Sequence(theShape, "data", "data1"),
-            Sequence(theShape, "MDTV", "ToV4"),
-            Sequence(theShape, "res", "remove1v"),
-            Sequence(theShape, "res", "merge1v"),
-            Sequence(theShape, "IGES", "ToIGES"),
-            Sequence(theShape, "IGES", "FromIGES"),
-            Sequence(theShape, "STEP", "ToSTEP"),
-            Sequence(theShape, "STEP", "FromSTEP"),
+            () => Sequence(aShape, "data", "data1"),
+            () => Sequence(aShape, "MDTV", "ToV4"),
+            () => Sequence(aShape, "res", "remove1v"),
+            () => Sequence(aShape, "res", "merge1v"),
+            () => Sequence(aShape, "IGES", "ToIGES"),
+            () => Sequence(aShape, "IGES", "FromIGES"),
+            () => Sequence(aShape, "STEP", "ToSTEP"),
+            () => Sequence(aShape, "STEP", "FromSTEP"),
         };
         for (global::Kerf.Engine.Healing.Process.ShapeProcess.Operation anOperation = global::Kerf.Engine.Healing.Process.ShapeProcess.Operation.First; anOperation <= global::Kerf.Engine.Healing.Process.ShapeProcess.Operation.Last; anOperation++)
         {
-            aRecords.Add(Operation(theShape, anOperation));
+            global::Kerf.Engine.Healing.Process.ShapeProcess.Operation aRun = anOperation;
+            aRuns.Add(() => Operation(aShape, aRun));
         }
-        return aRecords;
+        var aRecords = new string[aRuns.Count];
+        Parallel.For(0, aRecords.Length, i => aRecords[i] = aRuns[i]());
+        return [.. aRecords];
     }
 
     // The records natively different, attributed (input and run). test.brep merge1v: ShapeFix_FixSmallSolid's Merge
@@ -541,7 +577,7 @@ public class ShapeProcessNativeTests(ITestOutputHelper output)
             {
                 aInstances.TryAdd(i, true);
             }
-            s_name = aSections[i].Name;
+            s_name.Value = aSections[i].Name;
             List<string> aRecords = Runs(aShape);
             aSnap.AssertUnchanged(aShape);
             if (!aRecords.SequenceEqual(aSections[i].Lines, StringComparer.Ordinal))

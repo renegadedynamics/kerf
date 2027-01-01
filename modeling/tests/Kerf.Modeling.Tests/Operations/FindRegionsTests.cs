@@ -260,7 +260,7 @@ public class FindRegionsTests
         Assert.Equal(2, areas.Length);
 
         // each lobe's area as a polygon of 20000 points along the curve, which crosses itself near the origin: the spline
-        // isn't quite symmetric, so the lobes differ by about 1
+        // is as symmetric as its points (decision 3775), so the lobes are alike, and the left one comes first
         var edge = eight.Edges()[0];
         var along = Enumerable.Range(0, 20000).Select(k => edge.PositionAt(k / 20000.0)).ToList();
         double right = 0, left = 0;
@@ -270,9 +270,10 @@ public class FindRegionsTests
             double twice = a.X * b.Y - b.X * a.Y;
             if (a.X + b.X > 0) right += twice / 2; else left -= twice / 2;
         }
-        Assert.Equal(right, areas[0], 3);
-        Assert.Equal(left, areas[1], 3);
-        Assert.True(sketch.Faces()[0].Center().X > 0 && sketch.Faces()[1].Center().X < 0);
+        Assert.Equal(left, right, 9);
+        Assert.Equal(left, areas[0], 3);
+        Assert.Equal(right, areas[1], 3);
+        Assert.True(sketch.Faces()[0].Center().X < 0 && sketch.Faces()[1].Center().X > 0);
     }
 
     [Fact]

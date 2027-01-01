@@ -35,6 +35,17 @@ internal class PatchLine : Transient
     private bool _uS2;
     private bool _vS2;
 
+    // Kerf: the most vertices it takes, over which one more is refused (decision 3871)
+    internal int MostVertices { get; set; } = int.MaxValue;
+
+    protected void RoomForOne(int vertices)
+    {
+        if (vertices >= MostVertices)
+        {
+            throw new NotDoneException($"More than {MostVertices} points of the faces' edges on one intersection line: the tolerance is as large as the faces, and each point is taken for every other.");
+        }
+    }
+
     /// <summary>A line whose transitions are in or out.</summary>
     protected PatchLine(bool tang, WalkingTypeTrans trans1, WalkingTypeTrans trans2)
     {

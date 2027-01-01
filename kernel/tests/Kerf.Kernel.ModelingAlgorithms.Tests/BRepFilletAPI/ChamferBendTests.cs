@@ -66,7 +66,7 @@ public class ChamferBendTests
             Result<ShapeWithHistory<Shape>> refused = Prism.Chamfer(Loop, d);
             AssertRefused(refused, "1.7");
             Assert.Equal($"The chamfer with a length of {d} is too large for these 8 edges: the most that fits is 1.7, the radius of the tightest "
-                         + "convex arc in a face beside them, where its edge on that face closes to a point.", refused.Error!.Message);
+                         + "convex arc in a face beside them, where its edge on that face closes to a point. ChamferOptions.TightCorners = Collapse goes past it, where the whole outline of a flat face is chamfered.", refused.Error!.Message);
 
             // The edges named are the four arcs, which don't fit
             Assert.Equal(4, refused.Error.Shapes.Length);
@@ -140,7 +140,15 @@ public class ChamferBendTests
         Shape clipped = Solid.Box(new Point3D(-10, -10, 0), new Point3D(10, 10, 10)).Value.Shape.Intersect(Solid.Cylinder(12, 10).Value.Shape).Value.Shape;
         Edge arc = clipped.AllEdges().First(e => new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle && e.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9));
         Assert.True(clipped.Chamfer([arc], 9).IsSuccess);
-        AssertRefused(clipped.Chamfer([arc], 12.1), "12");
+
+        // The part is 10 high, and just under 10 builds, though 10 itself doesn't. 12, where the arc closes on the top, was said till 3822, and doesn't build either
+        Diagnostic refused = clipped.Chamfer([arc], 12.1).Error!;
+        Assert.Equal(FilletDiagnostics.TooLarge, refused.Code);
+        Assert.Contains("the round face of radius 12 runs out", refused.Message, StringComparison.Ordinal);
+        Assert.True(refused.TryGetValue(DiagnosticValue.Limit, out double most));
+        Assert.Equal(10, most, 1e-6);
+        Assert.True(clipped.Chamfer([arc], 9.999).IsSuccess);
+        Assert.True(clipped.Chamfer([arc], 10).IsFailure);
     }
 
     [Fact]

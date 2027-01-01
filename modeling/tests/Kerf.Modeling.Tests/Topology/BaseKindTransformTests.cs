@@ -90,7 +90,7 @@ public class BaseKindTransformTests
     public void Every_field_of_an_object_is_kept_in_its_base_kind()
     {
         var fields = typeof(ModelShape).GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.DeclaredOnly);
-        string[] known = ["_shape", "_historyAt", "_lineage", "_path", "_warnings", "_assurance", "_verified", "_sinceBuilt", "_tags", "_tagSources", "<Label>k__BackingField", "<Color>k__BackingField",
+        string[] known = ["_shape", "_historyAt", "_lineage", "_path", "_warnings", "_assurance", "_verified", "_sinceBuilt", "_tags", "_madeIn", "<Label>k__BackingField", "<Color>k__BackingField",
                           "<ForConstruction>k__BackingField", "<FileUnits>k__BackingField", "<History>k__BackingField"];
         Assert.Equal(known.Order(), fields.Select(f => f.Name).Order());
 
@@ -109,6 +109,19 @@ public class BaseKindTransformTests
         }
         var part = new Part(new Box(1, 1, 1).Shape);
         Assert.Same(part, part.AsBaseKind());
+    }
+
+    // Where the shape was made goes with it (_madeIn): a fault in a shape a step was given is its input's, also where the step reads it through its base kind
+    [Fact]
+    public void A_fault_given_is_still_the_inputs_once_taken_as_its_base_kind()
+    {
+        Shape wrong = WrongShapes.WithUndividedCrossing();
+        ModelShape given = new Box(1, 1, 1).Placed(wrong);
+        var made = Failures.Try(() => new Part(given.AsBaseKind().Shape));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Contains(made.Diagnostics, d => d.Code.Value == "kerf.faces-cross");
+        // The same shape held by an object the step made itself is the step's
+        Assert.Equal("kerf.faces-cross", Failures.Try(() => new Part(new Box(1, 1, 1).Rewrapped(wrong).AsBaseKind().Shape)).Error?.Code.Value);
     }
 
     // A nested assembly mirrored, or turned with its geometry, keeps each child where the assembly's compound has it: the

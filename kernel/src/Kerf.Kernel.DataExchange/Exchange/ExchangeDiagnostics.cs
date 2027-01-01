@@ -98,6 +98,15 @@ public static class ExchangeDiagnostics
     public static DiagnosticCode PartNotWritten { get; } = new("exchange.part-not-written");
 
     /// <summary>
+    /// The warning of a mesh so far from the origin, or so wide, that the single precision STL, 3MF and glTF hold their points in
+    /// moves one by more than the mesh's own tolerance: <c>exchange.precision-lost</c> (decision 3836). It carries, in the
+    /// file's unit, <c>distance</c>, how far from the origin the mesh reaches, <c>moved</c>, the furthest a point was moved,
+    /// <c>limit</c>, the tolerance, and <c>count</c>, the triangles left flat or turned over. The cure is to write the part, or
+    /// each of its pieces, near the origin, or as STEP.
+    /// </summary>
+    public static DiagnosticCode PrecisionLost { get; } = new("exchange.precision-lost");
+
+    /// <summary>
     /// The warning of glTF data with a primitive that isn't triangles (points, lines) or has no positions, which isn't
     /// read: <c>exchange.primitive-skipped</c> (decision 2816), its <c>mesh</c> and <c>primitive</c>, from 0.
     /// </summary>

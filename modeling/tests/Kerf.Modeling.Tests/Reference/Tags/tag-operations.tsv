@@ -1,0 +1,352 @@
+# What each public member that makes an object does with the tags of the objects it is given (decision 3972),
+# as TagCoverageTests finds it: KERF_TAG_LEDGER=<file> writes the rows
+member	does
+Airfoil.Make(String, Int32, Boolean)	takes no object
+Assembly.WithChildren(IEnumerable<ModelShape>)	can't tell
+BSpline.Make(IEnumerable<Point3D>, IEnumerable<Double>, Int32, IEnumerable<Double>, Boolean)	takes no object
+Bezier.Make(IEnumerable<Point3D>, IReadOnlyList<Double>)	takes no object
+Bezier.Make(Point3D[])	takes no object
+Box.Make(Double, Double, Double, Nullable<Placement>, Nullable<Alignment>)	takes no object
+BridgeCurve.Make(BridgeEnd, BridgeEnd)	takes no object
+CenterArc.Make(Point3D, Double, Angle, Angle)	takes no object
+CenterArc.Make(Point3D, Double, Angle, CurveExtent)	takes no object
+Circle.Make(Double, Nullable<Angle>, Nullable<Alignment>)	takes no object
+Cone.Make(Double, Double, Double, Nullable<Angle>, Nullable<Placement>, Nullable<Alignment>)	takes no object
+ConstrainedArcs.CenteredOn(Tangent, Tangent, Tangent, Sagitta, Func<ShapeList<Edge>, IEnumerable<Edge>>)	takes no object
+ConstrainedArcs.Make(Tangent, Double, Tangent, Func<ShapeList<Edge>, IEnumerable<Edge>>)	takes no object
+ConstrainedArcs.Make(Tangent, Point3D, Func<ShapeList<Edge>, IEnumerable<Edge>>)	takes no object
+ConstrainedArcs.Make(Tangent, Tangent, Double, Sagitta, Func<ShapeList<Edge>, IEnumerable<Edge>>)	takes no object
+ConstrainedArcs.Make(Tangent, Tangent, Tangent, Sagitta, Func<ShapeList<Edge>, IEnumerable<Edge>>)	takes no object
+ConstrainedArcs.MakeCenteredOn(Tangent, Tangent, Tangent, Sagitta, Func<ShapeList<Edge>, IEnumerable<Edge>>)	takes no object
+ConstrainedLines.Make(Tangent, Axis3D, Angle, Func<ShapeList<Edge>, IEnumerable<Edge>>)	takes no object
+ConstrainedLines.Make(Tangent, Axis3D, Vector3D, Func<ShapeList<Edge>, IEnumerable<Edge>>)	takes no object
+ConstrainedLines.Make(Tangent, Tangent, Func<ShapeList<Edge>, IEnumerable<Edge>>)	takes no object
+ConvexPolyhedron.Make(IEnumerable<Point3D>, Nullable<Placement>, Nullable<Alignment>)	takes no object
+CounterBoreHole.Make(Double, Double, Double, Double)	takes no object
+CounterSinkHole.Make(Double, Double, Double, Nullable<Angle>)	takes no object
+Curve.Add(IEnumerable<IShape>)	carries
+Curve.Add(IEnumerable<T>)	carries
+Curve.Intersect(IEnumerable<IShape>)	can't tell; carries
+Curve.Intersect(IEnumerable<T>)	can't tell; carries
+Curve.Join(IEnumerable<BaseEdgeObject>, IEnumerable<Int32>)	can't tell
+Curve.Subtract(IEnumerable<IShape>)	can't tell; carries
+Curve.Subtract(IEnumerable<T>)	can't tell; carries
+Curve.op_Addition(Curve, Curve)	carries
+Curve.op_Addition(Curve, IEnumerable<ModelShape>)	carries
+Curve.op_Addition(Curve, IEnumerable<Shape>)	carries
+Curve.op_Addition(Curve, Shape)	carries
+Curve.op_BitwiseAnd(Curve, Curve)	carries
+Curve.op_BitwiseAnd(Curve, IEnumerable<ModelShape>)	can't tell; carries
+Curve.op_BitwiseAnd(Curve, IEnumerable<Shape>)	carries
+Curve.op_BitwiseAnd(Curve, Shape)	carries
+Curve.op_Subtraction(Curve, Curve)	carries
+Curve.op_Subtraction(Curve, IEnumerable<ModelShape>)	can't tell; carries
+Curve.op_Subtraction(Curve, IEnumerable<Shape>)	carries
+Curve.op_Subtraction(Curve, Shape)	carries
+Cylinder.Make(Double, Double, Nullable<Angle>, Nullable<Placement>, Nullable<Alignment>)	takes no object
+DoubleTangentArc.Make(Point3D, Vector3D, IShape1D, Keep)	can't tell
+Ellipse.Make(Double, Double, Angle, Nullable<Alignment>)	takes no object
+EllipticalCenterArc.Make(Point3D, Double, Double, Angle, CurveExtent, Angle)	takes no object
+EllipticalCenterArc.Make(Point3D, Double, Double, Angle, Nullable<Angle>, Angle)	takes no object
+EllipticalStartArc.Make(Point3D, Vector3D, Double, Double, Angle, Nullable<Angle>, Nullable<Vector3D>)	takes no object
+FilletPolyline.Make(IEnumerable<Point3D>, Double, Boolean)	takes no object
+FilletPolyline.Make(IEnumerable<Point3D>, IEnumerable<Double>, Boolean)	takes no object
+FilletShorthands.Chamfer(T, IEnumerable<Edge>, Double, Angle, Nullable<Face>, ChamferOptions)	carries
+FilletShorthands.Chamfer(T, IEnumerable<Edge>, Double, ChamferOptions)	carries
+FilletShorthands.Chamfer(T, IEnumerable<Edge>, Double, Double, Nullable<Face>, ChamferOptions)	carries
+FilletShorthands.Chamfer2D(Curve, IEnumerable<Vertex>, Double, Nullable<Double>, Nullable<Edge>)	carries
+FilletShorthands.Chamfer2D(Sketch, IEnumerable<Vertex>, Double, Nullable<Double>, Nullable<Edge>)	carries
+FilletShorthands.Fillet(T, IEnumerable<Edge>, Double, ModelFilletOptions)	carries
+FilletShorthands.Fillet(T, IEnumerable<Edge>, RadiusLaw, ModelFilletOptions)	carries
+FilletShorthands.Fillet(T, IEnumerable<EdgeFillet>, ModelFilletOptions)	carries
+FilletShorthands.Fillet2D(Curve, IEnumerable<Vertex>, Double)	carries
+FilletShorthands.Fillet2D(Sketch, IEnumerable<Vertex>, Double)	carries
+Helix.Make(Double, Double, Double, Nullable<Point3D>, Nullable<Vector3D>, Angle, Boolean)	takes no object
+Hole.Make(Double, Double)	takes no object
+HyperbolicCenterArc.Make(Point3D, Double, Double, Angle, CurveExtent, Angle)	takes no object
+HyperbolicCenterArc.Make(Point3D, Double, Double, Angle, Nullable<Angle>, Angle)	takes no object
+Importers.ImportBrep(Stream, ImportOptions, CancellationToken)	takes no object
+Importers.ImportBrep(String, ImportOptions, CancellationToken)	takes no object
+Importers.ImportGltf(Stream, LengthUnit, ImportOptions, CancellationToken)	takes no object
+Importers.ImportGltf(String, LengthUnit, ImportOptions, CancellationToken)	takes no object
+Importers.ImportStep(Stream, ImportOptions, CancellationToken)	takes no object
+Importers.ImportStep(String, ImportOptions, CancellationToken)	takes no object
+Importers.ImportStl(Stream, LengthUnit, ImportOptions, CancellationToken)	takes no object
+Importers.ImportStl(String, LengthUnit, ImportOptions, CancellationToken)	takes no object
+IntersectingLine.Make(Point3D, Vector3D, Shape)	takes no object
+Line.Make(IEnumerable<Point3D>)	takes no object
+Line.Make(Point3D, Point3D)	takes no object
+ModelShape.For(Shape)	takes no object
+ModelShape.op_Implicit(Compound)	takes no object
+ModelShape.op_Implicit(Edge)	takes no object
+ModelShape.op_Implicit(Face)	takes no object
+ModelShape.op_Implicit(Shape)	takes no object
+ModelShape.op_Implicit(Shell)	takes no object
+ModelShape.op_Implicit(Solid)	takes no object
+ModelShape.op_Implicit(Vertex)	takes no object
+ModelShape.op_Implicit(Wire)	takes no object
+ModelShapeOperations.Clean(T, Boolean)	carries
+ModelShapeOperations.Fix(T)	carries
+ModelShapeOperations.Located(T, Placement)	carries
+ModelShapeOperations.Mirrored(T, Frame3D)	carries
+ModelShapeOperations.Moved(T, Frame3D)	carries
+ModelShapeOperations.Moved(T, Placement)	carries
+ModelShapeOperations.Rotated(T, Axis3D, Angle, Boolean)	carries
+ModelShapeOperations.Scaled(Assembly, Double, Nullable<Point3D>)	carries
+ModelShapeOperations.Scaled(Assembly, Vector3D, Nullable<Point3D>)	can't tell
+ModelShapeOperations.Scaled(Curve, Double, Nullable<Point3D>)	carries
+ModelShapeOperations.Scaled(Curve, Vector3D, Nullable<Point3D>)	can't tell
+ModelShapeOperations.Scaled(ModelShape, Double, Nullable<Point3D>)	carries
+ModelShapeOperations.Scaled(ModelShape, Vector3D, Nullable<Point3D>)	can't tell
+ModelShapeOperations.Scaled(Part, Double, Nullable<Point3D>)	carries
+ModelShapeOperations.Scaled(Part, Vector3D, Nullable<Point3D>)	can't tell
+ModelShapeOperations.Scaled(Sketch, Double, Nullable<Point3D>)	carries
+ModelShapeOperations.Scaled(Sketch, Vector3D, Nullable<Point3D>)	can't tell
+ModelShapeOperations.ToSplines(Assembly, Int32, Nullable<Double>, Boolean)	can't tell
+ModelShapeOperations.ToSplines(Curve, Int32, Nullable<Double>, Boolean)	can't tell
+ModelShapeOperations.ToSplines(ModelShape, Int32, Nullable<Double>, Boolean)	can't tell
+ModelShapeOperations.ToSplines(Part, Int32, Nullable<Double>, Boolean)	can't tell
+ModelShapeOperations.ToSplines(Sketch, Int32, Nullable<Double>, Boolean)	can't tell
+ModelShapeOperations.TransformGeometry(Assembly, GeneralTransform3D)	can't tell
+ModelShapeOperations.TransformGeometry(Curve, GeneralTransform3D)	can't tell
+ModelShapeOperations.TransformGeometry(ModelShape, GeneralTransform3D)	can't tell
+ModelShapeOperations.TransformGeometry(Part, GeneralTransform3D)	can't tell
+ModelShapeOperations.TransformGeometry(Sketch, GeneralTransform3D)	can't tell
+ModelShapeOperations.TransformShape(Assembly, GeneralTransform3D)	can't tell
+ModelShapeOperations.TransformShape(Curve, GeneralTransform3D)	carries
+ModelShapeOperations.TransformShape(ModelShape, GeneralTransform3D)	carries
+ModelShapeOperations.TransformShape(Part, GeneralTransform3D)	carries
+ModelShapeOperations.TransformShape(Sketch, GeneralTransform3D)	carries
+ModelShapeOperations.Translated(T, Vector3D, Boolean)	carries
+ModelShapeOperations.WithColor(T, Nullable<Color>)	carries
+ModelShapeOperations.WithEulerAngles(T, Angle, Angle, Angle, EulerSequence)	carries
+ModelShapeOperations.WithForConstruction(T, Boolean)	carries
+ModelShapeOperations.WithLabel(T, String)	carries
+ModelShapeOperations.WithPosition(T, Point3D)	carries
+ModelShapeOperations.WithTag(T, String, Edge, Double)	carries
+ModelShapeOperations.WithTag(T, String, IEnumerable<IShape>)	carries
+ModelShapeOperations.WithTag(T, String, IEnumerable<TSub>)	carries
+ModelShapeOperations.WithTags(T, IEnumerable<ValueTuple<String, IShape>>)	carries
+ModelShapeOperations.WithoutTag(T, String)	carries
+ModelShapeOperations.op_Multiply(Frame3D, T)	carries
+ModelShapeOperations.op_Multiply(Placement, T)	carries
+NetworkSurface.Make(IEnumerable<IShape>, IEnumerable<IShape>, NetworkSurfaceOptions)	can't tell
+OffsetShorthands.OffsetFaces(Part, IEnumerable<Face>, Double)	carries
+Operations.BoundingBox(IEnumerable<IShape>)	can't tell
+Operations.BoundingBox(IEnumerable<Part>)	can't tell
+Operations.BoundingBox(IEnumerable<T>)	takes no object
+Operations.BoundingBox(IShape)	can't tell
+Operations.BoundingBox(IShape, Double)	can't tell
+Operations.BoundingBox(Part)	can't tell
+Operations.BoundingBox(Sketch)	can't tell
+Operations.Chamfer(Curve, IEnumerable<Vertex>, Double)	carries
+Operations.Chamfer(Curve, IEnumerable<Vertex>, Double, Angle, Nullable<Edge>)	carries
+Operations.Chamfer(Curve, IEnumerable<Vertex>, Double, Double, Nullable<Edge>)	carries
+Operations.Chamfer(IShape, IEnumerable<Edge>, Double, Angle, Nullable<Face>, ChamferOptions)	carries
+Operations.Chamfer(IShape, IEnumerable<Edge>, Double, ChamferOptions)	carries
+Operations.Chamfer(IShape, IEnumerable<Edge>, Double, Double, Nullable<Face>, ChamferOptions)	carries
+Operations.Chamfer(IShape, IEnumerable<Vertex>, Double)	carries
+Operations.Chamfer(IShape, IEnumerable<Vertex>, Double, Angle, Nullable<Edge>)	carries
+Operations.Chamfer(IShape, IEnumerable<Vertex>, Double, Double, Nullable<Edge>)	carries
+Operations.Chamfer(Part, IEnumerable<Vertex>, Double)	carries
+Operations.Chamfer(Sketch, IEnumerable<Vertex>, Double)	carries
+Operations.Chamfer(Sketch, IEnumerable<Vertex>, Double, Angle, Nullable<Edge>)	carries
+Operations.Chamfer(Sketch, IEnumerable<Vertex>, Double, Double, Nullable<Edge>)	carries
+Operations.ConvexHull(Edge)	takes no object
+Operations.ConvexHull(IEnumerable<Edge>)	takes no object
+Operations.CutCounterBoreHole(Part, IEnumerable<Placement>, Double, Double, Double, Nullable<Double>, ModelHoleOptions)	carries
+Operations.CutCounterSinkHole(Part, IEnumerable<Placement>, Double, Double, Angle, Nullable<Double>, ModelHoleOptions)	carries
+Operations.CutHole(Part, IEnumerable<Placement>, Double, Nullable<Double>, ModelHoleOptions)	carries
+Operations.Draft(IShape, Face, Frame3D, Angle)	carries
+Operations.Draft(IShape, IEnumerable<Face>, Frame3D, Angle)	carries
+Operations.Enclose(IEnumerable<IShape>, EncloseOptions)	carries
+Operations.ExtendSheet(Sketch, Edge, Double)	carries
+Operations.Extrude(IEnumerable<IShape>, Double, ModelExtrudeOptions)	carries
+Operations.Extrude(IEnumerable<IShape>, Until, Shape, ModelExtrudeOptions)	carries
+Operations.Extrude(IEnumerable<T>, Double, ModelExtrudeOptions)	takes no object
+Operations.Extrude(IEnumerable<T>, Until, Shape, ModelExtrudeOptions)	takes no object
+Operations.Extrude(IShape, Double, ModelExtrudeOptions)	carries
+Operations.Extrude(IShape, Until, Shape, ModelExtrudeOptions)	carries
+Operations.FillOutline(IEnumerable<IShape>)	carries
+Operations.FillOutline(IEnumerable<T>)	takes no object
+Operations.FillOutline(IShape)	carries
+Operations.Fillet(Curve, IEnumerable<Vertex>, Double)	carries
+Operations.Fillet(IShape, IEnumerable<Edge>, Double, ModelFilletOptions)	carries
+Operations.Fillet(IShape, IEnumerable<Edge>, RadiusLaw, ModelFilletOptions)	carries
+Operations.Fillet(IShape, IEnumerable<EdgeFillet>, ModelFilletOptions)	carries
+Operations.Fillet(IShape, IEnumerable<Vertex>, Double)	carries
+Operations.Fillet(Sketch, IEnumerable<Vertex>, Double)	carries
+Operations.FindRegions(IEnumerable<IShape>, Nullable<Frame3D>)	carries
+Operations.FindRegions(IEnumerable<T>, Nullable<Frame3D>)	takes no object
+Operations.FindRegions(IShape, Nullable<Frame3D>)	carries
+Operations.FullRound(Edge, Shape, Boolean, Int32)	takes no object
+Operations.Hollow(Part, Double, ModelOffsetOptions)	can't tell
+Operations.Interpolate(Edge, Edge, Double)	takes no object
+Operations.Loft(IEnumerable<IShape>, ModelLoftOptions)	carries
+Operations.Loft(IEnumerable<Shape>, ModelLoftOptions)	takes no object
+Operations.Loft(IEnumerable<T>, ModelLoftOptions)	carries
+Operations.MeshToSolid(IShape, MeshSolidOptions)	can't tell
+Operations.Mirror(Curve, Frame3D)	carries
+Operations.Mirror(IEnumerable<Curve>, Frame3D)	carries
+Operations.Mirror(IEnumerable<IShape>, Frame3D)	carries
+Operations.Mirror(IEnumerable<Part>, Frame3D)	carries
+Operations.Mirror(IEnumerable<Sketch>, Frame3D)	carries
+Operations.Mirror(IEnumerable<T>, Frame3D)	takes no object
+Operations.Mirror(IShape, Frame3D)	carries
+Operations.Mirror(Part, Frame3D)	carries
+Operations.Mirror(Sketch, Frame3D)	carries
+Operations.Offset(Curve, Double, ModelOffsetOptions)	can't tell
+Operations.Offset(IEnumerable<Curve>, Double, ModelOffsetOptions)	can't tell
+Operations.Offset(IEnumerable<IShape>, Double, ModelOffsetOptions)	can't tell; carries
+Operations.Offset(IEnumerable<Part>, Double, ModelOffsetOptions)	carries
+Operations.Offset(IEnumerable<Sketch>, Double, ModelOffsetOptions)	can't tell
+Operations.Offset(IEnumerable<T>, Double, ModelOffsetOptions)	takes no object
+Operations.Offset(IShape, Double, ModelOffsetOptions)	can't tell; carries
+Operations.Offset(Part, Double, ModelOffsetOptions)	carries
+Operations.Offset(Sketch, Double, ModelOffsetOptions)	can't tell
+Operations.OffsetFaces(Part, IEnumerable<Face>, Double)	carries
+Operations.Pipe(IShape1D, Double, Nullable<Double>, ModelSweepOptions)	can't tell
+Operations.Project(IEnumerable<IShape>, Frame3D)	can't tell
+Operations.Project(IEnumerable<T>, Frame3D)	takes no object
+Operations.Project(IShape, Frame3D)	can't tell
+Operations.Revolve(IEnumerable<IShape>, Axis3D, Nullable<Angle>, ModelRevolveOptions)	carries
+Operations.Revolve(IEnumerable<T>, Axis3D, Nullable<Angle>, ModelRevolveOptions)	takes no object
+Operations.Revolve(IShape, Axis3D, Nullable<Angle>, ModelRevolveOptions)	carries
+Operations.Revolve(IShape, Axis3D, Until, Shape, ModelRevolveOptions)	carries
+Operations.Rib(Part, IShape, Vector3D, Double, ModelRibOptions)	can't tell; carries
+Operations.Scale(Curve, Double, Nullable<Point3D>)	can't tell
+Operations.Scale(Curve, Vector3D, Nullable<Point3D>)	can't tell
+Operations.Scale(IEnumerable<Curve>, Double, Nullable<Point3D>)	can't tell
+Operations.Scale(IEnumerable<Curve>, Vector3D, Nullable<Point3D>)	can't tell
+Operations.Scale(IEnumerable<IShape>, Double, Nullable<Point3D>)	can't tell
+Operations.Scale(IEnumerable<IShape>, Vector3D, Nullable<Point3D>)	can't tell
+Operations.Scale(IEnumerable<Part>, Double, Nullable<Point3D>)	can't tell
+Operations.Scale(IEnumerable<Part>, Vector3D, Nullable<Point3D>)	can't tell
+Operations.Scale(IEnumerable<Sketch>, Double, Nullable<Point3D>)	can't tell
+Operations.Scale(IEnumerable<Sketch>, Vector3D, Nullable<Point3D>)	can't tell
+Operations.Scale(IEnumerable<T>, Double, Nullable<Point3D>)	takes no object
+Operations.Scale(IEnumerable<T>, Vector3D, Nullable<Point3D>)	takes no object
+Operations.Scale(IShape, Double, Nullable<Point3D>)	can't tell
+Operations.Scale(IShape, Vector3D, Nullable<Point3D>)	can't tell
+Operations.Scale(Part, Double, Nullable<Point3D>)	can't tell
+Operations.Scale(Part, Vector3D, Nullable<Point3D>)	can't tell
+Operations.Scale(Sketch, Double, Nullable<Point3D>)	can't tell
+Operations.Scale(Sketch, Vector3D, Nullable<Point3D>)	can't tell
+Operations.Section(Shape, IEnumerable<Frame3D>, Double, Boolean)	takes no object
+Operations.Section(Shape, Nullable<Frame3D>, Double, Boolean)	takes no object
+Operations.Sew(IEnumerable<IShape>, SheetOptions)	carries
+Operations.Split(Curve, Frame3D, Keep)	can't tell
+Operations.Split(Curve, IShape2D, Keep)	can't tell
+Operations.Split(IEnumerable<Curve>, Frame3D, Keep)	can't tell
+Operations.Split(IEnumerable<Curve>, IShape2D, Keep)	can't tell
+Operations.Split(IEnumerable<IShape>, Frame3D, Keep)	can't tell
+Operations.Split(IEnumerable<IShape>, IShape2D, Keep)	can't tell
+Operations.Split(IEnumerable<Part>, Frame3D, Keep)	can't tell
+Operations.Split(IEnumerable<Part>, IShape2D, Keep)	can't tell
+Operations.Split(IEnumerable<Sketch>, Frame3D, Keep)	can't tell
+Operations.Split(IEnumerable<Sketch>, IShape2D, Keep)	can't tell
+Operations.Split(IEnumerable<T>, Frame3D, Keep)	takes no object
+Operations.Split(IEnumerable<T>, IShape2D, Keep)	takes no object
+Operations.Split(IShape, Frame3D, Keep)	can't tell
+Operations.Split(IShape, IShape2D, Keep)	can't tell
+Operations.Split(Part, Frame3D, Keep)	can't tell
+Operations.Split(Part, IShape2D, Keep)	can't tell
+Operations.Split(Sketch, Frame3D, Keep)	can't tell
+Operations.Split(Sketch, IShape2D, Keep)	can't tell
+Operations.SplitFaces(Part, IEnumerable<Face>, IShape)	not judged
+Operations.SplitFaces(Sketch, IEnumerable<Face>, IShape)	carries
+Operations.SurfaceLoft(IEnumerable<Shape>, ModelLoftOptions)	takes no object
+Operations.SurfaceLoft(IEnumerable<T>, ModelLoftOptions)	carries
+Operations.Sweep(Curve, IShape1D, ModelSweepOptions)	can't tell
+Operations.Sweep(IEnumerable<IShape>, IEnumerable<Edge>, ModelSweepOptions)	can't tell; carries
+Operations.Sweep(IEnumerable<IShape>, IShape1D, ModelSweepOptions)	carries
+Operations.Sweep(IEnumerable<T>, IEnumerable<Edge>, ModelSweepOptions)	takes no object
+Operations.Sweep(IEnumerable<T>, IShape1D, ModelSweepOptions)	can't tell
+Operations.Sweep(IShape, IEnumerable<Edge>, ModelSweepOptions)	can't tell; carries
+Operations.Sweep(IShape, IShape1D, ModelSweepOptions)	carries
+Operations.Sweep(Sketch, IShape1D, ModelSweepOptions)	carries
+Operations.Thicken(IEnumerable<IShape>, Double, ModelThickenOptions)	carries
+Operations.Thicken(IEnumerable<T>, Double, ModelThickenOptions)	takes no object
+Operations.Thicken(IShape, Double, ModelThickenOptions)	carries
+Operations.Trace(IEnumerable<IShape>, Double)	can't tell
+Operations.Trace(IEnumerable<T>, Double)	takes no object
+Operations.Trace(IShape, Double)	can't tell
+Operations.UntrimFace(Face, IEnumerable<Edge>)	takes no object
+Operations.UntrimFace(Sketch, Face, IEnumerable<Edge>)	not judged
+Operations.Web(Part, IEnumerable<IShape>, Vector3D, Double, ModelRibOptions)	can't tell; carries
+ParabolicCenterArc.Make(Point3D, Double, Angle, CurveExtent, Angle)	takes no object
+ParabolicCenterArc.Make(Point3D, Double, Angle, Nullable<Angle>, Angle)	takes no object
+Part.Add(IEnumerable<IShape>)	carries
+Part.Add(IEnumerable<T>)	carries
+Part.Intersect(IEnumerable<IShape>)	carries
+Part.Intersect(IEnumerable<T>)	carries
+Part.Subtract(IEnumerable<IShape>)	carries
+Part.Subtract(IEnumerable<T>)	carries
+Part.op_Addition(Part, IEnumerable<ModelShape>)	carries
+Part.op_Addition(Part, IEnumerable<Shape>)	carries
+Part.op_Addition(Part, Part)	carries
+Part.op_Addition(Part, Shape)	carries
+Part.op_BitwiseAnd(Part, IEnumerable<ModelShape>)	carries
+Part.op_BitwiseAnd(Part, IEnumerable<Shape>)	carries
+Part.op_BitwiseAnd(Part, Part)	carries
+Part.op_BitwiseAnd(Part, Shape)	carries
+Part.op_Subtraction(Part, IEnumerable<ModelShape>)	carries
+Part.op_Subtraction(Part, IEnumerable<Shape>)	carries
+Part.op_Subtraction(Part, Part)	carries
+Part.op_Subtraction(Part, Shape)	carries
+Patch.Make(IEnumerable<IShape>, PatchOptions)	can't tell
+PolarLine.Make(Point3D, CurveExtent, Nullable<Angle>, Nullable<Vector3D>)	takes no object
+PolarLine.Make(Point3D, Double, Nullable<Angle>, Nullable<Vector3D>, LengthMode)	takes no object
+Polygon.Make(IEnumerable<Point3D>, Angle, Nullable<Alignment>)	takes no object
+Polygon.Make(Point3D[])	takes no object
+Polyline.Make(IEnumerable<Point3D>, Boolean)	takes no object
+Polyline.Make(Point3D[])	takes no object
+ProjectedCurve.Make(IShape, IEnumerable<Face>, ProjectionOptions)	can't tell
+RadiusArc.Make(Point3D, Point3D, Double, Boolean)	takes no object
+Rectangle.Make(Double, Double, Angle, Nullable<Alignment>)	takes no object
+RectangleRounded.Make(Double, Double, Double, Angle, Nullable<Alignment>)	takes no object
+RegularPolygon.Make(Double, Int32, Boolean, Angle, Nullable<Alignment>)	takes no object
+SagittaArc.Make(Point3D, Point3D, Double)	takes no object
+SectionCurve.FromViews(IShape, Vector3D, IShape, Vector3D, SectionCurveOptions)	can't tell
+SectionCurve.Make(Face, Face, SectionCurveOptions)	takes no object
+ShapeOperations.WithColor(T, Nullable<Color>)	takes no object
+ShapeOperations.WithForConstruction(T, Boolean)	takes no object
+ShapeOperations.WithLabel(T, String)	takes no object
+Sketch.Add(IEnumerable<IShape>)	carries
+Sketch.Add(IEnumerable<T>)	carries
+Sketch.Intersect(IEnumerable<IShape>)	can't tell; carries
+Sketch.Intersect(IEnumerable<T>)	can't tell; carries
+Sketch.Subtract(IEnumerable<IShape>)	can't tell; carries
+Sketch.Subtract(IEnumerable<T>)	can't tell; carries
+Sketch.op_Addition(Sketch, IEnumerable<ModelShape>)	carries
+Sketch.op_Addition(Sketch, IEnumerable<Shape>)	carries
+Sketch.op_Addition(Sketch, Shape)	carries
+Sketch.op_Addition(Sketch, Sketch)	carries
+Sketch.op_BitwiseAnd(Sketch, IEnumerable<ModelShape>)	can't tell; carries
+Sketch.op_BitwiseAnd(Sketch, IEnumerable<Shape>)	carries
+Sketch.op_BitwiseAnd(Sketch, Shape)	carries
+Sketch.op_BitwiseAnd(Sketch, Sketch)	carries
+Sketch.op_Subtraction(Sketch, IEnumerable<ModelShape>)	can't tell; carries
+Sketch.op_Subtraction(Sketch, IEnumerable<Shape>)	carries
+Sketch.op_Subtraction(Sketch, Shape)	carries
+Sketch.op_Subtraction(Sketch, Sketch)	carries
+SlotCenterPoint.Make(Point3D, Point3D, Double, Angle)	takes no object
+SlotCenterToCenter.Make(Double, Double, Angle)	takes no object
+SlotCurve.Make(IShape1D, Double, Angle)	can't tell
+SlotOverall.Make(Double, Double, Angle, Nullable<Alignment>)	takes no object
+Sphere.Make(Double, Nullable<Angle>, Nullable<Angle>, Nullable<Angle>, Nullable<Placement>, Nullable<Alignment>)	takes no object
+Spline.Make(IEnumerable<Point3D>, Boolean)	takes no object
+Spline.Make(IEnumerable<SplinePoint>, Boolean)	takes no object
+Spline.Make(Point3D[])	takes no object
+Superellipse.Make(Double, Double, Double, Int32, Angle, Nullable<Alignment>)	takes no object
+TangentArc.Make(IEnumerable<Point3D>, Vector3D, Boolean)	takes no object
+TangentArc.Make(Point3D, Point3D, Vector3D, Boolean)	takes no object
+TangentRadiusArc.Make(Point3D, Vector3D, Double, Angle)	takes no object
+TangentRadiusArc.Make(Point3D, Vector3D, Double, CurveExtent)	takes no object
+Text.Make(String, Double, ModelTextOptions)	takes no object
+ThreePointArc.Make(IEnumerable<Point3D>)	takes no object
+ThreePointArc.Make(Point3D, Point3D, Point3D)	takes no object
+Torus.Make(Double, Double, Angle, Nullable<Angle>, Nullable<Angle>, Nullable<Placement>, Nullable<Alignment>)	takes no object
+Trapezoid.Make(Double, Double, Angle, Nullable<Angle>, Angle, Nullable<Alignment>)	takes no object
+Triangle.Make(Nullable<Double>, Nullable<Double>, Nullable<Double>, Nullable<Angle>, Nullable<Angle>, Nullable<Angle>, Nullable<Alignment>, Angle)	takes no object
+Wedge.Make(Double, Double, Double, ValueTuple<Double, Double>, ValueTuple<Double, Double>, Nullable<Placement>, Nullable<Alignment>)	takes no object

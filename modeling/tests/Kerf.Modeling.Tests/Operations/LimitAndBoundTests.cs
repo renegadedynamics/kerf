@@ -59,7 +59,8 @@ public class LimitAndBoundTests
     {
         Part cube = new Box(10 * s, 10 * s, 10 * s);
         Edge edge = cube.Edges()[0];
-        IsTheLimit(r => Fillet(cube, [edge], r), 10 * s, FilletDiagnostics.TooLarge);
+        // Past it a fillet goes on past both faces, with a warning that carries the limit (kernel decision 4074)
+        IsTheLimitOrPast(r => Fillet(cube, [edge], r), 10 * s);
         IsTheLimit(r => Chamfer(cube, [edge], r), 10 * s, FilletDiagnostics.TooLarge);
         // Two lengths: the one on the reference face against that face's width
         Face reference = cube.Faces().First(f => f.Edges().Any(e => e.IsSame(edge)));

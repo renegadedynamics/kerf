@@ -1721,6 +1721,13 @@ internal class IWalking<TheIWFunction, TheIWLine>
                                         tgtend = func.IsTangent();
                                         n = -n;
                                     }
+                                    else
+                                    {
+                                        // Kerf (decision 3782): the line was cut at a stop point already marked, and ends on
+                                        // it. OCCT leaves here whatever point was last looked at, another line's end, and the
+                                        // line ended there, 3.0 away on a ring of 1.5
+                                        psol.SetValue(func.Point(), _reversed, uVap[1], uVap[2]);
+                                    }
                                 }
                             }
                             status = TestDeflection(func, arrive, uVap, statusPrecedent, ref nbDivision, ref pasC,
@@ -2355,6 +2362,13 @@ internal class IWalking<TheIWFunction, TheIWLine>
                                             tgtend = true;
                                         }
                                         n = -n;
+                                    }
+                                    else
+                                    {
+                                        // Kerf (decision 3782): the line was cut at a stop point already marked, and ends on
+                                        // it. OCCT leaves here whatever point was last looked at, another line's end, and the
+                                        // line ended there, 3.0 away on a ring of 1.5
+                                        psol.SetValue(func.Point(), _reversed, uvap[1], uvap[2]);
                                     }
                                     arrive = (_wd2[i].etat == 12); // the line is open
                                 }

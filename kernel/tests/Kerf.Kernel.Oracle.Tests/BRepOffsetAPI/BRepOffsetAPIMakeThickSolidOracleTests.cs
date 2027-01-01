@@ -57,7 +57,8 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         public readonly List<string> HistoryDifferences = [];
         public readonly List<string> Attributed = [];
 
-        // decision 2763's kept walls, each with every line of the histories that differs, checked exactly (decision 2994)
+        // decision 2763's kept walls, and decision 3896's edges and corners, each with every line of the histories that differs,
+        // checked exactly (decision 2994)
         public readonly List<string> KeptWalls = [];
     }
 
@@ -417,7 +418,8 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
             {
                 theTally.HistoriesSame++;
             }
-            else if (KeptWalls(aN.History, aP.History) is { } aNamed)
+            else if ((KeptWalls(aN.History, aP.History)
+                      ?? OffsetRecordTruth.Named(aN.History, aP.History, aP.History, [aPIn], aP.PortResult!.Value, theCase.Offset)) is { } aNamed)
             {
                 theTally.KeptWalls.Add($"{aWhat}: {aNamed}");
             }
@@ -433,7 +435,8 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         {
             theTally.HistoriesCanonical++;
         }
-        else if (KeptWalls(aNKeyed, aPKeyed) is { } aNamed)
+        else if ((KeptWalls(aNKeyed, aPKeyed)
+                  ?? OffsetRecordTruth.Named(aNKeyed, aPKeyed, aP.History, [aPIn], aP.PortResult!.Value, theCase.Offset)) is { } aNamed)
         {
             theTally.KeptWalls.Add($"{aWhat}: canonically {aNamed}");
         }
@@ -449,15 +452,6 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
     // it: every history line that differs, native's and the port's
     private static readonly Dictionary<string, string> s_keptWallsOfSolids = new(StringComparer.Ordinal)
     {
-        // box 10x20x30 hollow arc -1.497 [ThickSolid Arc inter=True thick=False]: the kept walls named modified (decision
-        // 2763): line 2: '5:G[41]M[]' / '5:G[41]M[19]'; line 3: '6:G[42r]M[]' / '6:G[42r]M[18r]'; line 4: '7:G[40r]M[]' /
-        // '7:G[40r]M[16]'; line 5: '8:G[43r]M[]' / '8:G[43r]M[32]'; line 6: '9:G[38]M[]' / '9:G[38]M[25r]'; line 7:
-        // '10:G[36]M[]' / '10:G[36]M[26r]'; line 8: '11:G[37]M[]' / '11:G[37]M[23r]'; line 9: '12:G[39r]M[]' /
-        // '12:G[39r]M[29r]'; line 19: '23:G[44]M[]' / '23:G[44]M[13r]'; line 20: '25:G[]M[]' / '25:G[]M[15]'; line 21:
-        // '26:G[]M[]' / '26:G[]M[17r]'; line 22: '27:G[56r]M[]' / '27:G[56r]M[20]'; line 23: '29:G[]M[]' / '29:G[]M[22r]';
-        // line 24: '30:G[]M[]' / '30:G[]M[24]'; line 25: '31:G[61]M[]' / '31:G[61]M[27r]'; line 26: '33:G[51r]M[]' /
-        // '33:G[51r]M[30]'
-        ["2DE8E8C5CCF2E5BE"] = KeptWallsCause,
         // box 10x20x30 hollow arc 1.497 [ThickSolid Arc inter=True thick=False]: canonically the kept walls named modified
         // (decision 2763): line 2: '5:G[2E389B917218DC85464C6EBC71D455E9]M[]' /
         // '5:G[2E389B917218DC85464C6EBC71D455E9]M[DC0F7E7C2B61485E706E86C169DE4651]'; line 3:
@@ -510,18 +504,6 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         // '29:G[61r]M[22r]'; line 24: '30:G[60]M[]' / '30:G[60]M[24]'; line 25: '31:G[62]M[]' / '31:G[62]M[27r]'; line 26:
         // '33:G[64r]M[]' / '33:G[64r]M[30]'
         ["CA54B496A316F34D"] = KeptWallsCause,
-        // box 10x20x30 hollow2 arc -1.497 [ThickSolid Arc inter=True thick=False]: the kept walls named modified (decision
-        // 2763): line 2: '5:G[46]M[]' / '5:G[46]M[26]'; line 3: '6:G[47r]M[]' / '6:G[47r]M[25r]'; line 4: '7:G[45r]M[]' /
-        // '7:G[45r]M[16]'; line 5: '8:G[56r]M[]' / '8:G[56r]M[29]'; line 6: '9:G[54]M[]' / '9:G[54]M[11r]'; line 7:
-        // '10:G[52]M[]' / '10:G[52]M[12r]'; line 8: '11:G[53]M[]' / '11:G[53]M[7r]'; line 9: '12:G[55r]M[]' /
-        // '12:G[55r]M[15r]'; line 11: '15:G[39r]M[]' / '15:G[39r]M[22r]'; line 12: '16:G[40]M[]' / '16:G[40]M[23]'; line 13:
-        // '17:G[38]M[]' / '17:G[38]M[18r]'; line 14: '18:G[41]M[]' / '18:G[41]M[30r]'; line 15: '19:G[36r]M[]' /
-        // '19:G[36r]M[9]'; line 16: '20:G[34r]M[]' / '20:G[34r]M[8]'; line 17: '21:G[35r]M[]' / '21:G[35r]M[6]'; line 18:
-        // '22:G[37]M[]' / '22:G[37]M[17]'; line 19: '23:G[42]M[]' / '23:G[42]M[20r]'; line 20: '25:G[]M[]' / '25:G[]M[19]';
-        // line 21: '26:G[]M[]' / '26:G[]M[24r]'; line 22: '27:G[60r]M[]' / '27:G[60r]M[3]'; line 23: '29:G[]M[]' /
-        // '29:G[]M[5r]'; line 24: '30:G[]M[]' / '30:G[]M[10]'; line 25: '31:G[63]M[]' / '31:G[63]M[13r]'; line 26:
-        // '33:G[57r]M[]' / '33:G[57r]M[27]'
-        ["6BF35F6014177B15"] = KeptWallsCause,
         // box 10x20x30 hollow2 arc 1.497 [ThickSolid Arc inter=True thick=False]: the kept walls named modified (decision
         // 2763): line 2: '5:G[39]M[]' / '5:G[39]M[26]'; line 3: '6:G[37]M[]' / '6:G[37]M[25r]'; line 4: '7:G[41]M[]' /
         // '7:G[41]M[16]'; line 5: '8:G[34r]M[]' / '8:G[34r]M[29]'; line 6: '9:G[49]M[]' / '9:G[49]M[11r]'; line 7:
@@ -558,15 +540,6 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         // '29:G[59r]M[]' / '29:G[59r]M[5r]'; line 24: '30:G[60]M[]' / '30:G[60]M[10]'; line 25: '31:G[61]M[]' /
         // '31:G[61]M[13r]'; line 26: '33:G[63r]M[]' / '33:G[63r]M[27]'
         ["AC9DBD6F0B0FCBF0"] = KeptWallsCause,
-        // box 10x20x30 thick arc no inter -1.497 [ThickSolid Arc inter=False thick=False]: the kept walls named modified
-        // (decision 2763): line 11: '15:G[41r]M[]' / '15:G[41r]M[17r]'; line 12: '16:G[42]M[]' / '16:G[42]M[18]'; line 13:
-        // '17:G[40]M[]' / '17:G[40]M[16r]'; line 14: '18:G[43]M[]' / '18:G[43]M[32r]'; line 15: '19:G[38r]M[]' /
-        // '19:G[38r]M[25]'; line 16: '20:G[36r]M[]' / '20:G[36r]M[24]'; line 17: '21:G[37r]M[]' / '21:G[37r]M[23]'; line 18:
-        // '22:G[39]M[]' / '22:G[39]M[29]'; line 19: '23:G[44]M[]' / '23:G[44]M[13r]'; line 20: '25:G[]M[]' / '25:G[]M[15]';
-        // line 21: '26:G[]M[]' / '26:G[]M[19r]'; line 22: '27:G[56r]M[]' / '27:G[56r]M[20]'; line 23: '29:G[]M[]' /
-        // '29:G[]M[22r]'; line 24: '30:G[]M[]' / '30:G[]M[26]'; line 25: '31:G[61]M[]' / '31:G[61]M[27r]'; line 26:
-        // '33:G[51r]M[]' / '33:G[51r]M[30]'
-        ["EF2983584EAA8179"] = KeptWallsCause,
         // box 10x20x30 thick arc no inter 1.497 [ThickSolid Arc inter=False thick=False]: canonically the kept walls named
         // modified (decision 2763): line 11: '15:G[4A8D0E23864CB0C9A3B8C211A4D6197Dr]M[]' /
         // '15:G[4A8D0E23864CB0C9A3B8C211A4D6197Dr]M[1726CFEB9B2C3114950CEB56B47BA2A5r]'; line 12:
@@ -619,15 +592,6 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         // '29:G[60r]M[]' / '29:G[60r]M[22r]'; line 24: '30:G[61]M[]' / '30:G[61]M[26]'; line 25: '31:G[62]M[]' /
         // '31:G[62]M[27r]'; line 26: '33:G[64r]M[]' / '33:G[64r]M[30]'
         ["F4BDD4D179BEB2EF"] = KeptWallsCause,
-        // cube 10 hollow arc -0.6928 [ThickSolid Arc inter=True thick=False]: the kept walls named modified (decision 2763):
-        // line 2: '5:G[41]M[]' / '5:G[41]M[19]'; line 3: '6:G[42r]M[]' / '6:G[42r]M[18r]'; line 4: '7:G[40r]M[]' /
-        // '7:G[40r]M[16]'; line 5: '8:G[43r]M[]' / '8:G[43r]M[32]'; line 6: '9:G[38]M[]' / '9:G[38]M[25r]'; line 7:
-        // '10:G[36]M[]' / '10:G[36]M[26r]'; line 8: '11:G[37]M[]' / '11:G[37]M[23r]'; line 9: '12:G[39r]M[]' /
-        // '12:G[39r]M[29r]'; line 19: '23:G[44]M[]' / '23:G[44]M[13r]'; line 20: '25:G[]M[]' / '25:G[]M[15]'; line 21:
-        // '26:G[]M[]' / '26:G[]M[17r]'; line 22: '27:G[56r]M[]' / '27:G[56r]M[20]'; line 23: '29:G[]M[]' / '29:G[]M[22r]';
-        // line 24: '30:G[]M[]' / '30:G[]M[24]'; line 25: '31:G[61]M[]' / '31:G[61]M[27r]'; line 26: '33:G[51r]M[]' /
-        // '33:G[51r]M[30]'
-        ["985E4E12A13ABC58"] = KeptWallsCause,
         // cube 10 hollow arc 0.6928 [ThickSolid Arc inter=True thick=False]: canonically the kept walls named modified
         // (decision 2763): line 2: '5:G[7F80E5F29A896AD7D7FBA308B60E9F59]M[]' /
         // '5:G[7F80E5F29A896AD7D7FBA308B60E9F59]M[2DDF096D08B978BD45DD714E336B7604]'; line 3:
@@ -680,18 +644,6 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         // '29:G[61r]M[22r]'; line 24: '30:G[60]M[]' / '30:G[60]M[24]'; line 25: '31:G[62]M[]' / '31:G[62]M[27r]'; line 26:
         // '33:G[64r]M[]' / '33:G[64r]M[30]'
         ["9F68FE3E4C6C29AE"] = KeptWallsCause,
-        // cube 10 hollow2 arc -0.6928 [ThickSolid Arc inter=True thick=False]: the kept walls named modified (decision 2763):
-        // line 2: '5:G[46]M[]' / '5:G[46]M[26]'; line 3: '6:G[47r]M[]' / '6:G[47r]M[25r]'; line 4: '7:G[45r]M[]' /
-        // '7:G[45r]M[16]'; line 5: '8:G[56r]M[]' / '8:G[56r]M[29]'; line 6: '9:G[54]M[]' / '9:G[54]M[11r]'; line 7:
-        // '10:G[52]M[]' / '10:G[52]M[12r]'; line 8: '11:G[53]M[]' / '11:G[53]M[7r]'; line 9: '12:G[55r]M[]' /
-        // '12:G[55r]M[15r]'; line 11: '15:G[39r]M[]' / '15:G[39r]M[22r]'; line 12: '16:G[40]M[]' / '16:G[40]M[23]'; line 13:
-        // '17:G[38]M[]' / '17:G[38]M[18r]'; line 14: '18:G[41]M[]' / '18:G[41]M[30r]'; line 15: '19:G[36r]M[]' /
-        // '19:G[36r]M[9]'; line 16: '20:G[34r]M[]' / '20:G[34r]M[8]'; line 17: '21:G[35r]M[]' / '21:G[35r]M[6]'; line 18:
-        // '22:G[37]M[]' / '22:G[37]M[17]'; line 19: '23:G[42]M[]' / '23:G[42]M[20r]'; line 20: '25:G[]M[]' / '25:G[]M[19]';
-        // line 21: '26:G[]M[]' / '26:G[]M[24r]'; line 22: '27:G[60r]M[]' / '27:G[60r]M[3]'; line 23: '29:G[]M[]' /
-        // '29:G[]M[5r]'; line 24: '30:G[]M[]' / '30:G[]M[10]'; line 25: '31:G[63]M[]' / '31:G[63]M[13r]'; line 26:
-        // '33:G[57r]M[]' / '33:G[57r]M[27]'
-        ["56DFBE2B3C2DAA7A"] = KeptWallsCause,
         // cube 10 hollow2 arc 0.6928 [ThickSolid Arc inter=True thick=False]: the kept walls named modified (decision 2763):
         // line 2: '5:G[39]M[]' / '5:G[39]M[26]'; line 3: '6:G[37]M[]' / '6:G[37]M[25r]'; line 4: '7:G[41]M[]' /
         // '7:G[41]M[16]'; line 5: '8:G[34r]M[]' / '8:G[34r]M[29]'; line 6: '9:G[49]M[]' / '9:G[49]M[11r]'; line 7:
@@ -728,15 +680,6 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         // '29:G[59r]M[]' / '29:G[59r]M[5r]'; line 24: '30:G[60]M[]' / '30:G[60]M[10]'; line 25: '31:G[61]M[]' /
         // '31:G[61]M[13r]'; line 26: '33:G[63r]M[]' / '33:G[63r]M[27]'
         ["FBBB042F46A36094"] = KeptWallsCause,
-        // cube 10 thick arc no inter -0.6928 [ThickSolid Arc inter=False thick=False]: the kept walls named modified (decision
-        // 2763): line 11: '15:G[41r]M[]' / '15:G[41r]M[17r]'; line 12: '16:G[42]M[]' / '16:G[42]M[18]'; line 13:
-        // '17:G[40]M[]' / '17:G[40]M[16r]'; line 14: '18:G[43]M[]' / '18:G[43]M[32r]'; line 15: '19:G[38r]M[]' /
-        // '19:G[38r]M[25]'; line 16: '20:G[36r]M[]' / '20:G[36r]M[24]'; line 17: '21:G[37r]M[]' / '21:G[37r]M[23]'; line 18:
-        // '22:G[39]M[]' / '22:G[39]M[29]'; line 19: '23:G[44]M[]' / '23:G[44]M[13r]'; line 20: '25:G[]M[]' / '25:G[]M[15]';
-        // line 21: '26:G[]M[]' / '26:G[]M[19r]'; line 22: '27:G[56r]M[]' / '27:G[56r]M[20]'; line 23: '29:G[]M[]' /
-        // '29:G[]M[22r]'; line 24: '30:G[]M[]' / '30:G[]M[26]'; line 25: '31:G[61]M[]' / '31:G[61]M[27r]'; line 26:
-        // '33:G[51r]M[]' / '33:G[51r]M[30]'
-        ["5AD8CBF3CCDD1281"] = KeptWallsCause,
         // cube 10 thick arc no inter 0.6928 [ThickSolid Arc inter=False thick=False]: canonically the kept walls named
         // modified (decision 2763): line 11: '15:G[5818C52AE0E56C6C23BC2DB27216AA16r]M[]' /
         // '15:G[5818C52AE0E56C6C23BC2DB27216AA16r]M[15CFC2809BE4895DD41C264A34192312r]'; line 12:
@@ -789,6 +732,118 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         // '29:G[60r]M[]' / '29:G[60r]M[22r]'; line 24: '30:G[61]M[]' / '30:G[61]M[26]'; line 25: '31:G[62]M[]' /
         // '31:G[62]M[27r]'; line 26: '33:G[64r]M[]' / '33:G[64r]M[30]'
         ["17CDF5B7541585AD"] = KeptWallsCause,
+        // box 10x20x30 offset arc -1.497 [OffsetShape Arc inter=False thick=False]: canonically the edges and corners a round
+        // offset moved named (decision 3896), kept walls with them: line 2: '5:G[]M[]D' /
+        // '5:G[778E8784059A5726811D7A33E38A868B]M[]'; line 3: '6:G[]M[]D' /
+        // '6:G[V3FF7F254DE2B5E5A3FF7F254DE2B5E5A403C80DAB21D4A20]M[]'; line 4: '7:G[]M[]D' /
+        // '7:G[V3FF7F254DE2B5E5A3FF7F254DE2B5E5A3FF7F254DE2B5E5A]M[]'; line 5: '8:G[]M[]D' /
+        // '8:G[9F8FB812DD44F7BADB9D5CF3443B83B9r]M[]'; line 6: '9:G[]M[]D' /
+        // '9:G[V3FF7F254DE2B5E5A403280DAB21D4A20403C80DAB21D4A20]M[]'; line 7: '10:G[]M[]D' /
+        // '10:G[B2C6032BC455BD1FD1A14DA544054D5Er]M[]'; line 8: '11:G[]M[]D' /
+        // '11:G[V3FF7F254DE2B5E5A403280DAB21D4A203FF7F254DE2B5E5A]M[]'; line 9: '12:G[]M[]D' /
+        // '12:G[270934F6B7CEC7045C05D8BA06C0938C]M[]'; line 11: '15:G[]M[]D' / '15:G[2F17B7FE532A656BC16B14868052413Er]M[]';
+        // line 12: '16:G[]M[]D' / '16:G[V402101B5643A94353FF7F254DE2B5E5A403C80DAB21D4A20]M[]'; line 13: '17:G[]M[]D' /
+        // '17:G[V402101B5643A94353FF7F254DE2B5E5A3FF7F254DE2B5E5Ar]M[]'; line 14: '18:G[]M[]D' /
+        // '18:G[1F7D850F8E766842F58DE9A4E39397F8]M[]'; line 15: '19:G[]M[]D' /
+        // '19:G[V402101B5643A9435403280DAB21D4A20403C80DAB21D4A20r]M[]'; line 16: '20:G[]M[]D' /
+        // '20:G[4B78E92F92CC5B5023D3A11E70792B9F]M[]'; line 17: '21:G[]M[]D' /
+        // '21:G[V402101B5643A9435403280DAB21D4A203FF7F254DE2B5E5Ar]M[]'; line 18: '22:G[]M[]D' /
+        // '22:G[EA1F49243CA46EDDD6F9D430CAC28D05r]M[]'; line 20: '25:G[]M[]D' / '25:G[5E480B9940FFCE4EA50ACAE253B0ECCA]M[]';
+        // line 21: '26:G[]M[]D' / '26:G[E1D22C9A14C3A3763C2461E29731AF14r]M[]'; line 23: '29:G[]M[]D' /
+        // '29:G[F3E1465593B88906DB82084D2D10F513r]M[]'; line 24: '30:G[]M[]D' / '30:G[0025CC63891C57A0EC9CC51C66DFE25A]M[]'
+        ["AB070F468C99C4F4"] = OffsetRecordTruth.Cause,
+        // box 10x20x30 hollow arc -1.497 [ThickSolid Arc inter=True thick=False]: the edges and corners a round offset moved
+        // named (decision 3896), kept walls with them: line 2: '5:G[41]M[]' / '5:G[41]M[19]'; line 3: '6:G[42r]M[]' /
+        // '6:G[42r]M[18r]'; line 4: '7:G[40r]M[]' / '7:G[40r]M[16]'; line 5: '8:G[43r]M[]' / '8:G[43r]M[32]'; line 6:
+        // '9:G[38]M[]' / '9:G[38]M[25r]'; line 7: '10:G[36]M[]' / '10:G[36]M[26r]'; line 8: '11:G[37]M[]' / '11:G[37]M[23r]';
+        // line 9: '12:G[39r]M[]' / '12:G[39r]M[29r]'; line 11: '15:G[]M[]' / '15:G[48r]M[]'; line 12: '16:G[]M[]' /
+        // '16:G[47r]M[]'; line 13: '17:G[]M[]' / '17:G[49r]M[]'; line 14: '18:G[]M[]' / '18:G[53]M[]'; line 15: '19:G[]M[]' /
+        // '19:G[54]M[]'; line 16: '20:G[]M[]' / '20:G[58]M[]'; line 17: '21:G[]M[]' / '21:G[59]M[]'; line 18: '22:G[]M[]' /
+        // '22:G[63r]M[]'; line 19: '23:G[44]M[]' / '23:G[44]M[13r]'; line 20: '25:G[]M[]' / '25:G[50r]M[15]'; line 21:
+        // '26:G[]M[]' / '26:G[46]M[17r]'; line 22: '27:G[56r]M[]' / '27:G[56r]M[20]'; line 23: '29:G[]M[]' /
+        // '29:G[60]M[22r]'; line 24: '30:G[]M[]' / '30:G[55]M[24]'; line 25: '31:G[61]M[]' / '31:G[61]M[27r]'; line 26:
+        // '33:G[51r]M[]' / '33:G[51r]M[30]'
+        ["CACEE1B70A0F9958"] = OffsetRecordTruth.Cause,
+        // box 10x20x30 hollow2 arc -1.497 [ThickSolid Arc inter=True thick=False]: the edges and corners a round offset moved
+        // named (decision 3896), kept walls with them: line 2: '5:G[46]M[]' / '5:G[46]M[26]'; line 3: '6:G[47r]M[]' /
+        // '6:G[47r]M[25r]'; line 4: '7:G[45r]M[]' / '7:G[45r]M[16]'; line 5: '8:G[56r]M[]' / '8:G[56r]M[29]'; line 6:
+        // '9:G[54]M[]' / '9:G[54]M[11r]'; line 7: '10:G[52]M[]' / '10:G[52]M[12r]'; line 8: '11:G[53]M[]' / '11:G[53]M[7r]';
+        // line 9: '12:G[55r]M[]' / '12:G[55r]M[15r]'; line 11: '15:G[39r]M[]' / '15:G[39r]M[22r]'; line 12: '16:G[40]M[]' /
+        // '16:G[40]M[23]'; line 13: '17:G[38]M[]' / '17:G[38]M[18r]'; line 14: '18:G[41]M[]' / '18:G[41]M[30r]'; line 15:
+        // '19:G[36r]M[]' / '19:G[36r]M[9]'; line 16: '20:G[34r]M[]' / '20:G[34r]M[8]'; line 17: '21:G[35r]M[]' /
+        // '21:G[35r]M[6]'; line 18: '22:G[37]M[]' / '22:G[37]M[17]'; line 19: '23:G[42]M[]' / '23:G[42]M[20r]'; line 20:
+        // '25:G[]M[]' / '25:G[44r]M[19]'; line 21: '26:G[]M[]' / '26:G[48]M[24r]'; line 22: '27:G[60r]M[]' / '27:G[60r]M[3]';
+        // line 23: '29:G[]M[]' / '29:G[62]M[5r]'; line 24: '30:G[]M[]' / '30:G[59]M[10]'; line 25: '31:G[63]M[]' /
+        // '31:G[63]M[13r]'; line 26: '33:G[57r]M[]' / '33:G[57r]M[27]'
+        ["BDD086087CFF55CF"] = OffsetRecordTruth.Cause,
+        // box 10x20x30 thick arc no inter -1.497 [ThickSolid Arc inter=False thick=False]: the edges and corners a round
+        // offset moved named (decision 3896), kept walls with them: line 2: '5:G[]M[]' / '5:G[48r]M[]'; line 3: '6:G[]M[]' /
+        // '6:G[49r]M[]'; line 4: '7:G[]M[]' / '7:G[47r]M[]'; line 5: '8:G[]M[]' / '8:G[55]M[]'; line 6: '9:G[]M[]' /
+        // '9:G[54]M[]'; line 7: '10:G[]M[]' / '10:G[60]M[]'; line 8: '11:G[]M[]' / '11:G[59]M[]'; line 9: '12:G[]M[]' /
+        // '12:G[63r]M[]'; line 11: '15:G[41r]M[]' / '15:G[41r]M[17r]'; line 12: '16:G[42]M[]' / '16:G[42]M[18]'; line 13:
+        // '17:G[40]M[]' / '17:G[40]M[16r]'; line 14: '18:G[43]M[]' / '18:G[43]M[32r]'; line 15: '19:G[38r]M[]' /
+        // '19:G[38r]M[25]'; line 16: '20:G[36r]M[]' / '20:G[36r]M[24]'; line 17: '21:G[37r]M[]' / '21:G[37r]M[23]'; line 18:
+        // '22:G[39]M[]' / '22:G[39]M[29]'; line 19: '23:G[44]M[]' / '23:G[44]M[13r]'; line 20: '25:G[]M[]' /
+        // '25:G[46r]M[15]'; line 21: '26:G[]M[]' / '26:G[50]M[19r]'; line 22: '27:G[56r]M[]' / '27:G[56r]M[20]'; line 23:
+        // '29:G[]M[]' / '29:G[58]M[22r]'; line 24: '30:G[]M[]' / '30:G[53r]M[26]'; line 25: '31:G[61]M[]' / '31:G[61]M[27r]';
+        // line 26: '33:G[51r]M[]' / '33:G[51r]M[30]'
+        ["E339CA79B4300533"] = OffsetRecordTruth.Cause,
+        // cube 10 offset arc -0.6928 [OffsetShape Arc inter=False thick=False]: canonically the edges and corners a round
+        // offset moved named (decision 3896), kept walls with them: line 2: '5:G[]M[]D' /
+        // '5:G[1320F3788E106A653730E5DD6878DCFB]M[]'; line 3: '6:G[]M[]D' /
+        // '6:G[V3FE62B958E1D73153FE62B958E1D731540229D46A71E28CD]M[]'; line 4: '7:G[]M[]D' /
+        // '7:G[V3FE62B958E1D73153FE62B958E1D73153FE62B958E1D7315]M[]'; line 5: '8:G[]M[]D' /
+        // '8:G[76F9FF850DA17FAC2413D9D0CADBC722r]M[]'; line 6: '9:G[]M[]D' /
+        // '9:G[V3FE62B958E1D731540229D46A71E28CD40229D46A71E28CD]M[]'; line 7: '10:G[]M[]D' /
+        // '10:G[FD41BD9747B5DEF6327C77E0F30094CFr]M[]'; line 8: '11:G[]M[]D' /
+        // '11:G[V3FE62B958E1D731540229D46A71E28CD3FE62B958E1D7315]M[]'; line 9: '12:G[]M[]D' /
+        // '12:G[39BC6A402884C30F698AFDE1FDB35135]M[]'; line 11: '15:G[]M[]D' / '15:G[32A732E335C6C3FC072C3EFF143CBF60r]M[]';
+        // line 12: '16:G[]M[]D' / '16:G[V40229D46A71E28CD3FE62B958E1D731540229D46A71E28CD]M[]'; line 13: '17:G[]M[]D' /
+        // '17:G[V40229D46A71E28CD3FE62B958E1D73153FE62B958E1D7315r]M[]'; line 14: '18:G[]M[]D' /
+        // '18:G[E1045AF0F9D9AE265FB3EC2703E4E7C4]M[]'; line 15: '19:G[]M[]D' /
+        // '19:G[V40229D46A71E28CD40229D46A71E28CD40229D46A71E28CDr]M[]'; line 16: '20:G[]M[]D' /
+        // '20:G[AAEB5F0117A530410D630BB94F47B297]M[]'; line 17: '21:G[]M[]D' /
+        // '21:G[V40229D46A71E28CD40229D46A71E28CD3FE62B958E1D7315r]M[]'; line 18: '22:G[]M[]D' /
+        // '22:G[28E657AA1EA791AE58D3B4360A2E411Er]M[]'; line 20: '25:G[]M[]D' / '25:G[454810FEA63D6A121704A0D49CAC178A]M[]';
+        // line 21: '26:G[]M[]D' / '26:G[570671F53ECFD3C33673501A0D67557Br]M[]'; line 23: '29:G[]M[]D' /
+        // '29:G[4C2D20560C58C22FA32BE497E72450FAr]M[]'; line 24: '30:G[]M[]D' / '30:G[E3D022546195EAC1DAFD1C7F508BFE1B]M[]'
+        ["251C4A82CD9D4677"] = OffsetRecordTruth.Cause,
+        // cube 10 hollow arc -0.6928 [ThickSolid Arc inter=True thick=False]: the edges and corners a round offset moved
+        // named (decision 3896), kept walls with them: line 2: '5:G[41]M[]' / '5:G[41]M[19]'; line 3: '6:G[42r]M[]' /
+        // '6:G[42r]M[18r]'; line 4: '7:G[40r]M[]' / '7:G[40r]M[16]'; line 5: '8:G[43r]M[]' / '8:G[43r]M[32]'; line 6:
+        // '9:G[38]M[]' / '9:G[38]M[25r]'; line 7: '10:G[36]M[]' / '10:G[36]M[26r]'; line 8: '11:G[37]M[]' / '11:G[37]M[23r]';
+        // line 9: '12:G[39r]M[]' / '12:G[39r]M[29r]'; line 11: '15:G[]M[]' / '15:G[48r]M[]'; line 12: '16:G[]M[]' /
+        // '16:G[47r]M[]'; line 13: '17:G[]M[]' / '17:G[49r]M[]'; line 14: '18:G[]M[]' / '18:G[53]M[]'; line 15: '19:G[]M[]' /
+        // '19:G[54]M[]'; line 16: '20:G[]M[]' / '20:G[58]M[]'; line 17: '21:G[]M[]' / '21:G[59]M[]'; line 18: '22:G[]M[]' /
+        // '22:G[63r]M[]'; line 19: '23:G[44]M[]' / '23:G[44]M[13r]'; line 20: '25:G[]M[]' / '25:G[50r]M[15]'; line 21:
+        // '26:G[]M[]' / '26:G[46]M[17r]'; line 22: '27:G[56r]M[]' / '27:G[56r]M[20]'; line 23: '29:G[]M[]' /
+        // '29:G[60]M[22r]'; line 24: '30:G[]M[]' / '30:G[55]M[24]'; line 25: '31:G[61]M[]' / '31:G[61]M[27r]'; line 26:
+        // '33:G[51r]M[]' / '33:G[51r]M[30]'
+        ["B15BE6B3DEA854EC"] = OffsetRecordTruth.Cause,
+        // cube 10 hollow2 arc -0.6928 [ThickSolid Arc inter=True thick=False]: the edges and corners a round offset moved
+        // named (decision 3896), kept walls with them: line 2: '5:G[46]M[]' / '5:G[46]M[26]'; line 3: '6:G[47r]M[]' /
+        // '6:G[47r]M[25r]'; line 4: '7:G[45r]M[]' / '7:G[45r]M[16]'; line 5: '8:G[56r]M[]' / '8:G[56r]M[29]'; line 6:
+        // '9:G[54]M[]' / '9:G[54]M[11r]'; line 7: '10:G[52]M[]' / '10:G[52]M[12r]'; line 8: '11:G[53]M[]' / '11:G[53]M[7r]';
+        // line 9: '12:G[55r]M[]' / '12:G[55r]M[15r]'; line 11: '15:G[39r]M[]' / '15:G[39r]M[22r]'; line 12: '16:G[40]M[]' /
+        // '16:G[40]M[23]'; line 13: '17:G[38]M[]' / '17:G[38]M[18r]'; line 14: '18:G[41]M[]' / '18:G[41]M[30r]'; line 15:
+        // '19:G[36r]M[]' / '19:G[36r]M[9]'; line 16: '20:G[34r]M[]' / '20:G[34r]M[8]'; line 17: '21:G[35r]M[]' /
+        // '21:G[35r]M[6]'; line 18: '22:G[37]M[]' / '22:G[37]M[17]'; line 19: '23:G[42]M[]' / '23:G[42]M[20r]'; line 20:
+        // '25:G[]M[]' / '25:G[44r]M[19]'; line 21: '26:G[]M[]' / '26:G[48]M[24r]'; line 22: '27:G[60r]M[]' / '27:G[60r]M[3]';
+        // line 23: '29:G[]M[]' / '29:G[62]M[5r]'; line 24: '30:G[]M[]' / '30:G[59]M[10]'; line 25: '31:G[63]M[]' /
+        // '31:G[63]M[13r]'; line 26: '33:G[57r]M[]' / '33:G[57r]M[27]'
+        ["94CEE8787E83CDCD"] = OffsetRecordTruth.Cause,
+        // cube 10 thick arc no inter -0.6928 [ThickSolid Arc inter=False thick=False]: the edges and corners a round offset
+        // moved named (decision 3896), kept walls with them: line 2: '5:G[]M[]' / '5:G[48r]M[]'; line 3: '6:G[]M[]' /
+        // '6:G[49r]M[]'; line 4: '7:G[]M[]' / '7:G[47r]M[]'; line 5: '8:G[]M[]' / '8:G[55]M[]'; line 6: '9:G[]M[]' /
+        // '9:G[54]M[]'; line 7: '10:G[]M[]' / '10:G[60]M[]'; line 8: '11:G[]M[]' / '11:G[59]M[]'; line 9: '12:G[]M[]' /
+        // '12:G[63r]M[]'; line 11: '15:G[41r]M[]' / '15:G[41r]M[17r]'; line 12: '16:G[42]M[]' / '16:G[42]M[18]'; line 13:
+        // '17:G[40]M[]' / '17:G[40]M[16r]'; line 14: '18:G[43]M[]' / '18:G[43]M[32r]'; line 15: '19:G[38r]M[]' /
+        // '19:G[38r]M[25]'; line 16: '20:G[36r]M[]' / '20:G[36r]M[24]'; line 17: '21:G[37r]M[]' / '21:G[37r]M[23]'; line 18:
+        // '22:G[39]M[]' / '22:G[39]M[29]'; line 19: '23:G[44]M[]' / '23:G[44]M[13r]'; line 20: '25:G[]M[]' /
+        // '25:G[46r]M[15]'; line 21: '26:G[]M[]' / '26:G[50]M[19r]'; line 22: '27:G[56r]M[]' / '27:G[56r]M[20]'; line 23:
+        // '29:G[]M[]' / '29:G[58]M[22r]'; line 24: '30:G[]M[]' / '30:G[53r]M[26]'; line 25: '31:G[61]M[]' / '31:G[61]M[27r]';
+        // line 26: '33:G[51r]M[]' / '33:G[51r]M[30]'
+        ["F601B77A40FFE8B7"] = OffsetRecordTruth.Cause,
     };
 
     private static readonly Dictionary<string, string> s_keptWallsOfSheets = new(StringComparer.Ordinal)
@@ -857,40 +912,6 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         // '19:G[46r]M[20r]'; line 17: '21:G[48]M[]' / '21:G[48]M[22]'; line 18: '22:G[49]M[]' / '22:G[49]M[23r]'; line 19:
         // '23:G[50r]M[]' / '23:G[50r]M[24r]'
         ["4A597D12DE75C175"] = KeptWallsCause,
-        // open shell of 3 thicken arc -1.497 [MakeOffset Arc inter=False thick=True]: canonically the kept walls named
-        // modified (decision 2763): line 1: '2:G[F51CFC7198FB107D7926EEC2608EFC44r]M[]' /
-        // '2:G[F51CFC7198FB107D7926EEC2608EFC44r]M[4E1A8E350A15C7A445BF73DAA507D45Dr]'; line 2: '4:G[]M[]' /
-        // '4:G[]M[DC0F7E7C2B61485E706E86C169DE4651]'; line 3: '5:G[V3FF7F254DE2B5E5A3FF7F254DE2B5E5A403E000000000000]M[]' /
-        // '5:G[V3FF7F254DE2B5E5A3FF7F254DE2B5E5A403E000000000000]M[V00000000000000000000000000000000403E000000000000r]'; line
-        // 4: '6:G[]M[]' / '6:G[]M[V000000000000000000000000000000000000000000000000]'; line 5:
-        // '7:G[755AC9A789E95C371CA7C6EB9ED9C178r]M[]' /
-        // '7:G[755AC9A789E95C371CA7C6EB9ED9C178r]M[1F099675AD46F674D6924510B1E5E7F1]'; line 6:
-        // '8:G[V3FF7F254DE2B5E5A4034000000000000403E000000000000r]M[]' /
-        // '8:G[V3FF7F254DE2B5E5A4034000000000000403E000000000000r]M[V00000000000000004034000000000000403E000000000000r]'; line
-        // 7: '9:G[04D0713074A546745084B715C7F68B8B]M[]' /
-        // '9:G[04D0713074A546745084B715C7F68B8B]M[A11554D4A40F93F5DE320872D8FF18A7r]'; line 8:
-        // '10:G[V3FF7F254DE2B5E5A40340000000000003FF7F254DE2B5E5Ar]M[]' /
-        // '10:G[V3FF7F254DE2B5E5A40340000000000003FF7F254DE2B5E5Ar]M[V000000000000000040340000000000000000000000000000r]';
-        // line 9: '11:G[]M[]' / '11:G[]M[302CE11D6805438A5233152E83B29143r]'; line 10:
-        // '12:G[E74D8BC118221E9ECC580A5E55CF8534r]M[]' /
-        // '12:G[E74D8BC118221E9ECC580A5E55CF8534r]M[A227908D4692B4D1A2F8A87446293CA0r]'; line 11: '14:G[]M[]' /
-        // '14:G[]M[7890200753A4581940DA25A5B052DC4A]'; line 12: '15:G[V40240000000000003FF7F254DE2B5E5A3FF7F254DE2B5E5A]M[]' /
-        // '15:G[V40240000000000003FF7F254DE2B5E5A3FF7F254DE2B5E5A]M[V402400000000000000000000000000000000000000000000r]'; line
-        // 13: '16:G[2D22BB625E47137D871DDA8B120616EFr]M[]' /
-        // '16:G[2D22BB625E47137D871DDA8B120616EFr]M[1726CFEB9B2C3114950CEB56B47BA2A5]'; line 14:
-        // '17:G[V40240000000000003FF7F254DE2B5E5A403E000000000000r]M[]' /
-        // '17:G[V40240000000000003FF7F254DE2B5E5A403E000000000000r]M[V40240000000000000000000000000000403E000000000000r]';
-        // line 15: '18:G[2B98C08B7DC3E0DC5753D71D45AFDAE2]M[]' /
-        // '18:G[2B98C08B7DC3E0DC5753D71D45AFDAE2]M[69E99B306BF5E99110B2044BFB2C8457r]'; line 16:
-        // '19:G[9332D44A79933B11AD8918EA5E83BC71r]M[]' /
-        // '19:G[9332D44A79933B11AD8918EA5E83BC71r]M[0A18C227DDADB72B1F8EAE84E7EBE3EEr]'; line 17:
-        // '21:G[902B72929BE63E62BC6AE30816701EEBr]M[]' /
-        // '21:G[902B72929BE63E62BC6AE30816701EEBr]M[98A54AF19F73F0F637701464AF937736]'; line 18:
-        // '22:G[V402400000000000040340000000000003FF7F254DE2B5E5Ar]M[]' /
-        // '22:G[V402400000000000040340000000000003FF7F254DE2B5E5Ar]M[V402400000000000040340000000000000000000000000000r]';
-        // line 19: '23:G[1C326E3FD2B213C750EE9B15A5710D5F]M[]' /
-        // '23:G[1C326E3FD2B213C750EE9B15A5710D5F]M[6E37992896F96C1ACE99ACC5427AFD6Cr]'
-        ["9FF3C316E4806518"] = KeptWallsCause,
         // open shell of 3 thicken arc 1.497 [MakeOffset Arc inter=False thick=True]: canonically the kept walls named modified
         // (decision 2763): line 1: '2:G[4D5B58789066DF6F24CF2295685C56C2r]M[]' /
         // '2:G[4D5B58789066DF6F24CF2295685C56C2r]M[4E1A8E350A15C7A445BF73DAA507D45Dr]'; line 2:
@@ -955,40 +976,6 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         // '25:G[54r]M[]' / '25:G[54r]M[17r]'; line 22: '26:G[61]M[]' / '26:G[61]M[27]'; line 23: '28:G[63r]M[]' /
         // '28:G[63r]M[29r]'; line 24: '29:G[64]M[]' / '29:G[64]M[30]'; line 25: '30:G[65r]M[]' / '30:G[65r]M[31r]'
         ["53AEAD3DE7A07474"] = KeptWallsCause,
-        // open shell of 5 thicken arc -1.497 [MakeOffset Arc inter=False thick=True]: canonically the kept walls named
-        // modified (decision 2763): line 1: '2:G[21426DAB9AB9314FECA8AB3C53E2B0ADr]M[]' /
-        // '2:G[21426DAB9AB9314FECA8AB3C53E2B0ADr]M[4E1A8E350A15C7A445BF73DAA507D45Dr]'; line 2: '4:G[]M[]' /
-        // '4:G[]M[DC0F7E7C2B61485E706E86C169DE4651]'; line 3: '5:G[V3FF7F254DE2B5E5A3FF7F254DE2B5E5A403E000000000000]M[]' /
-        // '5:G[V3FF7F254DE2B5E5A3FF7F254DE2B5E5A403E000000000000]M[V00000000000000000000000000000000403E000000000000r]'; line
-        // 4: '6:G[]M[]' / '6:G[]M[V000000000000000000000000000000000000000000000000]'; line 5:
-        // '7:G[9D78B839F7F4747C15CB3F28821E0E88r]M[]' /
-        // '7:G[9D78B839F7F4747C15CB3F28821E0E88r]M[1F099675AD46F674D6924510B1E5E7F1]'; line 6:
-        // '8:G[V3FF7F254DE2B5E5A403280DAB21D4A20403E000000000000]M[]' /
-        // '8:G[V3FF7F254DE2B5E5A403280DAB21D4A20403E000000000000]M[V00000000000000004034000000000000403E000000000000r]'; line
-        // 7: '9:G[]M[]' / '9:G[]M[A11554D4A40F93F5DE320872D8FF18A7r]'; line 8: '10:G[]M[]' /
-        // '10:G[]M[V000000000000000040340000000000000000000000000000r]'; line 9: '11:G[]M[]' /
-        // '11:G[]M[302CE11D6805438A5233152E83B29143r]'; line 10: '12:G[F075D0B6F7941BB94E8247A7490FE1F8]M[]' /
-        // '12:G[F075D0B6F7941BB94E8247A7490FE1F8]M[94B22432CE2981DD493F92B10B58391D]'; line 11: '14:G[]M[]' /
-        // '14:G[]M[1726CFEB9B2C3114950CEB56B47BA2A5r]'; line 12: '15:G[V402101B5643A94353FF7F254DE2B5E5A403E000000000000r]M[]'
-        // / '15:G[V402101B5643A94353FF7F254DE2B5E5A403E000000000000r]M[V40240000000000000000000000000000403E000000000000]';
-        // line 13: '16:G[]M[]' / '16:G[]M[V402400000000000000000000000000000000000000000000r]'; line 14:
-        // '17:G[51DCB38839FF50817CF330BDB51CA645r]M[]' /
-        // '17:G[51DCB38839FF50817CF330BDB51CA645r]M[4107A7E9EF9F606D927590F17CF4AC18r]'; line 15:
-        // '18:G[V402101B5643A9435403280DAB21D4A20403E000000000000r]M[]' /
-        // '18:G[V402101B5643A9435403280DAB21D4A20403E000000000000r]M[V40240000000000004034000000000000403E000000000000]'; line
-        // 16: '19:G[]M[]' / '19:G[]M[349AF957CC04806D4C014F6BE7CA56C1]'; line 17: '20:G[]M[]' /
-        // '20:G[]M[V402400000000000040340000000000000000000000000000]'; line 18: '21:G[]M[]' /
-        // '21:G[]M[6E37992896F96C1ACE99ACC5427AFD6C]'; line 19: '22:G[A4D023B1E3D29380D144FAC2846FBB7Br]M[]' /
-        // '22:G[A4D023B1E3D29380D144FAC2846FBB7Br]M[A227908D4692B4D1A2F8A87446293CA0r]'; line 20: '24:G[]M[]' /
-        // '24:G[]M[7890200753A4581940DA25A5B052DC4A]'; line 21: '25:G[99963EC00F6926620D77AB06E996278C]M[]' /
-        // '25:G[99963EC00F6926620D77AB06E996278C]M[69E99B306BF5E99110B2044BFB2C8457r]'; line 22:
-        // '26:G[3ED89ED0AAD107DDA4B9496B06B6C04F]M[]' /
-        // '26:G[3ED89ED0AAD107DDA4B9496B06B6C04F]M[97384356F21F660261C6351C6E01F289]'; line 23: '28:G[]M[]' /
-        // '28:G[]M[98A54AF19F73F0F637701464AF937736r]'; line 24: '29:G[C247F3CBF3FFCEC984750DE1D9FB8F5D]M[]' /
-        // '29:G[C247F3CBF3FFCEC984750DE1D9FB8F5D]M[3A135F69344ED998A83DDD10C363F860]'; line 25:
-        // '30:G[BDA60444DC95E7BCB3824E5DA12253FDr]M[]' /
-        // '30:G[BDA60444DC95E7BCB3824E5DA12253FDr]M[0A18C227DDADB72B1F8EAE84E7EBE3EEr]'
-        ["0AD3F8F0C8B6B3A0"] = KeptWallsCause,
         // open shell of 5 thicken arc 1.497 [MakeOffset Arc inter=False thick=True]: canonically the kept walls named modified
         // (decision 2763): line 1: '2:G[4D5B58789066DF6F24CF2295685C56C2r]M[]' /
         // '2:G[4D5B58789066DF6F24CF2295685C56C2r]M[4E1A8E350A15C7A445BF73DAA507D45Dr]'; line 2:
@@ -1113,6 +1100,126 @@ public sealed class BRepOffsetAPIMakeThickSolidOracleTests(ITestOutputHelper out
         // '7:G[23r]M[9]'; line 7: '8:G[24]M[]' / '8:G[24]M[10]'; line 8: '9:G[25r]M[]' / '9:G[25r]M[11]'; line 9:
         // '10:G[26r]M[]' / '10:G[26r]M[12r]'
         ["C520020E0BA1114E"] = KeptWallsCause,
+        // open shell of 3 offset face -1.497 [MakeOffset Arc inter=False thick=False]: canonically the edges and corners a
+        // round offset moved named (decision 3896), kept walls with them: line 2: '4:G[]M[]D' /
+        // '4:G[5852A8E3C4AF241D39F9675D29499B88]M[]'; line 4: '6:G[]M[]D' /
+        // '6:G[V3FF7F254DE2B5E5A3FF7F254DE2B5E5A3FF7F254DE2B5E5A]M[]'; line 9: '11:G[]M[]D' /
+        // '11:G[6FFBACA14A39007F7F69317890AEF4B0]M[]'; line 11: '14:G[]M[]D' / '14:G[8D1FF0269C7FECAC471A6FC844745962]M[]'
+        ["C92D3462AD25E9E2"] = OffsetRecordTruth.Cause,
+        // open shell of 3 thicken arc -1.497 [MakeOffset Arc inter=False thick=True]: canonically the edges and corners a
+        // round offset moved named (decision 3896), kept walls with them: line 1:
+        // '2:G[F51CFC7198FB107D7926EEC2608EFC44r]M[]' /
+        // '2:G[F51CFC7198FB107D7926EEC2608EFC44r]M[4E1A8E350A15C7A445BF73DAA507D45Dr]'; line 2: '4:G[]M[]' /
+        // '4:G[5852A8E3C4AF241D39F9675D29499B88r]M[DC0F7E7C2B61485E706E86C169DE4651]'; line 3:
+        // '5:G[V3FF7F254DE2B5E5A3FF7F254DE2B5E5A403E000000000000]M[]' /
+        // '5:G[V3FF7F254DE2B5E5A3FF7F254DE2B5E5A403E000000000000]M[V00000000000000000000000000000000403E000000000000r]'; line
+        // 4: '6:G[]M[]' /
+        // '6:G[V3FF7F254DE2B5E5A3FF7F254DE2B5E5A3FF7F254DE2B5E5Ar]M[V000000000000000000000000000000000000000000000000]'; line
+        // 5: '7:G[755AC9A789E95C371CA7C6EB9ED9C178r]M[]' /
+        // '7:G[755AC9A789E95C371CA7C6EB9ED9C178r]M[1F099675AD46F674D6924510B1E5E7F1]'; line 6:
+        // '8:G[V3FF7F254DE2B5E5A4034000000000000403E000000000000r]M[]' /
+        // '8:G[V3FF7F254DE2B5E5A4034000000000000403E000000000000r]M[V00000000000000004034000000000000403E000000000000r]';
+        // line 7: '9:G[04D0713074A546745084B715C7F68B8B]M[]' /
+        // '9:G[04D0713074A546745084B715C7F68B8B]M[A11554D4A40F93F5DE320872D8FF18A7r]'; line 8:
+        // '10:G[V3FF7F254DE2B5E5A40340000000000003FF7F254DE2B5E5Ar]M[]' /
+        // '10:G[V3FF7F254DE2B5E5A40340000000000003FF7F254DE2B5E5Ar]M[V000000000000000040340000000000000000000000000000r]';
+        // line 9: '11:G[]M[]' / '11:G[6FFBACA14A39007F7F69317890AEF4B0r]M[302CE11D6805438A5233152E83B29143r]'; line 10:
+        // '12:G[E74D8BC118221E9ECC580A5E55CF8534r]M[]' /
+        // '12:G[E74D8BC118221E9ECC580A5E55CF8534r]M[A227908D4692B4D1A2F8A87446293CA0r]'; line 11: '14:G[]M[]' /
+        // '14:G[8D1FF0269C7FECAC471A6FC844745962r]M[7890200753A4581940DA25A5B052DC4A]'; line 12:
+        // '15:G[V40240000000000003FF7F254DE2B5E5A3FF7F254DE2B5E5A]M[]' /
+        // '15:G[V40240000000000003FF7F254DE2B5E5A3FF7F254DE2B5E5A]M[V402400000000000000000000000000000000000000000000r]';
+        // line 13: '16:G[2D22BB625E47137D871DDA8B120616EFr]M[]' /
+        // '16:G[2D22BB625E47137D871DDA8B120616EFr]M[1726CFEB9B2C3114950CEB56B47BA2A5]'; line 14:
+        // '17:G[V40240000000000003FF7F254DE2B5E5A403E000000000000r]M[]' /
+        // '17:G[V40240000000000003FF7F254DE2B5E5A403E000000000000r]M[V40240000000000000000000000000000403E000000000000r]';
+        // line 15: '18:G[2B98C08B7DC3E0DC5753D71D45AFDAE2]M[]' /
+        // '18:G[2B98C08B7DC3E0DC5753D71D45AFDAE2]M[69E99B306BF5E99110B2044BFB2C8457r]'; line 16:
+        // '19:G[9332D44A79933B11AD8918EA5E83BC71r]M[]' /
+        // '19:G[9332D44A79933B11AD8918EA5E83BC71r]M[0A18C227DDADB72B1F8EAE84E7EBE3EEr]'; line 17:
+        // '21:G[902B72929BE63E62BC6AE30816701EEBr]M[]' /
+        // '21:G[902B72929BE63E62BC6AE30816701EEBr]M[98A54AF19F73F0F637701464AF937736]'; line 18:
+        // '22:G[V402400000000000040340000000000003FF7F254DE2B5E5Ar]M[]' /
+        // '22:G[V402400000000000040340000000000003FF7F254DE2B5E5Ar]M[V402400000000000040340000000000000000000000000000r]';
+        // line 19: '23:G[1C326E3FD2B213C750EE9B15A5710D5F]M[]' /
+        // '23:G[1C326E3FD2B213C750EE9B15A5710D5F]M[6E37992896F96C1ACE99ACC5427AFD6Cr]'
+        ["E2F9D09285523B90"] = OffsetRecordTruth.Cause,
+        // open shell of 3 offset shape arc -1.497 [OffsetShape Arc inter=False thick=False]: canonically the edges and
+        // corners a round offset moved named (decision 3896), kept walls with them: line 2: '4:G[]M[]D' /
+        // '4:G[5852A8E3C4AF241D39F9675D29499B88]M[]'; line 4: '6:G[]M[]D' /
+        // '6:G[V3FF7F254DE2B5E5A3FF7F254DE2B5E5A3FF7F254DE2B5E5A]M[]'; line 9: '11:G[]M[]D' /
+        // '11:G[6FFBACA14A39007F7F69317890AEF4B0]M[]'; line 11: '14:G[]M[]D' / '14:G[8D1FF0269C7FECAC471A6FC844745962]M[]'
+        ["104C09BB61247DE0"] = OffsetRecordTruth.Cause,
+        // open shell of 5 offset face -1.497 [MakeOffset Arc inter=False thick=False]: canonically the edges and corners a
+        // round offset moved named (decision 3896), kept walls with them: line 2: '4:G[]M[]D' /
+        // '4:G[5852A8E3C4AF241D39F9675D29499B88]M[]'; line 4: '6:G[]M[]D' /
+        // '6:G[V3FF7F254DE2B5E5A3FF7F254DE2B5E5A3FF7F254DE2B5E5A]M[]'; line 7: '9:G[]M[]D' /
+        // '9:G[D50240F4775CD164B29F99971A0BAC90r]M[]'; line 8: '10:G[]M[]D' /
+        // '10:G[V3FF7F254DE2B5E5A403280DAB21D4A203FF7F254DE2B5E5A]M[]'; line 9: '11:G[]M[]D' /
+        // '11:G[270934F6B7CEC7045C05D8BA06C0938C]M[]'; line 11: '14:G[]M[]D' / '14:G[4A9E0E65D76B1F7ACA9D7CD1AC47C4D9r]M[]';
+        // line 13: '16:G[]M[]D' / '16:G[V402101B5643A94353FF7F254DE2B5E5A3FF7F254DE2B5E5Ar]M[]'; line 16: '19:G[]M[]D' /
+        // '19:G[842667CE940E534A58BD1DC68CC39107]M[]'; line 17: '20:G[]M[]D' /
+        // '20:G[V402101B5643A9435403280DAB21D4A203FF7F254DE2B5E5Ar]M[]'; line 18: '21:G[]M[]D' /
+        // '21:G[EA1F49243CA46EDDD6F9D430CAC28D05r]M[]'; line 20: '24:G[]M[]D' / '24:G[5E480B9940FFCE4EA50ACAE253B0ECCA]M[]';
+        // line 23: '28:G[]M[]D' / '28:G[F3E1465593B88906DB82084D2D10F513r]M[]'
+        ["9828F8783866B7C8"] = OffsetRecordTruth.Cause,
+        // open shell of 5 thicken arc -1.497 [MakeOffset Arc inter=False thick=True]: canonically the edges and corners a
+        // round offset moved named (decision 3896), kept walls with them: line 1:
+        // '2:G[21426DAB9AB9314FECA8AB3C53E2B0ADr]M[]' /
+        // '2:G[21426DAB9AB9314FECA8AB3C53E2B0ADr]M[4E1A8E350A15C7A445BF73DAA507D45Dr]'; line 2: '4:G[]M[]' /
+        // '4:G[5852A8E3C4AF241D39F9675D29499B88r]M[DC0F7E7C2B61485E706E86C169DE4651]'; line 3:
+        // '5:G[V3FF7F254DE2B5E5A3FF7F254DE2B5E5A403E000000000000]M[]' /
+        // '5:G[V3FF7F254DE2B5E5A3FF7F254DE2B5E5A403E000000000000]M[V00000000000000000000000000000000403E000000000000r]'; line
+        // 4: '6:G[]M[]' /
+        // '6:G[V3FF7F254DE2B5E5A3FF7F254DE2B5E5A3FF7F254DE2B5E5Ar]M[V000000000000000000000000000000000000000000000000]'; line
+        // 5: '7:G[9D78B839F7F4747C15CB3F28821E0E88r]M[]' /
+        // '7:G[9D78B839F7F4747C15CB3F28821E0E88r]M[1F099675AD46F674D6924510B1E5E7F1]'; line 6:
+        // '8:G[V3FF7F254DE2B5E5A403280DAB21D4A20403E000000000000]M[]' /
+        // '8:G[V3FF7F254DE2B5E5A403280DAB21D4A20403E000000000000]M[V00000000000000004034000000000000403E000000000000r]'; line
+        // 7: '9:G[]M[]' / '9:G[D50240F4775CD164B29F99971A0BAC90]M[A11554D4A40F93F5DE320872D8FF18A7r]'; line 8: '10:G[]M[]' /
+        // '10:G[V3FF7F254DE2B5E5A403280DAB21D4A203FF7F254DE2B5E5Ar]M[V000000000000000040340000000000000000000000000000r]';
+        // line 9: '11:G[]M[]' / '11:G[270934F6B7CEC7045C05D8BA06C0938Cr]M[302CE11D6805438A5233152E83B29143r]'; line 10:
+        // '12:G[F075D0B6F7941BB94E8247A7490FE1F8]M[]' /
+        // '12:G[F075D0B6F7941BB94E8247A7490FE1F8]M[94B22432CE2981DD493F92B10B58391D]'; line 11: '14:G[]M[]' /
+        // '14:G[4A9E0E65D76B1F7ACA9D7CD1AC47C4D9]M[1726CFEB9B2C3114950CEB56B47BA2A5r]'; line 12:
+        // '15:G[V402101B5643A94353FF7F254DE2B5E5A403E000000000000r]M[]' /
+        // '15:G[V402101B5643A94353FF7F254DE2B5E5A403E000000000000r]M[V40240000000000000000000000000000403E000000000000]';
+        // line 13: '16:G[]M[]' /
+        // '16:G[V402101B5643A94353FF7F254DE2B5E5A3FF7F254DE2B5E5A]M[V402400000000000000000000000000000000000000000000r]';
+        // line 14: '17:G[51DCB38839FF50817CF330BDB51CA645r]M[]' /
+        // '17:G[51DCB38839FF50817CF330BDB51CA645r]M[4107A7E9EF9F606D927590F17CF4AC18r]'; line 15:
+        // '18:G[V402101B5643A9435403280DAB21D4A20403E000000000000r]M[]' /
+        // '18:G[V402101B5643A9435403280DAB21D4A20403E000000000000r]M[V40240000000000004034000000000000403E000000000000]';
+        // line 16: '19:G[]M[]' / '19:G[842667CE940E534A58BD1DC68CC39107r]M[349AF957CC04806D4C014F6BE7CA56C1]'; line 17:
+        // '20:G[]M[]' /
+        // '20:G[V402101B5643A9435403280DAB21D4A203FF7F254DE2B5E5A]M[V402400000000000040340000000000000000000000000000]'; line
+        // 18: '21:G[]M[]' / '21:G[EA1F49243CA46EDDD6F9D430CAC28D05]M[6E37992896F96C1ACE99ACC5427AFD6C]'; line 19:
+        // '22:G[A4D023B1E3D29380D144FAC2846FBB7Br]M[]' /
+        // '22:G[A4D023B1E3D29380D144FAC2846FBB7Br]M[A227908D4692B4D1A2F8A87446293CA0r]'; line 20: '24:G[]M[]' /
+        // '24:G[5E480B9940FFCE4EA50ACAE253B0ECCAr]M[7890200753A4581940DA25A5B052DC4A]'; line 21:
+        // '25:G[99963EC00F6926620D77AB06E996278C]M[]' /
+        // '25:G[99963EC00F6926620D77AB06E996278C]M[69E99B306BF5E99110B2044BFB2C8457r]'; line 22:
+        // '26:G[3ED89ED0AAD107DDA4B9496B06B6C04F]M[]' /
+        // '26:G[3ED89ED0AAD107DDA4B9496B06B6C04F]M[97384356F21F660261C6351C6E01F289]'; line 23: '28:G[]M[]' /
+        // '28:G[F3E1465593B88906DB82084D2D10F513]M[98A54AF19F73F0F637701464AF937736r]'; line 24:
+        // '29:G[C247F3CBF3FFCEC984750DE1D9FB8F5D]M[]' /
+        // '29:G[C247F3CBF3FFCEC984750DE1D9FB8F5D]M[3A135F69344ED998A83DDD10C363F860]'; line 25:
+        // '30:G[BDA60444DC95E7BCB3824E5DA12253FDr]M[]' /
+        // '30:G[BDA60444DC95E7BCB3824E5DA12253FDr]M[0A18C227DDADB72B1F8EAE84E7EBE3EEr]'
+        ["991FD173BDE78F61"] = OffsetRecordTruth.Cause,
+        // open shell of 5 offset shape arc -1.497 [OffsetShape Arc inter=False thick=False]: canonically the edges and
+        // corners a round offset moved named (decision 3896), kept walls with them: line 2: '4:G[]M[]D' /
+        // '4:G[5852A8E3C4AF241D39F9675D29499B88]M[]'; line 4: '6:G[]M[]D' /
+        // '6:G[V3FF7F254DE2B5E5A3FF7F254DE2B5E5A3FF7F254DE2B5E5A]M[]'; line 7: '9:G[]M[]D' /
+        // '9:G[D50240F4775CD164B29F99971A0BAC90r]M[]'; line 8: '10:G[]M[]D' /
+        // '10:G[V3FF7F254DE2B5E5A403280DAB21D4A203FF7F254DE2B5E5A]M[]'; line 9: '11:G[]M[]D' /
+        // '11:G[270934F6B7CEC7045C05D8BA06C0938C]M[]'; line 11: '14:G[]M[]D' / '14:G[4A9E0E65D76B1F7ACA9D7CD1AC47C4D9r]M[]';
+        // line 13: '16:G[]M[]D' / '16:G[V402101B5643A94353FF7F254DE2B5E5A3FF7F254DE2B5E5Ar]M[]'; line 16: '19:G[]M[]D' /
+        // '19:G[842667CE940E534A58BD1DC68CC39107]M[]'; line 17: '20:G[]M[]D' /
+        // '20:G[V402101B5643A9435403280DAB21D4A203FF7F254DE2B5E5Ar]M[]'; line 18: '21:G[]M[]D' /
+        // '21:G[EA1F49243CA46EDDD6F9D430CAC28D05r]M[]'; line 20: '24:G[]M[]D' / '24:G[5E480B9940FFCE4EA50ACAE253B0ECCA]M[]';
+        // line 23: '28:G[]M[]D' / '28:G[F3E1465593B88906DB82084D2D10F513r]M[]'
+        ["1ACE51CEBB179002"] = OffsetRecordTruth.Cause,
     };
 
     // Decision 2763 (feature/history-records, 24 November 2026; recorded as known on Windows, decision 2994): the offset

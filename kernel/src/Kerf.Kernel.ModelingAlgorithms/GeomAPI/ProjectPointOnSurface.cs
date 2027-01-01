@@ -166,6 +166,9 @@ internal class ProjectPointOnSurface
         Init();
     }
 
+    /// <summary>Kerf (decision 4107): the nodes of the surface's sample grid kept for the next point (<see cref="ExtPS.GridNodes"/>).</summary>
+    internal int GridNodes => _extPS.GridNodes;
+
     /// <summary>True if at least one projection was found.</summary>
     public bool IsDone => _isDone;
 

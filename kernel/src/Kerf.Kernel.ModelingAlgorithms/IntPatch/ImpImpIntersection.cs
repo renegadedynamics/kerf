@@ -489,18 +489,26 @@ internal sealed partial class ImpImpIntersection
             {
                 _empt = false;
                 // C est la qu il faut commencer a bosser...
+                // Kerf: each point on the faces' bounds gives a line a vertex or two, and one more for each edge that meets there. Where the tolerance is as large as the faces each
+                // is every other, and the passes below double them again and again (a replaced vertex of a GLine is added): eight points made 207,765, and minutes to go through
+                // them (decision 3871)
+                int most = Math.Max(1000, 16 * (pnt1.Length() + pnt2.Length() + 2 * (edg1.Length() + edg2.Length())));
+                for (i = 1; i <= _slin.Length(); i++)
+                {
+                    _slin.Value(i).MostVertices = most;
+                }
                 PutPointsOnLine(s1, s2, pnt1, _slin, true, d1, quad1, quad2, multpoint, tolArc);
 
                 PutPointsOnLine(s1, s2, pnt2, _slin, false, d2, quad2, quad1, multpoint, tolArc);
 
                 if (edg1.Length() != 0)
                 {
-                    ProcessSegments(edg1, _slin, quad1, quad2, true, tolArc);
+                    ProcessSegments(edg1, _slin, quad1, quad2, true, tolArc, most);
                 }
 
                 if (edg2.Length() != 0)
                 {
-                    ProcessSegments(edg2, _slin, quad1, quad2, false, tolArc);
+                    ProcessSegments(edg2, _slin, quad1, quad2, false, tolArc, most);
                 }
 
                 if (edg1.Length() != 0 || edg2.Length() != 0)

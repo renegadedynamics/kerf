@@ -29,7 +29,7 @@ internal static partial class FilletLimits
             return null;
         }
         double radius = specs[0].Radius;
-        if (specs.Any(s => s.Radius != radius) || Reseam(shape, specs) is not { } reseamed)
+        if (specs.Any(s => s.Radius != radius) || Reseam(shape, [.. specs.Select(static s => s.Edge)]) is not { } reseamed)
         {
             return null;
         }
@@ -117,7 +117,7 @@ internal static partial class FilletLimits
             return null;
         }
         // The history: the remaking's, then ChFi3d's; each edge asked for generated what ChFi3d made from its image, and is gone
-        history.Merge(outcome.History);
+        history.Merge(outcome.History, keepsMakers: true);
         foreach (EdgeFillet spec in specs)
         {
             foreach (Edge image in Images(reshape, spec.Edge)!)
@@ -169,20 +169,26 @@ internal static partial class FilletLimits
 
     /// <summary>Whether an edge asked for ends on a face's seam, where the face's surface closes on itself: where ChFi3d fails (OCCT
     /// #26655), and what the failure says if the seam couldn't be moved.</summary>
-    public static bool EndsOnSeam(Shape shape, EdgeFillet[] specs)
+    /// <param name="shape">The shape.</param>
+    /// <param name="asked">The edges asked for.</param>
+    /// <param name="only">Where given, only an end that is one of these counts: the corners it failed at.</param>
+    public static bool EndsOnSeam(Shape shape, IReadOnlyList<Edge> asked, IReadOnlyList<Shape>? only = null)
     {
         var ends = new HashSet<Shape>(ShapeHasher.Instance);
-        foreach (EdgeFillet spec in specs)
+        foreach (Edge one in asked)
         {
             // A whole circle's one vertex is always its face's seam's, and ChFi3d builds those
-            Vertex[] own = [.. spec.Edge.AllVertices()];
+            Vertex[] own = [.. one.AllVertices()];
             if (own.Length < 2)
             {
                 continue;
             }
             foreach (Vertex vertex in own)
             {
-                ends.Add(vertex);
+                if (only is null || only.Any(o => !o.IsDefault && o.IsSame(vertex)))
+                {
+                    ends.Add(vertex);
+                }
             }
         }
         foreach (Face face in shape.AllFaces())
@@ -200,18 +206,18 @@ internal static partial class FilletLimits
     }
 
     // For the tests: the shape with its seams moved, as the stage would ask ChFi3d of it
-    internal static Shape? ReseamedForTests(Shape shape, EdgeFillet[] specs) => Reseam(shape, specs)?.Remade;
+    internal static Shape? ReseamedForTests(Shape shape, EdgeFillet[] specs) => Reseam(shape, [.. specs.Select(static s => s.Edge)])?.Remade;
 
     // The shape with each cylinder's, cone's or sphere's seam that ends at a vertex of an edge asked for moved away; the same solid
-    private static (Shape Remade, ReShape Reshape, History History)? Reseam(Shape shape, EdgeFillet[] specs)
+    private static (Shape Remade, ReShape Reshape, History History)? Reseam(Shape shape, IReadOnlyList<Edge> edges)
     {
         // The faces whose seam ends at a vertex of an edge asked for
         var ends = new HashSet<Shape>(ShapeHasher.Instance);
         var asked = new HashSet<Shape>(ShapeHasher.Instance);
-        foreach (EdgeFillet spec in specs)
+        foreach (Edge edge in edges)
         {
-            asked.Add(spec.Edge);
-            foreach (Vertex vertex in spec.Edge.AllVertices())
+            asked.Add(edge);
+            foreach (Vertex vertex in edge.AllVertices())
             {
                 ends.Add(vertex);
             }
@@ -252,6 +258,7 @@ internal static partial class FilletLimits
         {
             history.ReplaceModified(old, copy);
         }
+        DropAbsent(history, shape, remade);
         return (remade, reshape, history);
     }
 
@@ -268,6 +275,7 @@ internal static partial class FilletLimits
         var builder = new BrepBuilder();
         var occurrences = new List<Edge>();
         var closed = new List<Edge>();
+        var kept = new HashSet<Shape>(ShapeHasher.Instance);
         var points = new List<Edge>();
         var spans = new List<(double From, double To)>();
         var open = new List<(Edge Edge, Curve2D Curve, double Low, double High)>();
@@ -314,14 +322,20 @@ internal static partial class FilletLimits
                 }
                 if (high - low > turn - 1e-9)
                 {
-                    // A whole circle, iso in v, whose one vertex is the seam's alone
+                    // A whole circle, iso in v, whose one vertex is the seam's alone, or the seam's and other faces' besides (a round of that
+                    // rim starts there too): that one keeps its vertex, and is cut in two at the new seam (decision 3875)
                     Exploration.Vertices(edge, out Vertex a, out Vertex b);
-                    if (!a.IsSame(b) || !RoundTheAxis(curve)
-                        || neighbours.Edges(a).Any(e => !e.IsSame(edge) && !IsSeam(e)) || closed.Any(c => c.IsSame(edge)))
+                    Edge[] others = [.. neighbours.Edges(a).Where(e => !e.IsSame(edge) && !IsSeam(e))];
+                    if (!a.IsSame(b) || !RoundTheAxis(curve) || closed.Any(c => c.IsSame(edge))
+                        || (others.Length > 0 && (asked.Contains(edge) || others.Any(e => times.ContainsKey(e)) || reshape.IsRecorded(edge.Oriented(Orientation.Forward)))))
                     {
                         return null;
                     }
                     closed.Add(edge);
+                    if (others.Length > 0)
+                    {
+                        kept.Add(edge);
+                    }
                 }
                 else
                 {
@@ -449,7 +463,7 @@ internal static partial class FilletLimits
             var vertex = new Vertex();
             builder.MakeVertex(ref vertex, p, Tool.Tolerance(edge));
             double ut = u0 + du * t;
-            if (closed.Any(c => c.IsSame(edge)))
+            if (closed.Any(c => c.IsSame(edge)) && !kept.Contains(edge))
             {
                 Edge remade = ShapeCasts.Edge(edge.EmptyCopied());
                 builder.Add(remade, vertex.Oriented(Orientation.Forward));

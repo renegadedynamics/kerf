@@ -21,6 +21,9 @@ internal sealed class Classifier : Transient
     private readonly List<Class2d> _tabClass = new();
     private readonly List<bool> _tabOrient = new();
 
+    /// <summary>Kerf: the points of its wires, which a point may be tried against all of.</summary>
+    public int Points { get; private set; }
+
     /// <summary>A classifier without wires.</summary>
     public Classifier() { }
 
@@ -67,6 +70,8 @@ internal sealed class Classifier : Transient
         {
             return;
         }
+
+        Points += nbPnts;
 
         // Accumulate angle
         NCollection_Array1<Point2D> pClass = new(1, nbPnts);

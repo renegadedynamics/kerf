@@ -96,7 +96,38 @@ public static partial class Surfaces
         {
             surface.ParameterBounds(out u0, out u1, out v0, out v1);
         }
+        if (KeptProofs.TryGetValue(surface, out KeptProof? kept) && kept.IsOver(u0, u1, v0, v1))
+        {
+            Cancellation.ThrowIfRequested(Cancellation.Effective(cancellationToken));
+            return kept.Proof;
+        }
         return InexactFits.Watched<SurfaceFoldProof>(() => Proved(surface, u0, u1, v0, v1, Cancellation.Effective(cancellationToken)));
+    }
+
+    // Kerf (decision 4115): the proofs that smooth networks don't fold, asked before each is kept and again by a caller that
+    // needs a sheet: each held as long as its surface is, for that object alone, frozen before it is proved so that it can't
+    // change, and for the range proved, to the bit. The proof takes no tolerance. Only one that is proved is kept
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Surface, KeptProof> KeptProofs = new();
+
+    private sealed record KeptProof(double U0, double U1, double V0, double V1, Result<SurfaceFoldProof> Proof)
+    {
+        public bool IsOver(double u0, double u1, double v0, double v1) => Same(U0, u0) && Same(U1, u1) && Same(V0, v0) && Same(V1, v1);
+
+        private static bool Same(double a, double b) => BitConverter.DoubleToInt64Bits(a) == BitConverter.DoubleToInt64Bits(b);
+    }
+
+    // Whether the surface is proved over its own bounds, the proof kept for whoever asks for it next
+    internal static bool IsProvedAndKept(BSplineSurface surface)
+    {
+        surface.Freeze();
+        var (u, v) = surface.Bounds;
+        Result<SurfaceFoldProof> asked = Folds(surface, (u, v), Cancellation.Current);
+        if (!asked.TryGetValue(out SurfaceFoldProof? proof) || proof.Outcome != SurfaceFoldOutcome.Proved)
+        {
+            return false;
+        }
+        KeptProofs.AddOrUpdate(surface, new KeptProof(u.Minimum, u.Maximum, v.Minimum, v.Maximum, asked));
+        return true;
     }
 
     private static SurfaceFoldProof Proved(Surface surface, double u0, double u1, double v0, double v1, CancellationToken cancellation)

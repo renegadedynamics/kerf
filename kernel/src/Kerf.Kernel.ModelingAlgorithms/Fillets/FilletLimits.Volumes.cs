@@ -53,7 +53,7 @@ internal static partial class FilletLimits
         var reaches = new List<(Edge, double)>();
         foreach ((Edge edge, int[] asked) in chains)
         {
-            double radius = asked.Max(i => Math.Max(given[i].Radius, given[i].EndRadius ?? 0.0));
+            double radius = asked.Max(i => given[i].Largest);
             double sinHalf = Openings(neighbours, edge).Select(static c => Math.Sqrt((1 + c) / 2)).DefaultIfEmpty(1).Min();
 
             // On planes the ball's center is r / sin(α/2) from the edge, α the angle the faces make where the ball is, and its
@@ -168,7 +168,7 @@ internal static partial class FilletLimits
     /// it takes material on a concave edge and adds it on a convex one.
     /// </summary>
     internal static Diagnostic? VolumeChangeProblem(Shape solid, Shape made, IReadOnlyList<(Edge Edge, double Reach)> reaches, string what, string size,
-                                                    bool flatFacesOnly = false)
+                                                    bool flatFacesOnly = false, double? before = null)
     {
         if (solid.AllSolids().Length == 0 || made.AllSolids().Length == 0)
         {
@@ -199,6 +199,22 @@ internal static partial class FilletLimits
                 mostGained += tube;
             }
         }
+        // A part made here of one already measured, without a feature: its own volume is known, and the change is the faces' that differ
+        // (decision 4056)
+        if (before is { } known)
+        {
+            double change;
+            try
+            {
+                change = Apart(made, solid);
+            }
+            catch (ArithmeticException)
+            {
+                return null;
+            }
+            return ResultVolumes.ChangeProblem(known, known + change, mostLost, mostGained, what, $"{size} on these edges");
+        }
+
         // The comparison every local operation's check shares (decision 3139)
         return ResultVolumes.ChangeProblem(solid, made, mostLost, mostGained, what, $"{size} on these edges");
     }
@@ -226,7 +242,9 @@ internal static partial class FilletLimits
     /// The spans are the splines' own, however smooth they are at their knots (decision 3508).
     /// Sampling, not a proof: but a misreading can only narrow a bound (a right result refused, aloud), and 0 is always
     /// the safe answer (the edge then bounds both ways, as before decision 3579).</summary>
-    internal static int Turn(Neighbours neighbours, Edge edge)
+    internal static int Turn(Neighbours neighbours, Edge edge) => neighbours.Turn(edge);
+
+    private static int TurnOf(Neighbours neighbours, Edge edge)
     {
         IReadOnlyList<Face> faces = neighbours.Faces(edge);
         if (faces.Count != 2 || faces[0].IsSame(faces[1]) || Tool.Degenerated(edge))

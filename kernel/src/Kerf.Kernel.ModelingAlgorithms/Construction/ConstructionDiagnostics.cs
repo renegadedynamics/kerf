@@ -17,6 +17,19 @@ public static class ConstructionDiagnostics
     /// <summary>A primitive the engine couldn't build: <c>construction.failed</c>.</summary>
     public static DiagnosticCode Failed { get; } = new("construction.failed");
 
+    /// <summary>
+    /// A sheet's edge that can't be moved out along its face's surface (<see cref="SurfaceExtend.ExtendSheet"/>): it isn't free, the
+    /// surface has no lines of one length across it, the distance leaves the surface's range (the most that fits is the value
+    /// <c>limit</c>), or the sheet would meet itself: <c>construction.extend-failed</c>.
+    /// </summary>
+    public static DiagnosticCode ExtendFailed { get; } = new("construction.extend-failed");
+
+    /// <summary>
+    /// A face whose holes can't be filled along its surface (<see cref="SurfaceExtend.UntrimFace"/>): it has none, another face uses
+    /// a hole's edges, or the filled face would meet itself or another: <c>construction.untrim-failed</c>.
+    /// </summary>
+    public static DiagnosticCode UntrimFailed { get; } = new("construction.untrim-failed");
+
     /// <summary>A filling the engine couldn't build: <c>construction.fill-failed</c>.</summary>
     public static DiagnosticCode FillFailed { get; } = new("construction.fill-failed");
 
@@ -82,6 +95,19 @@ public static class ConstructionDiagnostics
     /// </summary>
     public static DiagnosticCode GordonFailed { get; } = new("construction.gordon-failed");
 
+    /// <summary>A Gordon surface left with a crease of 0.003° or more between its curves, as no smooth one could take its
+    /// place (<see cref="Surfaces.Gordon"/>, a warning): <c>construction.gordon-creased</c>, with why as its value
+    /// <c>reason</c>: 1 it would take over four times the poles, 2 it would bend much more sharply than this one, or
+    /// fold, 3 it couldn't be made (nor is
+    /// one tried for an approximate surface), or failed a check of the caller's (<see cref="GordonSurface.Creased"/>), 4 curves made in pieces, as arcs of 150° or more are, join there, 5 a curve given turns a
+    /// corner on the same line, and the surface turns there by more than the corner does, 6 the surface is closed. Other values:
+    /// <c>angle</c> (degrees, the largest turn of its normal
+    /// on such a line), <c>x</c>, <c>y</c>, <c>z</c> where, and <c>u</c> or <c>v</c>, the
+    /// line's parameter. A corner of a curve given isn't warned of itself, nor a turn of up to half as much
+    /// again as far as the curves either side. Provisional in 0.14: the code and its reasons may
+    /// change.</summary>
+    public static DiagnosticCode GordonCreased { get; } = new("construction.gordon-creased");
+
     /// <summary>A helix couldn't be built: <c>construction.helix-failed</c>.</summary>
     public static DiagnosticCode HelixFailed { get; } = new("construction.helix-failed");
 
@@ -91,7 +117,9 @@ public static class ConstructionDiagnostics
     /// <summary>
     /// A loft whose surface folds back on itself, so it crosses itself and its volume is wrong, though every edge lies on its
     /// faces and the validity check passes it: <c>construction.loft-folds</c>, carrying it. A closed loft of three squares 9 wide
-    /// at 120° on a radius of 30 was such a loft, 4,294.75 where its sections hold about 13,258.
+    /// at 120° on a radius of 30 was such a loft, 4,294.75 where its sections hold about 13,258. Also a loft whose surface
+    /// has so many pieces close to one another that the search for a crossing reached its work budget: the message then says it
+    /// wasn't finished, and its values are <c>steps</c> (taken) and <c>work-limit</c> (the budget).
     /// </summary>
     public static DiagnosticCode LoftFolds { get; } = new("construction.loft-folds");
 
@@ -135,7 +163,8 @@ public static class ConstructionDiagnostics
     /// <summary>
     /// A sweep whose surface folds back on itself or crosses itself, or whose solid's volume comes out less than nothing, so
     /// its volume is wrong, though the validity check passes it: <c>construction.sweep-folds</c>, carrying it. A circle of
-    /// radius 4.5 swept round a bend of radius 3 was such a sweep, a torus whose tube passes through its axis.
+    /// radius 4.5 swept round a bend of radius 3 was such a sweep, a torus whose tube passes through its axis. Also a sweep
+    /// whose search for a crossing reached its work budget, as for <see cref="LoftFolds"/>.
     /// </summary>
     public static DiagnosticCode SweepFolds { get; } = new("construction.sweep-folds");
 

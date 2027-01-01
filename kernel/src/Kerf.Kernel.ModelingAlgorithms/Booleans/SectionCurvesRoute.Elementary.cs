@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Globalization;
+using Kerf.Construction;
 using Kerf.Engine.Geometry;
 using Kerf.Geometry;
 using Kerf.Topology;
@@ -255,7 +256,7 @@ internal static partial class SectionCurvesRoute
             return null;
         }
         double reach = CheckReach * Math.Min(a.Size, b.Size);
-        static string At(Point3D p) => string.Create(CultureInfo.InvariantCulture, $"({p.X:G9}, {p.Y:G9}, {p.Z:G9})");
+        static string At(Point3D p) => LocalFrame.Said(p, "G9");
 
         if (closedForm && touches.Count == 0 && curves.Count == 0)
         {

@@ -266,6 +266,7 @@ internal abstract class ComputeCLine
             for (deg = _mydegremax; deg >= _mydegremin; deg--)
             {
                 nbPoints = Min(2 * deg + 1, nbPointsMax);
+                Cancellation.ThrowIfRequested(); // Kerf: a curve that can't be fitted is cut and fitted thousands of times (decision 3910)
                 LeastSquare lSquare = new(line, ufirst, ulast, _myfirstC, _mylastC, deg, nbPoints);
                 mydone = lSquare.IsDone;
                 if (mydone)
@@ -332,6 +333,7 @@ internal abstract class ComputeCLine
             for (deg = _mydegremin; deg <= _mydegremax; deg++)
             {
                 nbPoints = Min(2 * deg + 1, nbPointsMax);
+                Cancellation.ThrowIfRequested(); // Kerf: a curve that can't be fitted is cut and fitted thousands of times (decision 3910)
                 LeastSquare lSquare = new(line, ufirst, ulast, _myfirstC, _mylastC, deg, nbPoints);
                 mydone = lSquare.IsDone;
                 if (mydone)

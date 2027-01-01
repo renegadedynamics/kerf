@@ -110,9 +110,14 @@ internal partial class FilBuilder
         }
 
         DsDataStructure dStr = _ds.ChangeDS();
-        for (int j = 1; j < seq.Length(); j++)
+        for (int j = 1; j <= seq.Length(); j++)
         {
-            SurfData before = seq.Value(j), after = seq.Value(j + 1);
+            if (j == seq.Length() && !spine.IsPeriodic)
+            {
+                break;
+            }
+
+            SurfData before = seq.Value(j), after = seq.Value(j == seq.Length() ? 1 : j + 1);
             if (before.CreaseAtLast is not null || before.Surf() == 0 || after.Surf() == 0)
             {
                 continue;
@@ -205,13 +210,8 @@ internal partial class FilBuilder
 
     private bool MakeEnvelopeLune(NCollection_HSequence<SurfData> seq, int at, in EnvelopeEnd from, in EnvelopeEnd to)
     {
-        if (at == seq.Length())
-        {
-            return Unbuilt("the stripe's own ends meet there");
-        }
-
         DsDataStructure dStr = _ds.ChangeDS();
-        SurfData before = seq.Value(at), after = seq.Value(at + 1);
+        SurfData before = seq.Value(at), after = seq.Value(at == seq.Length() ? 1 : at + 1); // a closed stripe's last is followed by its first
         FaceInterference f1 = before.InterferenceOnS1(), f2 = before.InterferenceOnS2();
         FaceInterference g1 = after.InterferenceOnS1(), g2 = after.InterferenceOnS2();
         if (f1.PCurveOnSurf() is null || f2.PCurveOnSurf() is null || g1.PCurveOnSurf() is null || g2.PCurveOnSurf() is null)
@@ -341,7 +341,8 @@ internal partial class FilBuilder
                 double s1 = (b1 * a22 - b2 * a12) / det, s2 = (a11 * b2 - a12 * b1) / det;
                 along += s1;
                 across += s2;
-                if (s1 * s1 * a11 + s2 * s2 * a22 < 1.0e-24)
+                // A step can be all rounding, some 1e-10 on a surface with high powers: the height's error is its square (lane VRF)
+                if (s1 * s1 * a11 + s2 * s2 * a22 < (i < 6 ? 1.0e-24 : 1.0e-16))
                 {
                     D1(along, across, out q, out d1, out d2);
                     Vector3D normal = d1.Cross(d2);
@@ -366,13 +367,8 @@ internal partial class FilBuilder
     private bool MakeEnvelopeCrease(NCollection_HSequence<SurfData> seq, int at, in EnvelopeEnd from, in EnvelopeEnd to)
     {
         const int Count = 32;
-        if (at == seq.Length())
-        {
-            return Unbuilt("the stripe's own ends meet there");
-        }
-
         DsDataStructure dStr = _ds.ChangeDS();
-        SurfData before = seq.Value(at), after = seq.Value(at + 1);
+        SurfData before = seq.Value(at), after = seq.Value(at == seq.Length() ? 1 : at + 1); // a closed stripe's last is followed by its first
         FaceInterference f1 = before.InterferenceOnS1(), f2 = before.InterferenceOnS2();
         FaceInterference g1 = after.InterferenceOnS1(), g2 = after.InterferenceOnS2();
         if (f1.PCurveOnSurf() is null || f2.PCurveOnSurf() is null || g1.PCurveOnSurf() is null || g2.PCurveOnSurf() is null
@@ -397,7 +393,6 @@ internal partial class FilBuilder
 
         double[] back = new double[Count + 1];
         bool[] found = new bool[Count + 1];
-        int reliable = 0;
         for (int i = 1; i < Count; i++)
         {
             double share = i / (double)Count, across = side1 + share * (side2 - side1);
@@ -421,6 +416,13 @@ internal partial class FilBuilder
             double wHi = w, sHi = s;
             if (!first.Height(last.Value(walkLast - hi, across), ref wHi, ref sHi, out double heightHi) || heightLo * heightHi >= 0.0)
             {
+                // Beside a contact, where the two are nearer each other than each is to the surface it was fitted to, which is above the
+                // other says nothing (lane VRF): between its neighbours', as above
+                if (Math.Abs(high) < 0.5 * _tolapp3d)
+                {
+                    continue;
+                }
+
                 return Unbuilt("the two surfaces don't cross between their circles");
             }
 
@@ -450,15 +452,12 @@ internal partial class FilBuilder
 
             back[i] = 0.5 * (lo + hi);
             found[i] = true;
-            reliable++;
         }
 
-        if (reliable < Count / 2)
-        {
-            return Unbuilt("the two surfaces cross too flatly to say where");
-        }
-
-        // The lines whose crossing is too flat to find take theirs between their neighbours', the contacts being ends
+        // The lines whose crossing is too flat to find take theirs between their neighbours', the contacts being ends: all of
+        // them where none is found, and the crease is then the earlier surface's own end, which is within a millionth of the
+        // later surface all along. (Before the lane's second review, fewer than half found refused the corner, and with it most
+        // chains of several bends, whose corners are that flat: the curve is held to the tolerance below, found or not.)
         found[0] = found[Count] = true;
         for (int i = 1; i < Count; i++)
         {

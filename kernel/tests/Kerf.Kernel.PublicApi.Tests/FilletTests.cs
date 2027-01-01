@@ -31,14 +31,69 @@ public class FilletTests
         Assert.Equal(7, varying.Shape.AllFaces().Length);
     }
 
+    /// <summary>Two edges in one line have their rounds on one cylinder, and their chamfers on one plane: each has its own
+    /// faces, not the other's (decision 3973).</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Edges_in_one_line_each_generate_their_own_face_alone(bool chamfer)
+    {
+        Solid along = Solid.Box(24, 6, 6).Value;
+        Solid bar = Solid.Box(6, 24, 6).Value;
+        Shape across = bar.AsShape().Moved(Placement.Translation(9, -9, 0));
+        Shape plus = BooleanOperations.Fuse(along, across).Value.Shape;
+        Edge[] top = [.. plus.AllEdges().Where(e => e.AllVertices().All(v => Math.Abs(v.Point.Z - 6) < 1e-9))];
+        Assert.Equal(12, top.Length);
+        ShapeWithHistory<Shape> made = chamfer ? FilletOperations.Chamfer(plus, top, 1).Value : FilletOperations.Fillet(plus, top, 1).Value;
+        foreach (Edge edge in top)
+        {
+            Shape face = Assert.Single(made.History.Generated(edge), s => s.Type == ShapeKind.Face);
+            Assert.True(MeasureOperations.Distance(face, edge).Value.Value < 1, "the face is another edge's");
+        }
+    }
+
+    /// <summary>Edges that run on smoothly into one another are rounded in one run: each has the faces along itself, the last one
+    /// too, which had none, the one before it having them (decision 3976).</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Each_edge_of_a_smooth_run_generates_the_faces_along_it(bool chamfer)
+    {
+        var ellipse = new EllipseCurve3D(Frame3D.XY, 10, 5);
+        double[] ends = [0, 1, 2, Math.PI];
+        Edge[] arcs = [.. ends.Zip(ends.Skip(1)).Select(t => Edge.FromCurve(ellipse, new Interval(t.First, t.Second)).Value)];
+        Face face = Face.FromWire(Wire.FromEdges([.. arcs, Edge.Line(new(-10, 0, 0), new(10, 0, 0)).Value]).Value).Value;
+        Shape prism = face.Extrude(new Vector3D(0, 0, 5)).Value.Shape;
+        // The middle of each arc on top, and the edge there
+        Shape[] middles = [.. ends.Zip(ends.Skip(1)).Select(t => (t.First + t.Second) / 2)
+            .Select(t => (Shape)ShapeFactory.VertexAt(new Point3D(10 * Math.Cos(t), 5 * Math.Sin(t), 5)))];
+        Edge[] run = [.. middles.Select(m => prism.AllEdges().Single(e => MeasureOperations.Distance(e, m).Value.Value < 1e-6))];
+        ShapeWithHistory<Shape> made = chamfer ? FilletOperations.Chamfer(prism, run, 0.5).Value : FilletOperations.Fillet(prism, run, 0.5).Value;
+        foreach ((Edge edge, Shape middle) in run.Zip(middles))
+        {
+            Shape[] faces = [.. made.History.Generated(edge).Where(s => s.Type == ShapeKind.Face)];
+            Assert.NotEmpty(faces);
+            Assert.Contains(faces, f => MeasureOperations.Distance(f, middle).Value.Value < 0.5);
+        }
+        // None is another's: as many as there are, unless one face spans several edges
+        Shape[] all = [.. run.SelectMany(e => made.History.Generated(e)).Where(s => s.Type == ShapeKind.Face)];
+        Assert.True(all.Length <= 3, $"{all.Length} faces of 3 edges");
+    }
+
     [Fact]
     public void A_fillet_too_large_fails_and_names_its_edges()
     {
         Solid box = Solid.Box(2, 2, 2).Value;
         Edge edge = box.AllEdges()[0];
-        var rounded = box.Fillet([edge], 5);
+        // Past both faces: nothing of the box would be left from 3.41 times its side, and a sliver a little before
+        var rounded = box.Fillet([edge], 7);
         Assert.False(rounded.IsSuccess);
         Assert.StartsWith("fillet.", rounded.Error!.Code.Value, StringComparison.Ordinal);
+        // By 5 it is built, with a warning (decision 4074): the square 2 x 2 within the disc of 5 about (5, 5) from the corner
+        var past = box.Fillet([edge], 5);
+        static double F(double t) => (t * Math.Sqrt(25 - t * t) + 25 * Math.Asin(t / 5)) / 2;
+        Assert.Equal(2 * (-3 * (2 - 1) + F(4) - F(3)), past.Value.Shape.IntegrateVolume().Value, 1e-8);
+        Assert.Contains("BOTH faces", Assert.Single(past.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -52,13 +107,22 @@ public class FilletTests
         Assert.Single(rounded.History.Generated(edge));
         Assert.True(rounded.History.IsRemoved(edge));
 
-        var tooLarge = box.Fillet([edge], 11);
+        var tooLarge = box.Fillet([edge], 10.001);
         Assert.Equal(FilletDiagnostics.TooLarge, tooLarge.Error!.Code);
         Assert.Contains("the most that fits is 10", tooLarge.Error.Message, StringComparison.Ordinal);
+        // Well above, past both faces, it is built, and the warning says what fits (decision 4074)
+        var far = box.Fillet([edge], 11);
+        static double F(double t) => (t * Math.Sqrt(121 - t * t) + 121 * Math.Asin(t / 11)) / 2;
+        double from = 11 - Math.Sqrt(120);
+        Assert.Equal(10 * (-(10 - from) + F(11 - from) - F(1)), far.Value.Shape.IntegrateVolume().Value, 1e-6);
+        Diagnostic past = Assert.Single(far.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
+        Assert.Contains("BOTH faces", past.Message, StringComparison.Ordinal);
+        Assert.Contains("A radius of 10 or less keeps them both", past.Message, StringComparison.Ordinal);
         Assert.Equal(FilletDiagnostics.TooLarge, box.Chamfer([edge], 11).Error!.Code);
         Assert.Equal(5, box.Chamfer([edge], 10).Value.Shape.AllFaces().Length);
         // Two lengths, the longer past its face's end, the other kept: built as if the face went on, saying what fits (decision 3183)
-        var two = box.Chamfer([EdgeChamfer.Distances(edge, 11, 2)]);
+        Assert.Equal(FilletDiagnostics.TooLarge, box.Chamfer([EdgeChamfer.Distances(edge, 11, 2)]).Error!.Code); // but where it's asked to go on (3822)
+        var two = box.Chamfer([EdgeChamfer.Distances(edge, 11, 2)], new ChamferOptions { NarrowFaces = NarrowFaceChamfer.Continue });
         Assert.Equal(1000 - 10 * 120.0 / 11, two.Value.Shape.IntegrateVolume().Value, 1e-6);
         Assert.Contains(two.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
     }
@@ -149,11 +213,14 @@ public class FilletTests
         Assert.InRange(chamfer.Error.Shapes.Length, 1, edges.Length);
         Assert.All(chamfer.Error.Shapes, shape => Assert.Contains(edges, edge => edge.IsSame(shape.As<Edge>())));
 
-        // Past the cut faces' quarter circles of 5 it's refused before ChFi3d, naming those three (decision 1985)
+        // Past the cut faces, quarter discs of 5, it's refused before ChFi3d, naming an edge and the face too narrow for it (decision 3822). No length is given: 5, said
+        // till then, doesn't build (3814)
         Result<ShapeWithHistory<Shape>> past = cut.Chamfer(edges, 6);
         Assert.Equal(new DiagnosticCode("fillet.too-large"), past.Error!.Code);
-        Assert.Contains("the most that fits is 5,", past.Error.Message, StringComparison.Ordinal);
-        Assert.Equal(3, past.Error.Shapes.Length);
+        Assert.Contains("a face beside the edge is too narrow for it", past.Error.Message, StringComparison.Ordinal);
+        Assert.False(past.Error.TryGetValue(DiagnosticValue.Limit, out _));
+        Assert.Contains(past.Error.Shapes, shape => edges.Any(edge => edge.IsSame(shape)));
+        Assert.True(cut.Chamfer(edges, 5).IsFailure);
     }
 
     [Fact]

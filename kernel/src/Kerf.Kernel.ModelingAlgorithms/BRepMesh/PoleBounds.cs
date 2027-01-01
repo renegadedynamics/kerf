@@ -29,7 +29,8 @@ namespace Kerf.Engine.Meshing;
 /// <para>
 /// An extrusion's S_u and S_uu are its curve's, S_v its direction, the others nothing. A revolution's S_v and S_vv are its
 /// curve's, S_u and S_uu its distance from the axis, which is convex along the curve so at most its poles' furthest (a
-/// line's furthest end of the box), and S_uv at most its curve's first derivative.
+/// line's furthest end of the box), and S_uv the axis crossed with its curve's first derivative, so the size of that
+/// derivative's part square to the axis: nothing on a cylinder (decision 3951).
 /// </para>
 /// </remarks>
 internal sealed class PoleBounds
@@ -492,12 +493,14 @@ internal sealed class PoleBounds
                 // The line's points at the box's ends, the further from the axis; its speed is 1
                 double rho = Math.Max(FromAxis(_line.Origin.Translated(new Vector3D(_line.Direction) * v0)),
                                       FromAxis(_line.Origin.Translated(new Vector3D(_line.Direction) * v1)));
-                return new Sizes(_scale * rho, _scale, _scale * rho, 0, _scale);
+                // Turning, S_uv is the axis crossed with the line's direction: nothing for a line along the axis, a cylinder
+                double across = new Vector3D(_axis.Direction).Cross(new Vector3D(_line.Direction)).Magnitude;
+                return new Sizes(_scale * rho, _scale, _scale * rho, 0, _scale * across);
             }
             case Kind.Revolution:
             {
-                Sizes c = _patches!.Over(v0, v1, 0, 1, out double rho, FromAxis, whole, hull);
-                return new Sizes(_scale * rho, _scale * c.U, _scale * rho, _scale * c.UU, _scale * c.U);
+                Sizes c = _patches!.Over(v0, v1, 0, 1, out double rho, _axis, whole, hull);
+                return new Sizes(_scale * rho, _scale * c.U, _scale * rho, _scale * c.UU, _scale * c.UV);
             }
             case Kind.Extrusion:
             {
@@ -527,10 +530,12 @@ internal sealed class PoleBounds
         }
     }
 
-    private double FromAxis(Point3D p)
+    private double FromAxis(Point3D p) => FromAxis(_axis, p);
+
+    private static double FromAxis(in Axis3D axis, in Point3D p)
     {
-        var r = new Vector3D(_axis.Origin, p);
-        double h = r.Dot(new Vector3D(_axis.Direction));
+        var r = new Vector3D(axis.Origin, p);
+        double h = r.Dot(new Vector3D(axis.Direction));
         return Math.Sqrt(Math.Max(0, r.Dot(r) - h * h));
     }
 
@@ -850,7 +855,7 @@ internal sealed class PoleBounds
         // The bounds over the box, from each patch it meets cut down to its part of the box; in rho the furthest of those
         // patches' poles from an axis, if given
         // (or, where whole, each patch's bounds over all of it, kept: looser, and far cheaper)
-        public Sizes Over(double u0, double u1, double v0, double v1, out double rho, Func<Point3D, double>? fromAxis, bool whole = false,
+        public Sizes Over(double u0, double u1, double v0, double v1, out double rho, Axis3D? about, bool whole = false,
                           Hull? hull = null)
         {
             Sizes most = default;
@@ -878,7 +883,7 @@ internal sealed class PoleBounds
                     {
                         if (!_whole.TryGetValue((a, b), out var kept))
                         {
-                            kept.Sizes = Patch(a, b, _u[a], _u[a + 1], _v[b], _v[b + 1], out kept.Rho, fromAxis);
+                            kept.Sizes = Patch(a, b, _u[a], _u[a + 1], _v[b], _v[b + 1], out kept.Rho, about);
                             _whole.TryAdd((a, b), kept);
                         }
 
@@ -888,7 +893,7 @@ internal sealed class PoleBounds
                     {
                         // The first and last patches carried on past the knots, as the spline is (decision 2683)
                         s = Patch(a, b, a == 0 ? u0 : Math.Max(u0, _u[a]), a + 2 == _u.Length ? u1 : Math.Min(u1, _u[a + 1]),
-                                  b == 0 ? v0 : Math.Max(v0, _v[b]), b + 2 == _v.Length ? v1 : Math.Min(v1, _v[b + 1]), out r, fromAxis, hull);
+                                  b == 0 ? v0 : Math.Max(v0, _v[b]), b + 2 == _v.Length ? v1 : Math.Min(v1, _v[b + 1]), out r, about, hull);
                     }
 
                     rho = Math.Max(rho, r);
@@ -911,7 +916,7 @@ internal sealed class PoleBounds
         private static double[,,]? t_patch;
 
         // Patch (a, b) cut to [u0, u1] × [v0, v1], and its bounds
-        private Sizes Patch(int a, int b, double u0, double u1, double v0, double v1, out double rho, Func<Point3D, double>? fromAxis,
+        private Sizes Patch(int a, int b, double u0, double u1, double v0, double v1, out double rho, Axis3D? about,
                             Hull? hull = null)
         {
             int p = _p, q = _q;
@@ -957,7 +962,7 @@ internal sealed class PoleBounds
 
             int count = (p + 1) * (q + 1);
             (cx, cy, cz) = (cx / count, cy / count, cz / count);
-            double reach = 0;
+            double reach = 0, reachAcross = 0;
             rho = 0;
             for (int i = 0; i <= p; i++)
             {
@@ -966,14 +971,20 @@ internal sealed class PoleBounds
                     var pole = new Point3D(h[i, j, 0] / h[i, j, 3], h[i, j, 1] / h[i, j, 3], h[i, j, 2] / h[i, j, 3]);
                     hull?.Add(pole);
                     reach = Math.Max(reach, pole.DistanceTo(new Point3D(cx, cy, cz)));
-                    rho = fromAxis is null ? 0 : Math.Max(rho, fromAxis(pole));
+                    if (about is { } axis)
+                    {
+                        rho = Math.Max(rho, FromAxis(axis, pole));
+                        reachAcross = Math.Max(reachAcross, FromAxis(new Axis3D(new Point3D(cx, cy, cz), axis.Direction), pole));
+                    }
+
                     // About the centre: A = w (P − c)
                     (h[i, j, 0], h[i, j, 1], h[i, j, 2]) = (h[i, j, 0] - h[i, j, 3] * cx, h[i, j, 1] - h[i, j, 3] * cy, h[i, j, 2] - h[i, j, 3] * cz);
                 }
             }
 
             // A Bézier's derivatives' poles: p ΔH / l, p (p − 1) Δ²H / l², p q ΔΔH / (lu lv)
-            (double A, double W) u1st = default, v1st = default, uu = default, vv = default, uv = default;
+            // (across: a curve turned about an axis, its first derivative's part square to the axis)
+            (double A, double W) across = default, u1st = default, v1st = default, uu = default, vv = default, uv = default;
             Span<double> d = stackalloc double[4];
             for (int i = 0; i <= p; i++)
             {
@@ -987,6 +998,12 @@ internal sealed class PoleBounds
                         }
 
                         u1st = Larger(u1st, d);
+                        if (about is { } axis)
+                        {
+                            double along = d[0] * axis.Direction.X + d[1] * axis.Direction.Y + d[2] * axis.Direction.Z;
+                            (d[0], d[1], d[2]) = (d[0] - along * axis.Direction.X, d[1] - along * axis.Direction.Y, d[2] - along * axis.Direction.Z);
+                            across = Larger(across, d);
+                        }
                     }
 
                     if (j < q && lv > 0)
@@ -1039,14 +1056,15 @@ internal sealed class PoleBounds
             {
                 // A box of no length in a direction: its derivatives there are the poles' at a point, so bounded from a box
                 // about it that has length; the box is widened by a little and bounded again
-                return Widened(a, b, u0, u1, v0, v1, out rho, fromAxis);
+                return Widened(a, b, u0, u1, v0, v1, out rho, about);
             }
 
-            return new Sizes(su, sv, suu, svv, suv);
+            // A curve has no mixed derivative; turned, the surface's is the axis crossed with its first derivative
+            return new Sizes(su, sv, suu, svv, about is null ? suv : (across.A + across.W * reachAcross) / least);
         }
 
         // A box of no length in a direction widened to a hundredth of its patch there, within the patch
-        private Sizes Widened(int a, int b, double u0, double u1, double v0, double v1, out double rho, Func<Point3D, double>? fromAxis)
+        private Sizes Widened(int a, int b, double u0, double u1, double v0, double v1, out double rho, Axis3D? about)
         {
             double eu = (_u[a + 1] - _u[a]) * 0.01, ev = (_v[b + 1] - _v[b]) * 0.01;
             if (u1 - u0 == 0)
@@ -1059,7 +1077,7 @@ internal sealed class PoleBounds
                 (v0, v1) = (b == 0 ? v0 - ev : Math.Max(_v[b], v0 - ev), b + 2 == _v.Length ? v1 + ev : Math.Min(_v[b + 1], v1 + ev));
             }
 
-            return Patch(a, b, u0, u1, v0, v1, out rho, fromAxis);
+            return Patch(a, b, u0, u1, v0, v1, out rho, about);
         }
 
         // The net cut to [s0, s1] of its patch's [0, 1] along one direction (de Casteljau, twice); past [0, 1] for a first or

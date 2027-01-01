@@ -383,6 +383,27 @@ internal static class BernsteinForm
         {
             int vw = Vector<double>.Count;
             var vr = new Vector<double>(r);
+            // Four vectors side by side (decision 4112): each waits on its own last step alone, so the four take little
+            // longer than one, and each value's arithmetic is the same as by itself, so its bits are
+            for (; c <= width - 4 * vw; c += 4 * vw)
+            {
+                int at = first + c;
+                ReadOnlySpan<double> pole = scaledPoles.Slice(at, 4 * vw);
+                Vector<double> s0 = new(pole), s1 = new(pole[vw..]), s2 = new(pole[(2 * vw)..]), s3 = new(pole[(3 * vw)..]);
+                for (int i = 1; i <= m; i++)
+                {
+                    at += step;
+                    pole = scaledPoles.Slice(at, 4 * vw);
+                    s0 = s0 * vr + new Vector<double>(pole);
+                    s1 = s1 * vr + new Vector<double>(pole[vw..]);
+                    s2 = s2 * vr + new Vector<double>(pole[(2 * vw)..]);
+                    s3 = s3 * vr + new Vector<double>(pole[(3 * vw)..]);
+                }
+                (s0 * scale).CopyTo(result.Slice(c, vw));
+                (s1 * scale).CopyTo(result.Slice(c + vw, vw));
+                (s2 * scale).CopyTo(result.Slice(c + 2 * vw, vw));
+                (s3 * scale).CopyTo(result.Slice(c + 3 * vw, vw));
+            }
             for (; c <= width - vw; c += vw)
             {
                 int at = first + c;

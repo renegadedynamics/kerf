@@ -103,7 +103,19 @@ public class PrismCylinderCutTests
         Assert.True(cut.Value.IsValid);
         Assert.True(common.Value.IsValid);
         Assert.DoesNotContain(cut.Diagnostics, d => d.Severity == Severity.Warning);
-        Assert.DoesNotContain(common.Diagnostics, d => d.Severity == Severity.Warning);
+        if (s < 0.01)
+        {
+            // The section is walked to 5e-6 whatever the size, and here the common part is only 0.001 across: its edges truly lie up to 3.5e-6 off its
+            // faces, 0.35% of its size, which it says (kerf.tolerance-grown, kernel decision 3796). The cut part is 0.05 long, and needn't
+            var said = Assert.Single(common.Diagnostics, d => d.Severity == Severity.Warning);
+            Assert.Equal("kerf.tolerance-grown", said.Code.Value);
+            double size = common.Value.Bounds().Value is var box ? box.Minimum.DistanceTo(box.Maximum) : 0;
+            Assert.True(common.Value.Verify().Value.Edges.Max(e => e.Distance.Value) > 1e-3 * size, "the edges are nearer than is said");
+        }
+        else
+        {
+            Assert.DoesNotContain(common.Diagnostics, d => d.Severity == Severity.Warning);
+        }
         Assert.Equal(faces, cut.Value.Faces().Count);
 
         // The common part is measured by itself; what the cut lost is a difference of two volumes of the whole prism, good

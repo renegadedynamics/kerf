@@ -637,6 +637,8 @@ internal partial class PrmPrmIntersection
                 } //-- Boucle sur Les Tangent Zones
             }
 
+            // Kerf (decision 3778): each line that ends on a seam goes on from the seam's other side
+            WalkAcrossSeams(surf1, d1, surf2, d2, tolTangency, epsilon, deflection, increment);
             return;
         } // if((NbU1*NbV1<=Limit && NbV2*NbU2<=Limit)) {
 

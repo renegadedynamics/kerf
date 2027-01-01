@@ -1574,6 +1574,12 @@ internal partial class FilletBuilderBase
             }
         }
 
+        // Kerf (decision 3937): asked only whether the fillet needs a plate
+        if (StopAtPlates)
+        {
+            throw new FailureException("the corner would be filled with a plate");
+        }
+
         // declaration for plate
         // GeomPlate_BuildPlateSurface PSurf(3,10,3,tol2d,tolesp,angular);
         //

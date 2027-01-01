@@ -298,6 +298,45 @@ public class ShapeFix_RepairsOfSolidsTests
         }
     }
 
+    [Theory]
+    [InlineData(0.01)]
+    [InlineData(0.5)]
+    [InlineData(5)]
+    public void FixSelfIntersection_ALoopOnAPlacedFace_IsCutAsOnTheFaceAsDrawn(double theLoopSize)
+    {
+        // Decision 3832: whether the 3D curve loops too was told from the surface's points in the face's own frame against
+        // the edge's in the world's
+        (Wire aW, Face aF, _) = WireWithALoop(theLoopSize);
+        var aPlace = Placement.Translation(300, -200, 100);
+        List<double> Ranges(Wire theWire, Face theFace)
+        {
+            var sfw = new WireFixer(theWire, theFace, 1e-2);
+            sfw.SetMaxTolerance(10);
+            sfw.ModifyRemoveLoopMode() = 1;
+            sfw.FixSelfIntersectingEdgeMode() = 1;
+            sfw.FixIntersectingEdgesMode() = 0;
+            sfw.FixNonAdjacentIntersectingEdgesMode() = 0;
+            sfw.FixSelfIntersection();
+            var aRanges = new List<double>();
+            for (var anIt = new Iterator(sfw.Wire()); anIt.More(); anIt.Next())
+            {
+                Tool.Range(ShapeCasts.Edge(anIt.Value()), out double aFirst, out double aLast);
+                aRanges.Add(aFirst);
+                aRanges.Add(aLast);
+            }
+
+            return aRanges;
+        }
+
+        List<double> aDrawn = Ranges(TestShapes.Frozen(aW), aF);
+        List<double> aPlaced = Ranges(ShapeCasts.Wire(TestShapes.Frozen(aW).AsShape().Moved(aPlace)), ShapeCasts.Face(aF.AsShape().Moved(aPlace)));
+        Assert.Equal(aDrawn.Count, aPlaced.Count);
+        for (int i = 0; i < aDrawn.Count; i++)
+        {
+            Assert.Equal(aDrawn[i], aPlaced[i], 1e-6);
+        }
+    }
+
     private static int Wires(in Shape theS)
     {
         int aCount = 0;

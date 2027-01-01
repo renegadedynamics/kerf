@@ -852,6 +852,284 @@ internal partial class UnifySameDomain
         }
     }
 
+    // The points each edge of a wire is taken at, to tell which way it winds and what it covers
+    private const int LoopSamples = 24;
+
+    // Kerf (decision 4100): whether loops closed on the surface's parameters wind as holes, taken together: the area they bound,
+    // the face on their left, is less than nothing, so the face is the rest of the closed surface
+    private static bool AreHolesOnly(NCollection_Sequence<Shape> wires, in Face refFace)
+    {
+        double area = 0.0;
+        for (int i = 1; i <= wires.Length(); i++)
+        {
+            for (var it = new Iterator(wires[i]); it.More(); it.Next())
+            {
+                Edge edge = ShapeCasts.Edge(it.Value());
+                if (Tool.CurveOnSurface(edge, refFace, out double first, out double last) is not { } curve)
+                {
+                    return false;
+                }
+                double sign = edge.Orientation == Reversed ? -1.0 : 1.0;
+                Point2D from = curve.Value(first);
+                for (int k = 1; k <= LoopSamples; k++)
+                {
+                    Point2D to = curve.Value(first + (last - first) * k / LoopSamples);
+                    area += sign * 0.5 * (from.X * to.Y - to.X * from.Y);
+                    from = to;
+                }
+            }
+        }
+        return area <= 0.0;
+    }
+
+    // Kerf (decision 4100): the whole of a surface closed both ways less the holes, its two seams on iso-lines clear of every
+    // hole and internal edge: where the surface starts if that is clear, else in the middle of the widest gap, which only a
+    // periodic surface allows. Null where there is no such gap. The surface isn't changed; the holes' curves on it are moved by whole periods
+    // to lie between the seams.
+    private static Face? WholeWithHoles(in Face refFace, NCollection_Sequence<Shape> holes, NCollection_Sequence<Shape> internalWires,
+        double uPeriod, double vPeriod, bool uClosedByEdge, bool vClosedByEdge, double closingTolerance)
+    {
+        Surface surface = ClearRts(Tool.Surface(refFace, out Placement location))!;
+        surface.ParameterBounds(out double u0, out double u1, out double v0, out double v1);
+
+        var loops = new List<(Shape Wire, double[] Low, double[] High)>();
+        foreach (NCollection_Sequence<Shape> wires in new[] { holes, internalWires })
+        {
+            for (int i = 1; i <= wires.Length(); i++)
+            {
+                double[] low = [double.MaxValue, double.MaxValue], high = [double.MinValue, double.MinValue];
+                for (var it = new Iterator(wires[i]); it.More(); it.Next())
+                {
+                    if (Tool.CurveOnSurface(ShapeCasts.Edge(it.Value()), refFace, out double first, out double last) is not { } curve)
+                    {
+                        return null;
+                    }
+                    Point2D before = curve.Value(first);
+                    for (int k = 0; k <= LoopSamples; k++)
+                    {
+                        Point2D point = curve.Value(first + (last - first) * k / LoopSamples);
+                        // what the curve can reach past its points: a quarter of a step either way
+                        double du = 0.25 * Math.Abs(point.X - before.X), dv = 0.25 * Math.Abs(point.Y - before.Y);
+                        low[0] = Math.Min(low[0], Math.Min(point.X, before.X) - du);
+                        high[0] = Math.Max(high[0], Math.Max(point.X, before.X) + du);
+                        low[1] = Math.Min(low[1], Math.Min(point.Y, before.Y) - dv);
+                        high[1] = Math.Max(high[1], Math.Max(point.Y, before.Y) + dv);
+                        before = point;
+                    }
+                }
+                loops.Add((wires[i], low, high));
+            }
+        }
+
+        if (SeamClearOf(loops.ConvertAll(l => (l.Low[0], l.High[0])), u0, uPeriod, surface.IsUPeriodic) is not { } uSeam
+            || SeamClearOf(loops.ConvertAll(l => (l.Low[1], l.High[1])), v0, vPeriod, surface.IsVPeriodic) is not { } vSeam)
+        {
+            return null;
+        }
+
+        var bb = new BrepBuilder();
+        Face whole = surface.IsUPeriodic && surface.IsVPeriodic
+            ? WholeBetweenSeams(surface, uSeam, uPeriod, vSeam, vPeriod)
+            : uClosedByEdge || vClosedByEdge
+                ? new global::Kerf.Engine.Construction.Library.LibraryMakeFace(surface, global::Kerf.Engine.Foundation.Precision.Confusion(), uClosedByEdge, vClosedByEdge, closingTolerance).InternalFace()
+                : new global::Kerf.Engine.Construction.Api.MakeFace(surface, global::Kerf.Engine.Foundation.Precision.Confusion()).InternalFace();
+        whole.Move(location);
+        whole.Orient(Forward);
+
+        var moved = new HashSet<Shape>(ShapeHasher.Instance);
+        foreach ((Shape wire, double[] low, double[] high) in loops)
+        {
+            double du = -uPeriod * Math.Floor((0.5 * (low[0] + high[0]) - uSeam) / uPeriod);
+            double dv = -vPeriod * Math.Floor((0.5 * (low[1] + high[1]) - vSeam) / vPeriod);
+            for (var it = new Iterator(wire); it.More(); it.Next())
+            {
+                Edge edge = ShapeCasts.Edge(it.Value());
+                if (!moved.Add(edge))
+                {
+                    continue;
+                }
+                Curve2D curve = Tool.CurveOnSurface(edge, refFace, out double first, out double last)!;
+                if (du != 0.0 || dv != 0.0)
+                {
+                    curve = (Curve2D)curve.Copy();
+                    curve.Translate(new Vector2D(du, dv));
+                }
+                bb.UpdateEdge(edge, curve, whole, 0.0);
+                bb.Range(edge, whole, first, last);
+            }
+            bb.Add(whole, wire);
+        }
+        return whole;
+    }
+
+    // Kerf (decision 4101): a face whose seams lie elsewhere than where its periodic surface starts keeps its other loops between
+    // them. ShapeFix_Wire::FixShifted, which fixes each loop alone, centres it on the surface's own range: a hole moved so lay a period
+    // away from the bound it is in
+    private static void PutHolesBetweenSeams(in Face face)
+    {
+        if (ClearRts(Tool.Surface(face)) is not { } surface || !(surface.IsUPeriodic || surface.IsVPeriodic))
+        {
+            return;
+        }
+        Face forward = ShapeCasts.Face(face.Oriented(Forward));
+        var others = new List<Shape>();
+        double[]? low = null, high = null;
+        for (var it = new Iterator(forward, false); it.More(); it.Next())
+        {
+            if (it.Value().Type != ShapeKind.Wire)
+            {
+                continue;
+            }
+            bool hasSeam = false;
+            for (var edges = new Iterator(it.Value()); edges.More() && !hasSeam; edges.Next())
+            {
+                hasSeam = Tool.IsClosed(ShapeCasts.Edge(edges.Value()), forward);
+            }
+            if (!hasSeam)
+            {
+                others.Add(it.Value());
+            }
+            else if (low is not null || !Range(it.Value(), out low, out high))
+            {
+                return; // two such bounds: which one a loop is in isn't told by a range
+            }
+        }
+        if (low is null || others.Count == 0)
+        {
+            return;
+        }
+
+        var bb = new BrepBuilder();
+        foreach (Shape wire in others)
+        {
+            if (!Range(wire, out double[] from, out double[] to))
+            {
+                continue;
+            }
+            double Move(int k, double period)
+            {
+                double centre = 0.5 * (from[k] + to[k]);
+                return centre >= low[k] && centre <= high![k] ? 0.0 : -period * Math.Floor((centre - low[k]) / period);
+            }
+            double du = surface.IsUPeriodic ? Move(0, surface.UPeriod) : 0.0, dv = surface.IsVPeriodic ? Move(1, surface.VPeriod) : 0.0;
+            if (du == 0.0 && dv == 0.0)
+            {
+                continue;
+            }
+            var moved = new HashSet<Shape>(ShapeHasher.Instance);
+            for (var it = new Iterator(wire); it.More(); it.Next())
+            {
+                Edge edge = ShapeCasts.Edge(it.Value());
+                if (moved.Add(edge))
+                {
+                    var curve = (Curve2D)Tool.CurveOnSurface(edge, forward, out double first, out double last)!.Copy();
+                    curve.Translate(new Vector2D(du, dv));
+                    bb.UpdateEdge(edge, curve, forward, 0.0);
+                    bb.Range(edge, forward, first, last);
+                }
+            }
+        }
+
+        bool Range(Shape wire, out double[] first, out double[] last)
+        {
+            first = [double.MaxValue, double.MaxValue];
+            last = [double.MinValue, double.MinValue];
+            for (var it = new Iterator(wire); it.More(); it.Next())
+            {
+                if (Tool.CurveOnSurface(ShapeCasts.Edge(it.Value()), forward, out double f, out double l) is not { } curve)
+                {
+                    return false;
+                }
+                for (int k = 0; k <= 8; k++)
+                {
+                    Point2D point = curve.Value(f + (l - f) * k / 8);
+                    first[0] = Math.Min(first[0], point.X);
+                    last[0] = Math.Max(last[0], point.X);
+                    first[1] = Math.Min(first[1], point.Y);
+                    last[1] = Math.Max(last[1], point.Y);
+                }
+            }
+            return true;
+        }
+    }
+
+    // An iso-line's parameter clear of the ranges by a thousandth of the period, or by half the widest gap's; null for none
+    private static double? SeamClearOf(List<(double Low, double High)> ranges, double start, double period, bool isPeriodic)
+    {
+        double clear = 1e-3 * period;
+        // each range as it lies from the start on, by whole periods
+        var taken = new List<(double From, double To)>();
+        foreach ((double low, double high) in ranges)
+        {
+            double from = low - period * Math.Floor((low - start) / period);
+            if (high - low >= period)
+            {
+                return null;
+            }
+            taken.Add((from, from + high - low));
+        }
+        if (taken.TrueForAll(r => r.From >= start + clear && r.To <= start + period - clear))
+        {
+            return start;
+        }
+        if (!isPeriodic)
+        {
+            return null;
+        }
+        taken.Sort();
+        // a range that runs on past the period covers the start too
+        double reach = Math.Max(taken[0].To, taken.Max(r => r.To) - period), best = 0.0, at = 0.0;
+        for (int i = 1; i <= taken.Count; i++)
+        {
+            double next = i < taken.Count ? taken[i].From : taken[0].From + period;
+            if (next - reach > best)
+            {
+                best = next - reach;
+                at = 0.5 * (reach + next);
+            }
+            reach = Math.Max(reach, i < taken.Count ? taken[i].To : next);
+        }
+        return best > 1e-6 * period ? at - period * Math.Floor((at - start) / period) : null;
+    }
+
+    // The face of the whole of a surface periodic both ways, its seams along the iso-lines given
+    private static Face WholeBetweenSeams(Surface surface, double u, double uPeriod, double v, double vPeriod)
+    {
+        double confusion = global::Kerf.Engine.Foundation.Precision.Confusion();
+        var bb = new BrepBuilder();
+        var face = new Face();
+        bb.MakeFace(ref face, surface, new Placement(), confusion);
+        var corner = new Vertex();
+        bb.MakeVertex(ref corner, surface.Value(u, v), confusion);
+        Edge Seam(Curve3D curve, double first, double last, Curve2D forward, Curve2D reversed)
+        {
+            var edge = new Edge();
+            bb.MakeEdge(ref edge, curve, confusion);
+            bb.Add(edge, corner.Oriented(Forward));
+            bb.Add(edge, corner.Oriented(Reversed));
+            bb.Range(edge, first, last);
+            bb.UpdateEdge(edge, forward, reversed, face, confusion);
+            bb.Range(edge, face, first, last);
+            edge.Closed(true);
+            return edge;
+        }
+        var alongV = new Direction2D(0.0, 1.0);
+        var alongU = new Direction2D(1.0, 0.0);
+        Edge atU = Seam(surface.UIsoCurve(u), v, v + vPeriod, new LineCurve2D(new Line2D(new Point2D(u + uPeriod, 0.0), alongV)),
+                        new LineCurve2D(new Line2D(new Point2D(u, 0.0), alongV)));
+        Edge atV = Seam(surface.VIsoCurve(v), u, u + uPeriod, new LineCurve2D(new Line2D(new Point2D(0.0, v), alongU)),
+                        new LineCurve2D(new Line2D(new Point2D(0.0, v + vPeriod), alongU)));
+        var wire = new Wire();
+        bb.MakeWire(ref wire);
+        bb.Add(wire, atV.Oriented(Forward));
+        bb.Add(wire, atU.Oriented(Forward));
+        bb.Add(wire, atV.Oriented(Reversed));
+        bb.Add(wire, atU.Oriented(Reversed));
+        wire.Closed(true);
+        bb.Add(face, wire);
+        return face;
+    }
+
     private static readonly double[] SameSurfCoefs = [0.3399811, 0.7745966];
 
     private static bool SameSurf(Surface s1, Surface s2)

@@ -115,8 +115,8 @@ public class SplineHullTests(ITestOutputHelper output)
         return new MakeEdge(new BezierCurve3D(poles, weights)).Edge();
     }
 
-    // The nearest of many points along the edge's range to a point, or to the line through it along a direction
-    private static double Nearest(in Edge edge, in Point3D origin, Direction3D? along)
+    // The nearest of many points along the edge's range to a point, or to the line through it along a direction, or to a stretch of it
+    private static double Nearest(in Edge edge, in Point3D origin, Direction3D? along, (double From, double To)? stretch = null)
     {
         Curve3D curve = Tool.Curve(edge, out Placement placement, out double from, out double to)!;
         double nearest = double.MaxValue;
@@ -127,7 +127,8 @@ public class SplineHullTests(ITestOutputHelper output)
             var offset = new Vector3D(origin, p);
             if (along is { } d)
             {
-                offset -= new Vector3D(d) * offset.Dot(new Vector3D(d));
+                double t = offset.Dot(new Vector3D(d));
+                offset -= new Vector3D(d) * (stretch is { } s ? Math.Clamp(t, s.From, s.To) : t);
             }
             nearest = Math.Min(nearest, offset.Magnitude);
         }
@@ -176,5 +177,70 @@ public class SplineHullTests(ITestOutputHelper output)
         }
         output.WriteLine($"{asked} asked: kept away {SplineHull.s_keptAway} ({SplineHull.s_halvedAway} spans halved), extrema asked {SplineHull.s_extremaAsked}");
         Assert.True(SplineHull.s_halvedAway > 100, $"{SplineHull.s_halvedAway} spans halved");
+    }
+
+    // Asked of a stretch of a line, an edge is kept away only where no point of it is within the distance of the stretch, and
+    // some beside the line past the stretch's ends are, which asked of the whole line aren't (decision 4093)
+    [Fact]
+    public void An_edge_beside_the_line_past_the_ends_of_the_stretch_asked_of_is_kept_away()
+    {
+        List<Edge> edges = [.. Crossed().AllEdges().Where(static e => Tool.Curve(e, out _, out _) is BSplineCurve3D or BezierCurve3D), Rational(), Bezier()];
+        Direction3D[] directions = [Direction3D.UnitX, Direction3D.UnitZ, new Direction3D(1, 2, -1), new Direction3D(-3, 1, 2)];
+        int past = 0;
+        foreach (Edge edge in edges)
+        {
+            Curve3D curve = Tool.Curve(edge, out Placement placement, out double first, out double last)!;
+            foreach (double part in new[] { 0, 0.3, 0.77, 1 })
+            {
+                Point3D on = curve.Evaluate(first + ((last - first) * part)).Transformed(placement.Transform);
+                foreach (Direction3D along in directions)
+                {
+                    foreach (double off in new[] { 0, 2.5 })
+                    {
+                        // Lines through a point of the edge, or past it, from 6 before it
+                        Point3D origin = on.Translated((new Vector3D(along) * -6) + (new Vector3D(0.3, -0.5, 0.8) * off));
+                        foreach ((double From, double To) stretch in new[] { (0.0, 3.0), (0.0, 5.99), (0.0, 6.0), (0.0, 12.0), (-20.0, -5.0), (7.0, 30.0) })
+                        {
+                            foreach (double distance in new[] { 1e-7, 0.05, 0.4 })
+                            {
+                                bool away = SplineHull.KeepsAway(edge, distance, origin, along, stretch);
+                                if (away)
+                                {
+                                    double nearest = Nearest(edge, origin, along, stretch);
+                                    Assert.True(nearest > distance, $"kept away at {nearest} for {distance}");
+                                }
+                                bool line = SplineHull.KeepsAway(edge, distance, origin, along);
+                                Assert.True(away || !line, "kept away from the line but not from a stretch of it");
+                                past += away && !line ? 1 : 0;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        output.WriteLine($"{past} kept away for the stretch alone");
+        Assert.True(past > 100, $"{past} kept away for the stretch alone");
+    }
+
+    // A file's edge may end a few units in the last place past its spline's last knot (bug30395_s1): it is halved all the same,
+    // and not one that ends well past it (decision 3805)
+    [Theory]
+    [InlineData(4e-16, true)]
+    [InlineData(1e-6, false)]
+    public void An_edge_that_ends_a_rounding_past_its_spline_is_halved_too(double past, bool away)
+    {
+        // an arch whose poles' box holds the point below it, and whose curve keeps 0.5 away
+        var arch = new BSplineCurve3D([new Point3D(0, 0, 0), new Point3D(0, 0, 4), new Point3D(4, 0, 4), new Point3D(4, 0, 0)], [0, 1], [4, 4], 3);
+        var edge = new Edge();
+        var builder = new BrepBuilder();
+        builder.MakeEdge(ref edge, arch, 1e-7);
+        builder.Range(edge, -past, 1 + past);
+        var point = new Point3D(2, 0, 2.5);
+        Assert.True(Nearest(edge, point, null) > 0.4);
+        Assert.Equal(away, SplineHull.KeepsAway(edge, 1e-7, point, null));
+        Assert.Equal(away, SplineHull.KeepsAway(edge, 1e-7, point, Direction3D.UnitY));
+        // and never where the curve is
+        Assert.False(SplineHull.KeepsAway(edge, 1e-7, new Point3D(4, 0, 0), null));
+        Assert.False(SplineHull.KeepsAway(edge, 1e-7, new Point3D(2, 0, 3), null));
     }
 }

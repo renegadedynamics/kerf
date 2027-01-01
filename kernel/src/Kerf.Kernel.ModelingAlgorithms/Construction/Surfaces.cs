@@ -371,7 +371,12 @@ public static partial class Surfaces
     /// the curves to shared parameters and interpolates them exactly; a closed family gives a surface closed that way.
     /// Polynomial curves give a polynomial surface at their degree (decision 3526: native OCCT gives a rational one of
     /// three times the degree, the same surface with about nine times the poles); a rational curve in either family gives a
-    /// rational surface of up to three times the curves' degree.
+    /// rational surface of up to three times the curves' degree. Where curves cross the others at different fractions of
+    /// their lengths, native OCCT's surface has a crease between them at each inner crossing: past 0.003 degrees this one is
+    /// smooth instead, just as exactly through its curves, at twice the degree (decision 3981), unless it would take over
+    /// four times the poles, bend much more sharply or fold, or a family is closed: then it is OCCT's, creased. Any crease
+    /// past 0.003 degrees left between the curves, those where arcs of 150 degrees or more join among them, is the warning
+    /// <see cref="ConstructionDiagnostics.GordonCreased"/>, with the reason.
     /// </summary>
     /// <remarks>
     /// Nothing here checks what a caller would want checked (decision 3529): where a profile meets a guide twice the
@@ -391,7 +396,8 @@ public static partial class Surfaces
     /// <param name="tolerance">The distance within which a profile and a guide are taken to meet, positive and finite.</param>
     /// <param name="allowApproximate">Where the exact construction fails (mixed rational curves past the highest degree),
     /// fit an approximate surface instead of failing; <see cref="GordonSurface.IsApproximate"/> says so.</param>
-    /// <returns>The surface and where the curves lie on it, or <see cref="ConstructionDiagnostics.GordonFailed"/>.</returns>
+    /// <returns>The surface and where the curves lie on it, or <see cref="ConstructionDiagnostics.GordonFailed"/>.
+    /// A crease left between the curves is a warning, <see cref="ConstructionDiagnostics.GordonCreased"/>.</returns>
     /// <exception cref="ArgumentException">Fewer than two profiles or guides, a null curve, or a tolerance that isn't
     /// positive and finite.</exception>
     public static Result<GordonSurface> Gordon(IReadOnlyList<Curve3D> profiles, IReadOnlyList<Curve3D> guides, double tolerance,
@@ -429,7 +435,12 @@ public static partial class Surfaces
     {
         try
         {
-            var gordon = new Engine.Construction.Surfaces.Gordon();
+            var gordon = new Engine.Construction.Surfaces.Gordon
+            {
+                Law = Engine.Construction.Surfaces.GordonSmoothing.Asked.Value ?? Engine.Construction.Surfaces.GordonLaw.Quadratic,
+                MeasuresCreases = true,
+                IsProvedUnfolded = IsProvedAndKept,
+            };
             gordon.Init(profileArray, guideArray, tolerance);
             gordon.SetApproximationMode(allowApproximate ? Engine.Construction.Surfaces.Gordon.ApproximationMode.AllowApproximateFallback
                                                          : Engine.Construction.Surfaces.Gordon.ApproximationMode.ExactOnly);
@@ -448,25 +459,56 @@ public static partial class Surfaces
                     .WithValue("stage", (int)report.FailedStage).WithValue("status", (int)report.Status)
                     .WithValue("approximate", !allowApproximate && approximable ? 1 : 0));
             }
-            BSplineSurface surface = gordon.Surface();
-            // The surface from its prepared curves, plus the prepared curves from those given where they were rebuilt
-            double deviation = Math.Max(Math.Max(report.MaxProfileDeviation, report.MaxGuideDeviation), report.MaxApproximationDeviation)
-                               + report.MaxReparametrizationDeviation;
-            // Measured (decision 3483): every knot span of the curve and of the surface along it, every peak refined; raised
-            // by its rounding, of the surface's poles' magnitude (decision 3515)
-            var poles = surface.ControlPoints;
-            double scale = 0;
-            for (int i = 0; i < poles.RowCount; i++)
-                for (int j = 0; j < poles.ColumnCount; j++)
-                    scale = Math.Max(scale, Math.Max(Math.Abs(poles[i, j].X), Math.Max(Math.Abs(poles[i, j].Y), Math.Abs(poles[i, j].Z))));
-            return new GordonSurface(surface, report.IsApproximate, report.MaxContactGap,
-                                     [.. gordon.ProfileParameters()], [.. gordon.GuideParameters()], Figure.Measured(deviation, scale));
+            var made = Said(gordon.Surface(), report, gordon.ProfileParameters(), gordon.GuideParameters(), gordon.Left, null);
+            // Not kept failing where the caller's cancellation stopped the measure of its crease
+            return gordon.Replaced is not { } replaced ? made
+                : Result<GordonSurface>.Success(made.Value with { Replaced = new Lazy<Result<GordonSurface>>(() =>
+                {
+                    var was = replaced();
+                    return Said(was.Surface, was.Report, was.ProfileParameters, was.GuideParameters, was.Left, "the smooth surface made in its place failed a check of the caller's");
+                }, LazyThreadSafetyMode.PublicationOnly) }, made.Diagnostics);
         }
         catch (Exception caught) when (Engine.Foundation.Refusal.IsFailure(caught))
         {
             return Result<GordonSurface>.Failure(Diagnostic.Error(ConstructionDiagnostics.GordonFailed,
                 $"The Gordon surface couldn't be built: {caught.Message}").WithValue("stage", 0).WithValue("status", 0).WithValue("approximate", 0));
         }
+    }
+
+    // The surface made, with its deviation and the warning of the crease left in it; `instead` why, where the reason can't say
+    private static Result<GordonSurface> Said(BSplineSurface surface, Engine.Construction.Surfaces.Gordon.BuildReport report, IReadOnlyList<double> profileParameters,
+                                              IReadOnlyList<double> guideParameters,
+                                              (Engine.Construction.Surfaces.GordonCreaseReason Reason, Engine.Construction.Surfaces.GordonCrease Crease)? crease, string? instead)
+    {
+        // The surface from its prepared curves, plus the prepared curves from those given where they were rebuilt
+        double deviation = Math.Max(Math.Max(report.MaxProfileDeviation, report.MaxGuideDeviation), report.MaxApproximationDeviation)
+                           + report.MaxReparametrizationDeviation;
+        // Measured (decision 3483): every knot span of the curve and of the surface along it, every peak refined; raised
+        // by its rounding, of the surface's poles' magnitude (decision 3515)
+        var poles = surface.ControlPoints;
+        double scale = 0;
+        for (int i = 0; i < poles.RowCount; i++)
+            for (int j = 0; j < poles.ColumnCount; j++)
+                scale = Math.Max(scale, Math.Max(Math.Abs(poles[i, j].X), Math.Max(Math.Abs(poles[i, j].Y), Math.Abs(poles[i, j].Z))));
+        var made = new GordonSurface(surface, report.IsApproximate, report.MaxContactGap,
+                                 [.. profileParameters], [.. guideParameters], Figure.Measured(deviation, scale));
+        if (crease is not { } left)
+            return made;
+        string why = left.Reason switch
+        {
+            Engine.Construction.Surfaces.GordonCreaseReason.TooLarge => "the smooth surface that would take its place would take over four times its poles",
+            Engine.Construction.Surfaces.GordonCreaseReason.Fairer => "the smooth surface that would take its place bends much more sharply than it, or folds",
+            Engine.Construction.Surfaces.GordonCreaseReason.Unbuilt => instead ?? "the smooth surface that would take its place couldn't be made",
+            Engine.Construction.Surfaces.GordonCreaseReason.Pieces => "curves made in pieces, as arcs of 150 degrees or more are, join there",
+            Engine.Construction.Surfaces.GordonCreaseReason.Corner => "a curve given turns a corner on the same line, and the surface turns there by more than the corner does",
+            _ => "the surface is closed, and a closed one isn't smoothed",
+        };
+        double degrees = left.Crease.Angle * 180 / Math.PI;
+        var at = left.Crease.Point;
+        return Result<GordonSurface>.Success(made, [Diagnostic.Warning(ConstructionDiagnostics.GordonCreased, string.Create(CultureInfo.InvariantCulture,
+                $"The Gordon surface has a crease of {degrees:G3} degrees between its curves, at its largest near {LocalFrame.Said(at, "G6")}: {why}. An offset of it will be refused."))
+            .WithValue("reason", (int)left.Reason).WithValue("angle", degrees).WithValue(left.Crease.IsConstantU ? "u" : "v", left.Crease.Line)
+            .WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z)]);
     }
 
     // The farthest of a side's midpoint and ends from an edge's curve (which of the face's edges runs along the side)
@@ -506,7 +548,18 @@ public static partial class Surfaces
 /// the largest found, not a proved bound: <see cref="FigureBasis.Measured"/> (decision 3483).</param>
 public sealed record GordonSurface(BSplineSurface Surface, bool IsApproximate, double ContactGap,
                                    ImmutableArray<double> ProfileParameters, ImmutableArray<double> GuideParameters,
-                                   Figure Deviation);
+                                   Figure Deviation)
+{
+    internal Lazy<Result<GordonSurface>>? Replaced { get; init; }
+
+    /// <summary>
+    /// Where this surface was made smooth in the place of one creased between its curves (decision 3981), the creased one,
+    /// as native OCCT makes it, with its warning (<see cref="ConstructionDiagnostics.GordonCreased"/>, reason 3); else null.
+    /// It is made already, only its crease measured when first asked for: for a caller with checks of its own that the smooth
+    /// one fails (decision 3990). Provisional in 0.14: it may change.
+    /// </summary>
+    public Result<GordonSurface>? Creased() => Replaced?.Value;
+}
 
 /// <summary>
 /// How far an edge's curve on a face strays from its 3D curve, and the angle between two faces along an edge: the

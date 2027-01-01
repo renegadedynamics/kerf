@@ -135,6 +135,13 @@ public class Text : BaseSketchObject
         if (textAlign.V is not (Kerf.Fonts.TextAlign.Bottom or Kerf.Fonts.TextAlign.Center or Kerf.Fonts.TextAlign.Top or Kerf.Fonts.TextAlign.TopFirstLine))
             throw new LayerArgumentException($"Vertical TextAlign must be Bottom, Center, Top, or TopFirstLine. Got {textAlign.V}", nameof(ModelTextOptions.VerticalAlignment));
 
+        // Past an end by no more than rounding, it is the end
+        if (positionOnPath is < 0 and >= -Checks.Hair or > 1 and <= 1 + Checks.Hair)
+            positionOnPath = Math.Round(positionOnPath);
+        if (path is not null && !(positionOnPath >= 0 && positionOnPath <= 1))
+            throw new LayerArgumentOutOfRangeException(nameof(ModelTextOptions.PositionOnPath), positionOnPath,
+                $"A text's position on its path must be from 0, the path's start, to 1, its end; it was {Formatting.Number(positionOnPath)}.");
+
         var (resolved, entryPath) = Resolve(font, fontPath, style);
         bool slanted = style is FontStyle.Italic or FontStyle.BoldItalic && resolved.Style is not (FontStyle.Italic or FontStyle.BoldItalic);
         bool singleStroke = IsSingleStroke(resolved);
@@ -151,7 +158,10 @@ public class Text : BaseSketchObject
         if (align is { } a)
             text = text.Moved(Placement.Translation(text.BoxWithWarnings().AlignmentOffset(TwoAxes(a))));
         if (path is not null)
+        {
+            WarnOffPath(text.Children, path, positionOnPath);
             text = TopoUtil.MakeCompoundOf([.. text.Children.Select(glyph => OnPath(glyph, path, positionOnPath))]);
+        }
         if (singleStroke)
             text = Outlined(text, width);
         return new Made(text, resolved.FamilyName, entryPath, width);
@@ -200,6 +210,35 @@ public class Text : BaseSketchObject
     private static bool IsSingleStroke(Kerf.Fonts.Font font) =>
         font.FamilyName.StartsWith("olf ", StringComparison.OrdinalIgnoreCase)
         || font.FamilyName.Contains("SingleLine", StringComparison.OrdinalIgnoreCase);
+
+    // A letter whose middle lies past an end of an open path is set on the path's tangent there, off it: said (decision 3762)
+    private static void WarnOffPath(IEnumerable<Shape> glyphs, IShape1D path, double position)
+    {
+        if (TopoUtil.AsWire(path).IsClosed)
+            return;
+        var length = path.Length;
+        double before = 0, after = 0;
+        int off = 0, all = 0;
+        foreach (var glyph in glyphs)
+        {
+            var box = glyph.BoxWithWarnings();
+            var along = position * length + (box.Minimum.X + box.Maximum.X) / 2;
+            all++;
+            if (along >= -Constants.Tolerance && along <= length + Constants.Tolerance)
+                continue;
+            off++;
+            (before, after) = (Math.Max(before, -along), Math.Max(after, along - length));
+        }
+        if (off == 0)
+            return;
+        var past = new List<string>();
+        if (before > 0)
+            past.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{before:G4} before its start"));
+        if (after > 0)
+            past.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{after:G4} after its end"));
+        WarningLog.Raise(ModelingDiagnostics.TextFailed,
+            $"{off} of the text's {all} letters lie off its path, the furthest {string.Join(" and ", past)}: it runs on straight there. Give another PositionOnPath or HorizontalAlignment (Center, the default, puts half the text before the position), a smaller text or a longer path.");
+    }
 
     // build123d's position_glyph: the glyph's bottom centre to the path at the start plus its distance along the text,
     // turned to the path's tangent there
@@ -279,7 +318,11 @@ public sealed record ModelTextOptions
     /// where it is now, turned by <see cref="Rotation"/> and moved with the text.</summary>
     public IShape1D? Path { get; init; }
 
-    /// <summary>Where along <see cref="Path"/> the text starts, 0 to 1.</summary>
+    /// <summary>
+    /// Where along <see cref="Path"/> the text's insertion point is, 0 to 1: its start with
+    /// <see cref="HorizontalAlignment"/> Left, its middle with Center. Letters past either end of an open path run on
+    /// straight, with a warning (<see cref="ModelingDiagnostics.TextFailed"/>).
+    /// </summary>
     public double PositionOnPath { get; init; }
 
     /// <summary>The width of a single-stroke font's strokes; null for 4% of the size.</summary>

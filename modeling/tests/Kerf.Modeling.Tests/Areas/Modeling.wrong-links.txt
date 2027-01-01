@@ -1,0 +1,191 @@
+# Today's links in Kerf.Modeling that go against the order of its areas, one "User -> Used" a line. This list only gets shorter:
+# don't add to it, and delete a line once its link is gone (the test says so). See kernel/docs/areas.md.
+
+# Errors -> Shapes
+Failures -> Curve
+Failures -> ModelShape
+Failures -> Part
+Failures -> Sketch
+Failures -> TopoUtil
+
+# Errors -> Assurance
+Failures -> IReported
+Failures -> ShapeAssurance
+Failures -> WarningHistory
+Failures -> WarningLog
+
+# Errors -> Lofts
+Failures -> LoftedPart
+
+# Geometry -> Shapes
+AxisExtensions -> ShapeExtensions
+AxisExtensions -> ShapeList
+FrameExtensions -> FaceExtensions
+FrameExtensions -> ShapeExtensions
+FrameExtensions -> ShapeList
+FrameExtensions -> ShapeTransforms
+FrameExtensions -> TopoUtil
+PlacementExtensions -> ShapeExtensions
+PlacementExtensions -> ShapeList
+PointExtensions -> ShapeExtensions
+PointExtensions -> ShapeList
+
+# Geometry -> Objects
+AxisExtensions -> CurveExtent
+FrameExtensions -> CurveExtent
+PlacementExtensions -> CurveExtent
+PointExtensions -> CurveExtent
+
+# Geometry -> Assurance
+BoundingBoxExtensions -> ToleranceSizes
+FrameExtensions -> ToleranceSizes
+PointExtensions -> ToleranceSizes
+
+# Numerics -> Shapes
+ConvexHullOfEdges -> ConvexHull2D
+ConvexHullOfEdges -> EdgeExtensions
+ConvexHullOfEdges -> Shape1DExtensions
+ConvexHullOfEdges -> ShapeBuilders
+ConvexHullOfEdges -> ShapeExtensions
+ConvexHullOfEdges -> WireExtensions
+StoppedTangent -> Shape1DExtensions
+
+# History -> Shapes
+Lineage -> TopoUtil
+ModelHistory -> Shape1DExtensions
+ModelHistory -> ShapeExtensions
+ModelHistory -> ShapeList
+ModelHistory -> TopoUtil
+TagTable -> ShapeExtensions
+TagTable -> TopoUtil
+
+# History -> Objects
+TagTable -> ReferencePoints
+
+# Selection -> Shapes
+Selector -> Measures
+Selector -> ModelShape
+Selector -> ShapeExtensions
+Selector -> ShapeGroups
+Selector -> ShapeList
+Selector -> ShapeSelection
+Selector -> TopoUtil
+
+# Shapes -> Objects
+Assembly -> CurveExtent
+Curve -> BaseEdgeObject
+Curve -> BaseWireObject
+CurveJoiner -> BaseEdgeObject
+CurveJoiner -> Spline
+CurveJoiner -> SplineBuilder
+CurveJoiner -> SplinePoint
+CurveJoiner -> SplineTangent
+EdgeExtensions -> CurveExtent
+FaceExtensions -> CurveExtent
+ModelShape -> ReferencePoints
+Shape2DExtensions -> CurveExtent
+ShapeAlgebra -> CurveExtent
+ShapeExtensions -> CurveExtent
+Tangent -> BaseEdgeObject
+
+# Shapes -> Assurance
+Assembly -> ToleranceSizes
+Chamfers2D -> WarningLog
+EdgeExtensions -> ToleranceSizes
+FaceExtensions -> ToleranceSizes
+ModelShape -> AssuranceAudit
+ModelShape -> AssuranceStatements
+ModelShape -> Assured
+ModelShape -> ShapeAssurance
+ModelShape -> WarningHistory
+ModelShape -> WarningLog
+ModelShapeOperations -> ShapeAssurance
+ModelShapeTransforms -> Assured
+ModelShapeTransforms -> ShapeAssurance
+Shape1DExtensions -> ToleranceSizes
+Shape1DExtensions -> WarningLog
+Shape3DExtensions -> AppliedTolerance
+Shape3DExtensions -> ModelingTolerances
+Shape3DExtensions -> ToleranceRule
+Shape3DExtensions -> ToleranceSizes
+Shape3DExtensions -> WarningLog
+ShapeAlgebra -> WarningLog
+ShapeBuilders -> WarningLog
+ShapeExtensions -> ToleranceSizes
+ShapeExtensions -> WarningLog
+ShapeSelection -> ToleranceSizes
+ShapeTransforms -> AppliedTolerance
+ShapeTransforms -> ModelingTolerances
+ShapeTransforms -> ToleranceRule
+ShapeTransforms -> ToleranceSizes
+ShapeTransforms -> WarningLog
+SolidExtensions -> ToleranceSizes
+SolidExtensions -> WarningLog
+TopoUtil -> WarningLog
+WireExtensions -> ToleranceSizes
+WireExtensions -> WarningLog
+
+# Shapes -> Sewing
+ShapeExtensions -> SplitSide
+ShapeExtensions -> SplitSides
+ShellExtensions -> Sewing
+
+# Shapes -> Tapers
+Shape3DExtensions -> TaperHollow
+Shape3DExtensions -> TaperOutline
+SolidExtensions -> MitredOutline
+SolidExtensions -> TaperHollow
+SolidExtensions -> TaperOutline
+
+# Shapes -> Exchange
+ShapeAlgebra -> Meshes
+ShapeExtensions -> Meshes
+ShapeExtensions -> MeshNode
+ShapeExtensions -> MeshOptionsExtensions
+ShapeExtensions -> ViewerMesh
+Sketch -> Meshes
+
+# Shapes -> Fillets and shells
+Chamfers2D -> WireFillet
+Shape3DExtensions -> ShellReferee
+WireExtensions -> WireFillet
+
+# Objects -> Assurance
+Text -> WarningLog
+
+# Objects -> Operations
+Polyline -> QuietChecks
+Spline -> QuietChecks
+
+# Assurance -> Sewing
+AssuranceAudit -> Sewing
+AssuranceAudit -> SewingGaps
+
+# Assurance -> Lofts
+AssuranceOptions -> LoftedPart
+Assured -> LoftRail
+Assured -> LoftReport
+Assured -> ModelLoftOptions
+Assured -> SectionCondition
+
+# Assurance -> Surfaces
+Assured -> NetworkBuilder
+Assured -> NetworkSurfaceOptions
+Assured -> NetworkSurfaceReport
+Assured -> PatchBuilder
+Assured -> PatchEdgeReport
+Assured -> PatchOptions
+Assured -> PatchReport
+
+# Lofts -> Surfaces
+ControlledLoft -> PatchBuilder
+
+# Sweeps -> Operations
+SweepChecks -> ModelSweepOptions
+SweepThroughChecks -> ModelSweepOptions
+
+# Tapers -> Fillets and shells
+TaperHollow -> CornerRound
+
+# Operations -> Fillets and shells
+Operations -> FullRoundCircle

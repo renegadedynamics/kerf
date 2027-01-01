@@ -228,7 +228,7 @@ public class OffsetFaceLeftOutTests
     }
 
     [Fact]
-    public void An_offset_inwards_that_loses_material_it_must_keep_fails()
+    public void An_offset_inwards_that_loses_material_it_must_keep_is_made_with_round_joins()
     {
         // Shrunk by 2 the plate is 56 × 36 × 1 = 2016 from (2, 2, 2), and each hole grows to 3.6, 3 from the two edges near it,
         // so it cuts off the corner beyond it: in the plate it takes π·3.6² less two segments past those edges, each
@@ -239,15 +239,18 @@ public class OffsetFaceLeftOutTests
         Assert.True(round.IsSuccess, round.Error?.Message);
         Assert.Equal(5, round.Value.Shape.AllSolids().Length);
         Assert.Equal(1866.1044, round.Value.Shape.IntegrateVolume(Measured).Value, 1e-3);
-        // With mitred joins the engine gave a sliver of 0.44 at a corner, and every check passed it. Points 2.08 under the top
-        // face are at least that far from every face, and an offset of 2 inwards keeps them
+        // With mitred joins the engine gives a sliver of 0.44 at a corner. That is found, and round joins, which make the same solid
+        // here, are used (decision 3901)
         Result<ShapeWithHistory<Shape>> mitred = plate.ThickSolid([], -2, AsTheLayer with { Join = JoinKind.Intersection });
-        Assert.False(mitred.IsSuccess);
-        Assert.Equal(OffsetDiagnostics.FaceLeftOut, mitred.Error!.Code);
-        Assert.Contains("lacks material 2.08 in from", mitred.Error.Message, StringComparison.Ordinal);
-        Assert.EndsWith("so material an offset keeps is missing.", mitred.Error.Message, StringComparison.Ordinal);
-        Assert.True(mitred.TryGetInvalid(out ShapeWithHistory<Shape>? sliver));
-        Assert.Equal(0.4418, sliver.Shape.IntegrateVolume(Measured).Value, 1e-3);
+        Assert.True(mitred.IsSuccess, mitred.Error?.Message);
+        Assert.Equal(5, mitred.Value.Shape.AllSolids().Length);
+        Assert.Equal(1866.1044, mitred.Value.Shape.IntegrateVolume(Measured).Value, 1e-3);
+        // Such a sliver: points 2.08 under the top face are at least that far from every face, and an offset of 2 inwards keeps them
+        Shape sliver = Solid.Box(new Point3D(28, 2, 2), new Point3D(29, 3, 3)).Value.Shape;
+        Diagnostic? lost = OffsetVolumes.CheckFaces(plate, -2, JoinKind.Intersection, sliver, [], "The offset");
+        Assert.Equal(OffsetDiagnostics.FaceLeftOut, lost?.Code);
+        Assert.Contains("lacks material 2.08 in from", lost!.Message, StringComparison.Ordinal);
+        Assert.EndsWith("so material an offset keeps is missing.", lost.Message, StringComparison.Ordinal);
         // The round result checked as if mitred passes too
         Assert.Null(OffsetVolumes.CheckFaces(plate, -2, JoinKind.Intersection, round.Value.Shape, [], "The offset"));
     }
@@ -287,7 +290,7 @@ public class OffsetFaceLeftOutTests
     [Fact]
     public void What_cant_be_checked_says_so()
     {
-        // A distance no more than about 120 times the faces' tolerance leaves no segment to try; a face has no inside
+        // A distance no more than about 120 times the faces' tolerance leaves no segment to try, nor a room to look for (decision 4088); a face has no inside
         Solid box = Solid.Box(40, 30, 20).Value.Shape;
         Diagnostic? tiny = OffsetVolumes.CheckFaces(box, -1e-6, JoinKind.Arc, box, [], "The offset");
         Assert.NotNull(tiny);
@@ -295,7 +298,8 @@ public class OffsetFaceLeftOutTests
         Assert.Equal(OffsetDiagnostics.Unverified, tiny.Code);
         Assert.Equal("offset.unverified", OffsetDiagnostics.Unverified.Value);
         Assert.Equal("The offset wasn't checked for a face whose offset was left out: the distance of 1E-06 is too small beside the "
-                     + "faces' tolerance of 1E-07.", tiny.Message);
+                     + "faces' tolerance of 1E-07. The offset couldn't be checked for a small piece left out: 1E-06 is too small a distance "
+                     + "for the check to measure.", tiny.Message);
         Face top = box.AllFaces().MaxBy(f => f.CenterOfArea().Value.Z);
         Diagnostic? face = OffsetVolumes.CheckFaces(top, -1, JoinKind.Arc, box, [], "The offset");
         Assert.Equal(OffsetDiagnostics.Unverified, face!.Code);

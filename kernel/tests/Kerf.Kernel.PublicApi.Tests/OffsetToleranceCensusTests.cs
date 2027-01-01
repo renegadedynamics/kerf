@@ -58,7 +58,8 @@ public class OffsetToleranceCensusTests
     }
 
     // The prism on a closed B-spline with a corner at its seam, offset 0.3 (and its side face either way), periodic or
-    // clamped: still 0.4455 loose, a B-spline carried on as before (not decision 3145's cause), and said
+    // clamped: still 0.4455 loose, a B-spline carried on as before (not decision 3145's cause), and said. No join is made at the corner, so
+    // each is refused where it is checked (decision 3777)
     [Fact]
     public void The_seam_cornered_prisms_offsets_say_they_are_loose()
     {
@@ -66,14 +67,19 @@ public class OffsetToleranceCensusTests
         {
             Shape prism = PeriodicSeamCornerTests.FaceOf(curve).Extrude(new Vector3D(0, 0, 3)).Value.Shape;
             Face side = prism.AllFaces().Single(static f => f.ToSurface().Value.Kind != SurfaceKind.Plane);
-            foreach (Result<ShapeWithHistory<Shape>> made in new[] { prism.Offset(0.3), ((Shape)side).Offset(0.3), ((Shape)side).Offset(-0.3) })
+            OffsetOptions asMade = OffsetOptions.Default with { CheckResult = false };
+            foreach ((Shape input, double distance) in new[] { (prism, 0.3), ((Shape)side, 0.3), ((Shape)side, -0.3) })
             {
+                Diagnostic refused = Assert.Single(input.Offset(distance).Diagnostics, static d => d.Code == DiagnosticCode.InvalidResult);
+                Assert.True(refused.TryGetValue("tolerance", out double loose));
+                Result<ShapeWithHistory<Shape>> made = input.Offset(distance, asMade);
                 Assert.True(made.IsSuccess, made.Error?.Message);
                 double largest = Largest(made.Value.Shape);
                 Assert.True(largest > 1e-2, $"the offset is {largest:G3} loose");
                 Diagnostic grown = Assert.Single(made.Diagnostics, static d => d.Code == OffsetDiagnostics.ToleranceGrown);
                 Assert.True(grown.TryGetValue("largest", out double said));
                 Assert.Equal(largest, said, 1e-12);
+                Assert.Equal(largest, loose, 1e-3);
             }
         }
     }

@@ -1367,13 +1367,7 @@ internal static class Tool
             throw new NullObjectException("BRep_Tool:: TopoDS_Vertex hasn't gp_Pnt");
         }
 
-        Point3D p = tv.Pnt();
-        if (v.Placement.IsIdentity)
-        {
-            return p;
-        }
-
-        return p.Transformed(v.Placement.Transform);
+        return tv.PointAt(v.Placement);
     }
 
     /// <summary>The tolerance of the vertex, at least Precision::Confusion().</summary>

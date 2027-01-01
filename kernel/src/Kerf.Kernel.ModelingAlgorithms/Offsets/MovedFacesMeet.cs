@@ -53,8 +53,10 @@ internal static class MovedFacesMeet
     /// <param name="cancellationToken">Stops the check.</param>
     /// <param name="limits">Whether an error is to carry how far the faces can go, by the distances between them: true but for
     /// features that open, close or slide past each other on the way, which the caller tries.</param>
+    /// <param name="quick">For a draft: two faces with no corner in common that no cheap proof parts are asked of the Booleans' check alone, not their
+    /// distance, which can take tens of seconds; and two that met before and still do are nothing to tell.</param>
     public static Diagnostic? Problem(Shape input, Solid moving, Face[] moved, double distance, Shape result, ShapeHistory history,
-                                      CancellationToken cancellationToken, bool limits = true)
+                                      CancellationToken cancellationToken, bool limits = true, bool quick = false)
     {
         // Each face of the result, with the face of the solid it was
         Face[] before = [.. moving.AllFaces()], after = [.. result.AllFaces()];
@@ -100,12 +102,12 @@ internal static class MovedFacesMeet
                 {
                     continue;
                 }
-                Meeting now = i == j ? Itself(after[i]) : Between(after[i], after[j]);
+                Meeting now = i == j ? Itself(after[i]) : Between(after[i], after[j], quick);
                 if (now == Meeting.Apart)
                 {
                     continue;
                 }
-                Meeting then = Was(after[i]) is { } a && Was(after[j]) is { } b ? a.IsSame(b) ? Itself(a) : Between(a, b) : Meeting.Apart;
+                Meeting then = Was(after[i]) is { } a && Was(after[j]) is { } b ? a.IsSame(b) ? Itself(a) : Between(a, b, quick) : Meeting.Apart;
                 if (then == Meeting.Apart && i != j && Was(after[i]) is { } one && Was(after[j]) is { } two && !one.IsSame(two)
                     && SharesVertex(one, two) && !SharesVertex(after[i], after[j]))
                 {
@@ -116,7 +118,7 @@ internal static class MovedFacesMeet
                 {
                     found.Add(changed[i] && !changed[j] || IsMoved(after[i]) && !IsMoved(after[j]) ? (after[i], after[j]) : (after[j], after[i]));
                 }
-                else
+                else if (!quick || now == Meeting.Unknown || then == Meeting.Unknown)
                 {
                     unsure ??= Unsure(then == now && now != Meeting.Unknown
                                           ? "two of its faces met before they were moved, and still do"
@@ -258,10 +260,10 @@ internal static class MovedFacesMeet
         return a.AllVertices().Any(v => vertices.Any(w => w.IsSame(v)));
     }
 
-    private static BoundingBox BoxOf(Face face) => OffsetReach.Crossings.BoxOf(face, new FaceSurfaceAdaptor(face), Math.Max(Tolerances.Linear, Tool.Tolerance(face)));
+    internal static BoundingBox BoxOf(Face face) => OffsetReach.Crossings.BoxOf(face, new FaceSurfaceAdaptor(face), Math.Max(Tolerances.Linear, Tool.Tolerance(face)));
 
     /// <summary>How two faces lie beyond what they share.</summary>
-    internal static Meeting Between(Face a, Face b)
+    internal static Meeting Between(Face a, Face b, bool quick = false)
     {
         if (SharesVertex(a, b))
         {
@@ -270,9 +272,13 @@ internal static class MovedFacesMeet
         double reach = Tool.Tolerance(a) + Tool.Tolerance(b);
         try
         {
-            if (Apart(a, b, reach))
+            if (Apart(a, b, reach) || FacesApart.Proved(a, b, reach))
             {
                 return Meeting.Apart;
+            }
+            if (quick)
+            {
+                return Interfering([a, b]);
             }
             Result<DistanceResult> between = MeasureOperations.DistanceBetween(a, b);
             if (!between.TryGetValue(out DistanceResult? d))
@@ -396,10 +402,69 @@ internal static class MovedFacesMeet
         (double sin, double cos) = Math.SinCos(angle);
         double low = box.Minimum.Z * sin, high = box.Maximum.Z * sin;
         double least = (near - radius) * cos - Math.Max(low, high), most = (far - radius) * cos - Math.Min(low, high);
-        return least > 2 * reach || most < -2 * reach;
+        return least > 2 * reach || most < -2 * reach || Within(p =>
+        {
+            var from = new Vector3D(frame.Origin, p);
+            double z = from.Dot(axis);
+            return ((ball ? from : from - axis * z).Magnitude - radius) * cos - (ball ? 0 : z * sin);
+        }, other, -2 * reach);
 
         static double Nearest(double from, double to) => from > 0 ? from : to < 0 ? -to : 0;
         static double Furthest(double from, double to) => Math.Max(Math.Abs(from), Math.Abs(to));
+    }
+
+    // Whether a function that changes no faster than its point moves, and is no more between two points of a line than at the higher of them, is
+    // below a limit all over a face: one made of straight lines between its edges, so by its edges, and those by points of them. It proves a
+    // slanting bore's wall inside the round wall about it, which no box does, and their distance takes seconds to
+    private static bool Within(Func<Point3D, double> off, Face face, double limit)
+    {
+        if (new FaceSurfaceAdaptor(face).GetType() is not (SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone))
+        {
+            return false;
+        }
+        foreach (Edge edge in face.AllEdges())
+        {
+            double room = limit - Tool.Tolerance(edge);
+            if (edge.IsDegenerate)
+            {
+                if (edge.AllVertices().Any(v => !(off(v.Point) < room - Tool.Tolerance(v))))
+                {
+                    return false;
+                }
+                continue;
+            }
+            var curve = new EdgeCurveAdaptor(edge);
+            double first = curve.FirstParameter(), last = curve.LastParameter();
+            int parts = 1;
+            switch (curve.GetType())
+            {
+                case CurveKind.Line:
+                    break;
+                case CurveKind.Circle or CurveKind.Ellipse:
+                    // Between two points of it, it strays from the line by no more than its greatest second derivative times the square of the way over 8
+                    parts = 64;
+                    double most = curve.GetType() == CurveKind.Circle ? curve.Circle().Radius : curve.Ellipse().MajorRadius, step = (last - first) / parts;
+                    room -= most * step * step / 8;
+                    break;
+                case CurveKind.BSplineCurve when curve.BSpline() is { } spline:
+                    // It lies within its poles
+                    if (spline.ControlPoints.Any(p => !(off(p) < room)))
+                    {
+                        return false;
+                    }
+                    continue;
+                default:
+                    return false;
+            }
+            for (int i = 0; i <= parts; i++)
+            {
+                if (!(off(curve.Value(first + (last - first) * i / parts)) < room))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     // How far a face reaches at most along a way from a point, by its box turned that way; a torus's by its
@@ -457,14 +522,21 @@ internal static class MovedFacesMeet
     internal static Meeting Itself(Face face) => Interfering([face]);
 
     // By the Booleans' self-interference check, on a compound of the faces, so that what they share is known to it
-    private static Meeting Interfering(Face[] faces)
+    private static Meeting Interfering(Face[] faces) => Interfering(faces, amongMany: false, out _);
+
+    /// <summary>How any two faces of a whole shape meet, at worst, and the sub-shapes that do (decision 4155): as for two, but
+    /// each pair found is judged by its own two faces.</summary>
+    internal static Meeting Among(Face[] faces, out Shape[] where) => Interfering(faces, amongMany: true, out where);
+
+    private static Meeting Interfering(Face[] faces, bool amongMany, out Shape[] where)
     {
+        where = [];
         // The curves the check fits are its own, and a crossing counts only where the faces hold it, so a fit past its tolerance is
         // no fault of the result's; a check that fails decides nothing
         using InexactFits.Scope fits = InexactFits.Watch();
         try
         {
-            return Interfered(faces);
+            return Interfered(faces, amongMany, ref where);
         }
         catch (Exception e) when (ExpectedFailures.Is(e) || Refusal.IsFailure(e))
         {
@@ -472,7 +544,7 @@ internal static class MovedFacesMeet
         }
     }
 
-    private static Meeting Interfered(Face[] faces)
+    private static Meeting Interfered(Face[] faces, bool amongMany, ref Shape[] where)
     {
         var builder = new BrepBuilder();
         var compound = new Compound();
@@ -500,17 +572,17 @@ internal static class MovedFacesMeet
             {
                 continue;
             }
-            if (ds.Shape(one).Type != ShapeKind.Face || ds.Shape(two).Type != ShapeKind.Face)
+            Meeting here = ds.Shape(one).Type != ShapeKind.Face || ds.Shape(two).Type != ShapeKind.Face
+                ? ApartAtContact(ds, one, two) > Contact ? Meeting.Unknown : Meeting.Touching
+                : Crossed(ds, one, two, amongMany ? [.. new[] { one, two }.Distinct().Select(i => faces.First(f => f.IsSame(ds.Shape(i))))] : faces);
+            if (here > worst)
             {
-                worst = (Meeting)Math.Max((int)worst, (int)(ApartAtContact(ds, one, two) > Contact ? Meeting.Unknown : Meeting.Touching));
+                worst = here;
+                where = [ds.Shape(one), ds.Shape(two)];
             }
-            else
+            if (worst == Meeting.Crossing)
             {
-                worst = (Meeting)Math.Max((int)worst, (int)Crossed(ds, one, two, faces));
-                if (worst == Meeting.Crossing)
-                {
-                    return worst;
-                }
+                return worst;
             }
         }
         return worst;
@@ -766,8 +838,11 @@ internal static class MovedFacesMeet
         }
     }
 
+    /// <summary>A flat face's normal out of the solid; null for any other face.</summary>
+    internal static Vector3D? FlatNormal(Face face) => new FaceSurfaceAdaptor(face).GetType() == SurfaceKind.Plane ? Outward(face, default) : null;
+
     // A face's normal out of the solid at a point of it, for a plane, cylinder or sphere; null for any other
-    private static Vector3D? Outward(Face face, Point3D at)
+    internal static Vector3D? Outward(Face face, Point3D at)
     {
         var surface = new FaceSurfaceAdaptor(face);
         Vector3D? normal = null;

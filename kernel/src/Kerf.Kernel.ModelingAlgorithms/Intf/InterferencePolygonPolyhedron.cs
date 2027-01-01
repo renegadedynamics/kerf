@@ -39,6 +39,12 @@ internal interface IToolPolyhedron<Polyhedron>
 
     static abstract NCollection_HArray1<Box> ComponentsBounding(in Polyhedron polyh);
 
+    /// <summary>
+    /// Kerf (decision 4108): the triangles' boxes sorted in the polyhedron's, which a polyhedron met by several polygons may
+    /// keep; the list its Compare gives is read before the next Compare.
+    /// </summary>
+    static abstract BoundSortBox SortedBoxes(in Polyhedron polyh);
+
     static abstract double DeflectionOverEstimation(in Polyhedron polyh);
 
     static abstract int NbTriangles(in Polyhedron polyh);
@@ -165,8 +171,7 @@ internal class InterferencePolygonPolyhedron<Polygon3d, ToolPolygon3d, Polyhedro
 
         _beginOfClosedPolygon = false;
 
-        BoundSortBox polyhGrid = new();
-        polyhGrid.Initialize(ToolPolyh.Bounding(polyh), ToolPolyh.ComponentsBounding(polyh));
+        BoundSortBox polyhGrid = ToolPolyh.SortedBoxes(polyh);
         int indTri;
 
         _iLin = 0;
@@ -201,8 +206,7 @@ internal class InterferencePolygonPolyhedron<Polygon3d, ToolPolygon3d, Polyhedro
         PolygonTool bToo = new();
         _beginOfClosedPolygon = false;
 
-        BoundSortBox polyhGrid = new();
-        polyhGrid.Initialize(ToolPolyh.Bounding(polyh), ToolPolyh.ComponentsBounding(polyh));
+        BoundSortBox polyhGrid = ToolPolyh.SortedBoxes(polyh);
 
         int indTri;
 
@@ -249,8 +253,7 @@ internal class InterferencePolygonPolyhedron<Polygon3d, ToolPolygon3d, Polyhedro
 
         _beginOfClosedPolygon = false;
 
-        BoundSortBox polyhGrid = new();
-        polyhGrid.Initialize(ToolPolyh.Bounding(polyh), ToolPolyh.ComponentsBounding(polyh));
+        BoundSortBox polyhGrid = ToolPolyh.SortedBoxes(polyh);
 
         int indTri;
 
@@ -284,8 +287,7 @@ internal class InterferencePolygonPolyhedron<Polygon3d, ToolPolygon3d, Polyhedro
         PolygonTool btoo = new();
         _beginOfClosedPolygon = false;
 
-        BoundSortBox polyhGrid = new();
-        polyhGrid.Initialize(ToolPolyh.Bounding(polyh), ToolPolyh.ComponentsBounding(polyh));
+        BoundSortBox polyhGrid = ToolPolyh.SortedBoxes(polyh);
 
         int indTri;
 
@@ -311,8 +313,7 @@ internal class InterferencePolygonPolyhedron<Polygon3d, ToolPolygon3d, Polyhedro
     {
         Box bofSeg = new();
 
-        BoundSortBox polyhGrid = new();
-        polyhGrid.Initialize(ToolPolyh.Bounding(polyh), ToolPolyh.ComponentsBounding(polyh));
+        BoundSortBox polyhGrid = ToolPolyh.SortedBoxes(polyh);
 
         int indTri;
         _beginOfClosedPolygon = ToolPolygon3d.Closed(polyg);

@@ -29,7 +29,7 @@ namespace Kerf.Engine.Intersection.Tools;
 /// <see cref="CommonPrt"/> objects (a class, decision 620): callers copy one with
 /// <c>new IntTools_CommonPrt(x)</c> to keep it.
 /// </remarks>
-internal class EdgeEdge
+internal partial class EdgeEdge
 {
     protected Edge _edge1 = new();
     protected Edge _edge2 = new();
@@ -327,8 +327,10 @@ internal class EdgeEdge
         NCollection_Sequence<ParameterRange> ranges1 = new(), ranges2 = new();
         //
         // 3.2. Find ranges containing solutions
+        _pairs = 0;
         bool bSplit2;
         FindSolutions(ranges1, ranges2, out bSplit2);
+        Rejoin(ranges1, ranges2);
         //
         // 4. Merge solutions and save common parts
         MergeSolutions(ranges1, ranges2, bSplit2);
@@ -458,6 +460,11 @@ internal class EdgeEdge
         //
         b1 = box1;
         b2 = box2;
+        //
+        if (AreApart(t11, t12, t21, t22))
+        {
+            return;
+        }
         //
         bThin = false;
         bStop = false;
@@ -653,9 +660,16 @@ internal class EdgeEdge
             distP = 0.0;
             bRet = false;
             double k = 1;
+            int steps = 0;
             // looking for the point on the edge which is in the box;
             while (c * (t - tb) >= 0)
             {
+                // Kerf: a long edge beside a small box takes as many steps as its length over the tolerance (decision 3910)
+                if ((++steps & 255) == 0)
+                {
+                    Cancellation.ThrowIfRequested();
+                }
+
                 bac.D0(tb, out p);
                 dist = PointBoxDistance(cBox, p);
                 if (dist > tol)

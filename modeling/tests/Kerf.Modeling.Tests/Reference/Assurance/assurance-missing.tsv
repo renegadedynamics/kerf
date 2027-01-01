@@ -6,7 +6,6 @@ member	kind
 Airfoil.Make(String, Int32, Boolean)	unjudged
 Airfoil.new(String, Int32, Boolean)	unjudged
 Assembly.WithChildren(IEnumerable`1)	unjudged
-Assembly.new(IEnumerable`1, String, Nullable`1)	unstated
 Assembly.new(Shape, String, Nullable`1)	unstated
 BSpline.Make(IEnumerable`1, IEnumerable`1, Int32, IEnumerable`1, Boolean)	unjudged
 BSpline.new(IEnumerable`1, IEnumerable`1, Int32, IEnumerable`1, Boolean)	unjudged
@@ -100,7 +99,7 @@ ModelShape.op_Implicit(Shell)	unjudged
 ModelShape.op_Implicit(Solid)	unjudged
 ModelShape.op_Implicit(Vertex)	unjudged
 ModelShape.op_Implicit(Wire)	unjudged
-ModelShapeOperations.Clean(T)	states-no-figures
+ModelShapeOperations.Clean(T, Boolean)	states-no-figures
 ModelShapeOperations.Scaled(Assembly, Double, Nullable`1)	unjudged
 ModelShapeOperations.Scaled(Assembly, Vector3D, Nullable`1)	unjudged
 ModelShapeOperations.Scaled(Curve, Vector3D, Nullable`1)	states-no-figures
@@ -150,14 +149,10 @@ Operations.Draft(IShape, IEnumerable`1, Frame3D, Angle)	states-no-figures
 Operations.Enclose(IEnumerable`1, EncloseOptions)	states-no-figures
 Operations.Extrude(IEnumerable`1, Until, Shape, ModelExtrudeOptions)	states-no-figures
 Operations.Extrude(IShape, Until, Shape, ModelExtrudeOptions)	states-no-figures
-Operations.FillOutline(IEnumerable`1)	states-no-figures
-Operations.FillOutline(IShape)	states-no-figures
 Operations.Fillet(Curve, IEnumerable`1, Double)	states-no-figures
 Operations.Fillet(IShape, IEnumerable`1, Double)	states-no-figures
 Operations.Fillet(IShape, IEnumerable`1, Double, ModelFilletOptions)	states-no-figures
 Operations.Fillet(Sketch, IEnumerable`1, Double)	states-no-figures
-Operations.FindRegions(IEnumerable`1, Nullable`1)	states-no-figures
-Operations.FindRegions(IShape, Nullable`1)	states-no-figures
 Operations.FullRound(Edge, Shape, Boolean, Int32)	unjudged
 Operations.Hollow(Part, Double, ModelOffsetOptions)	states-no-figures
 Operations.Interpolate(Edge, Edge, Double)	unjudged
@@ -197,6 +192,7 @@ Operations.Split(Part, Frame3D, Keep)	states-no-figures
 Operations.Split(Part, IShape2D, Keep)	states-no-figures
 Operations.Split(Sketch, Frame3D, Keep)	states-no-figures
 Operations.Split(Sketch, IShape2D, Keep)	states-no-figures
+Operations.SplitFaces(Part, IEnumerable`1, IShape)	unjudged
 Operations.SurfaceLoft(IEnumerable`1, ModelLoftOptions)	unjudged
 Operations.Sweep(Curve, IShape1D, ModelSweepOptions)	states-no-figures
 Operations.Sweep(IEnumerable`1, IEnumerable`1, ModelSweepOptions)	states-no-figures
@@ -208,6 +204,8 @@ Operations.Thicken(IEnumerable`1, Double, ModelThickenOptions)	states-no-figures
 Operations.Thicken(IShape, Double, ModelThickenOptions)	states-no-figures
 Operations.Trace(IEnumerable`1, Double)	states-no-figures
 Operations.Trace(IShape, Double)	states-no-figures
+Operations.UntrimFace(Face, IEnumerable`1)	unjudged
+Operations.UntrimFace(Sketch, Face, IEnumerable`1)	unjudged
 ParabolicCenterArc.Make(Point3D, Double, Angle, CurveExtent, Angle)	unjudged
 ParabolicCenterArc.Make(Point3D, Double, Angle, Nullable`1, Angle)	unjudged
 ParabolicCenterArc.new(Point3D, Double, Angle, CurveExtent, Angle)	unjudged

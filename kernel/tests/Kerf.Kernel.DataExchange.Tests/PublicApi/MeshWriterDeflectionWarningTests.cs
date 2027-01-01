@@ -5,6 +5,7 @@ using Kerf.Engine.Fillets.Api;
 using Kerf.Engine.Meshing;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
+using Kerf.Engine.Topology.Brep;
 using Kerf.Exchange;
 using Kerf.Geometry;
 using Kerf.Meshing;
@@ -38,6 +39,28 @@ public class MeshWriterDeflectionWarningTests
         return fillet.Shape();
     }
 
+    // A cylinder of radius 10 and height 40 whose top edge's curve is a circle of radius 10.05, with that said as its tolerance:
+    // the side's mesh follows its edge, 0.05 from the surface, however it is refined (decision 3949)
+    private static Shape LooseCylinder()
+    {
+        Shape cylinder = new Copy(new ApiMakeCylinder(10, 40).Shape()).InternalShape();
+        var builder = new BrepBuilder();
+        foreach (Edge edge in cylinder.SubShapes<Edge>())
+        {
+            var curve = new EdgeCurveAdaptor(edge);
+            if (curve.GetType() == CurveKind.Circle && curve.Value(curve.FirstParameter()).Z > 39)
+            {
+                builder.UpdateEdge(edge, new CircleCurve3D(new Circle3D(curve.Circle().Frame, 10.05)), 0.051);
+                foreach (Vertex vertex in ((Shape)edge).SubShapes<Vertex>())
+                {
+                    builder.UpdateVertex(vertex, 0.051);
+                }
+            }
+        }
+
+        return cylinder;
+    }
+
     private static readonly MeshOptions Over = new() { LinearDeflection = 0.005, AngularDeflection = Angle.FromRadians(0.5), IsRelative = true };
 
     public static TheoryData<string> Writers => ["glb", "gltf", "3mf", "obj", "stl"];
@@ -68,7 +91,7 @@ public class MeshWriterDeflectionWarningTests
     [Fact]
     public void A_models_scene_passes_the_warning_on()
     {
-        Result<Drawing.Scene> scene = ModelNode.Part(FilletedCylinder(), "knob").ToScene(Over);
+        Result<Drawing.Scene> scene = ModelNode.Part(LooseCylinder(), "knob").ToScene(Over with { IsRelative = false });
         Assert.True(scene.IsSuccess);
         Assert.Equal(MeshDiagnostics.DeflectionExceeded, Assert.Single(scene.Diagnostics).Code);
     }

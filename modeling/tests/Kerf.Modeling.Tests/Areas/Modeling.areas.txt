@@ -1,0 +1,58 @@
+# The areas of Kerf.Modeling, lowest first. An area may use itself and the areas above it in this file.
+# AreaMapTests checks the compiled code against it. How to read and change it: kernel/docs/areas.md.
+#
+# Each area is a folder of modeling/src/Kerf.Modeling, so a new file belongs to the area whose folder it is put in.
+
+area Errors                         # failures and their diagnostics
+  folders: Errors
+
+area Geometry                       # placements, points, boxes, colors, enums
+  folders: Geometry
+
+area Numerics                       # ball arithmetic, Taylor models, Cholesky, hulls
+  folders: Numerics
+  files: ProofRounding              # the kernel's own source, compiled in here too
+
+area History                        # lineage, derivation, tags
+  folders: History
+
+area Selection                      # selectors, the order of points, kinds of shape
+  folders: Selection
+
+area Shapes                         # the shape types, their algebra, lists of shapes
+  folders: Shapes
+  types: ShapeExtensions WireExtensions   # partly written in Exchange and FilletsAndShells
+
+area Objects                        # ready-made parts, sketches, curves and text
+  folders: Objects
+
+area Assurance                      # stated figures, the audit, warnings, tolerances
+  folders: Assurance
+
+area Sewing                         # sewing, gaps, split sides, regions
+  folders: Sewing
+
+area Lofts
+  folders: Lofts
+
+area Surfaces                       # patches, networks, wireframe and bridge curves
+  folders: Surfaces
+
+area Sweeps
+  folders: Sweeps
+
+area Tapers
+  folders: Tapers
+
+area Exchange                       # importers, exporters, DXF, meshes
+  folders: Exchange
+
+area Operations                     # generic, part, sketch and hole operations, and options
+  folders: Operations
+  types: Operations QuietChecks     # partly written in the folders of what they do
+
+area Fillets and shells             # shorthands, wire fillets
+  folders: FilletsAndShells
+
+area Build                          # the placement list
+  folders: Build

@@ -189,9 +189,9 @@ public class OffsetFacesTests(ITestOutputHelper output)
     }
 
     // Past both faces' ends: a 30 x 30 x 20 box, its upright (30, 0) rounded 3, the front and the side both in 28, leaving a 2 x 2
-    // column narrower than the round on both its faces: refused
+    // column narrower than the round on both its faces: put back as the fillet builds it, past both, with its warning (decision 4074)
     [Fact]
-    public void A_round_past_both_faces_ends_is_refused()
+    public void A_round_past_both_faces_ends_is_put_back_and_says_both()
     {
         Shape box = Box(0, 0, 0, 30, 30, 20);
         Edge upright = box.AllEdges().Single(e => e.AllVertices().All(v => Math.Abs(v.Point.X - 30) < 1e-9 && Math.Abs(v.Point.Y) < 1e-9));
@@ -199,8 +199,16 @@ public class OffsetFacesTests(ITestOutputHelper output)
         Face front = rounded.AllFaces().Single(f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane && f.AllVertices().All(v => Math.Abs(v.Point.Y) < 1e-9));
         Face side = rounded.AllFaces().Single(f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane && f.AllVertices().All(v => Math.Abs(v.Point.X - 30) < 1e-9));
         Result<ShapeWithHistory<Shape>> made = rounded.OffsetFaces([front, side], -28);
-        Assert.True(made.IsFailure);
-        Assert.False(made.TryGetInvalid(out _));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+
+        // The square 2 x 2 within the disc of 3 about (3, 3) from the corner: none of it up to y0 = 3 - sqrt(8), then from the disc's edge on
+        static double F(double t) => (t * Math.Sqrt(9 - t * t) + 9 * Math.Asin(t / 3)) / 2;
+        double y0 = 3 - Math.Sqrt(8), section = (2 - y0) * (2 - 3) + F(3 - y0) - F(1);
+        Assert.Equal(20 * section, made.Value.Shape.IntegrateVolume().Value, 1e-6);
+        Diagnostic warned = Assert.Single(made.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
+        Assert.Contains("BOTH faces", warned.Message);
+        Assert.True(warned.TryGetValue(DiagnosticValue.Limit, out double limit));
+        Assert.Equal(2, limit, 1e-9);
     }
 
     [Fact]

@@ -116,7 +116,7 @@ public class ShapeHistoryTests
         var square = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-4 * 0.5, 4 * 0.5), new Interval(-4 * 0.5, 4 * 0.5)), checkResult: true).Value;
         var vec = new Vector3D(0, 0, 5);
         var prism = global::Kerf.Construction.Sweeps.Extrude(square, vec).Value;
-        var history = ModelHistory.FromAlgorithm(s => prism.History.Modified(s), s => prism.History.Generated(s), [square], prism.Shape);
+        var history = ModelHistory.FromAlgorithm(prism.History, [square], prism.Shape);
         // The kernel's extrusion history also generates each sub-shape's copy in the top cap (decision 1558)
         foreach (var edge in square.Edges())
             Assert.Single(history.Generated(edge), g => g.Type == ShapeKind.Face);

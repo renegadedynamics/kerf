@@ -71,6 +71,6 @@ public class FilletShorthandBindingTests
             }
         }
         // The shorthands are there to be judged: the guard would pass on none
-        Assert.Equal(8, found.Count);
+        Assert.Equal(10, found.Count);
     }
 }

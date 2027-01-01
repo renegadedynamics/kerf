@@ -166,6 +166,20 @@ var spun = Sweeps.Revolve(profile, new Axis3D(Point3D.Origin, Direction3D.Z), An
 IReadOnlyList<Shape> capFaces = spun.Value.History.Generated(profile);   // what build123d's revolve history needs
 ```
 
+```csharp
+// Shapes drawn near the origin and placed far from it: work near it, by placement (LocalFrame, decision 3854)
+Shape cut;
+if (LocalFrame.For([block, tool]) is { } frame)
+    using (frame.Use())   // messages give the points where the shapes are
+        cut = frame.MovedBack(BooleanOperations.Cut(block.Moved(frame.Into), tool.Moved(frame.Into)).Value.Shape);
+else
+    cut = BooleanOperations.Cut(block, tool).Value.Shape;
+```
+
+Every place given with the operation, a point, a plane or an axis, has to be moved by `Into` as well, and the shapes of its
+history and diagnostics taken out by `MovedBack` of the same frame. The shift goes to the geometry within the shapes, so no
+`Placement` holds it (decision 3860); an edge's `TryGetLocalCurve` gives it with the curve.
+
 ## From OCCT.NET
 
 | Today | Kerf |

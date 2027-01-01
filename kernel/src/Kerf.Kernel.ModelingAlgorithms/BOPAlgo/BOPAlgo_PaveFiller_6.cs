@@ -135,7 +135,7 @@ internal sealed class FaceFaceJob : FaceFace, BooleanParallel.ISolver
                 _trsf = trsf.Inverted();
             }
 
-            Perform(f1, f2, _options.RunParallel());
+            PerformOrRead(f1, f2, _options.RunParallel());
         }
         catch (Exception caught) when (Refusal.IsFailure(caught))
         {
@@ -2489,6 +2489,7 @@ internal partial class PaveFiller
         Point3D[] otherP = [new Point3D(), new Point3D()];
         for (int i = 0; i < curves.Count; i++)
         {
+            Cancellation.ThrowIfRequested(); // thousands of short curves are looked at in pairs, where two faces all but lie on one another
             SectionCurve curve = curves[i];
             IntersectionCurve ic = curve.Curve();
             if (!ic.HasBounds())

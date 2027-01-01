@@ -400,6 +400,7 @@ internal static partial class Builder_0
         double step = 0.1;
         for (;;)
         {
+            Kerf.Cancellation.ThrowIfRequested(); // Kerf: OCCT walks on whatever is asked (decision 3871)
             // Attention the parameters of arrow for the path and
             // the tolerance for the approximation can't be taken as those of the
             // Builder, so they are reestimated as much as possible.
@@ -487,16 +488,9 @@ internal static partial class Builder_0
                     indd = nbp - indd + 1;
                     indf = nbp - indf + 1;
                 }
-                for (i = 1; i < indd; i++)
-                {
-                    l2S.RemovePoint(1);
-                    nbp--;
-                    indf--;
-                }
-                for (i = indf + 1; i <= nbp; i++)
-                {
-                    l2S.RemovePoint(indf + 1);
-                }
+                l2S.RemovePoints(indf + 1, nbp);
+                l2S.RemovePoints(1, indd - 1);
+                indf -= indd - 1;
                 nbp = indf;
                 if (nbp == 1)
                 {

@@ -305,4 +305,45 @@ public class BRepAdaptor_CompCurveTests
         Assert.Equal(1.0, aC.LastParameter());
         Assert.Equal(1, aC.NbIntervals(C0));
     }
+
+    // Kerf (decision 4058): the first edge closed, or meeting the second at both ends, says nothing of the way it is walked
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFirstEdgeThatIsClosedIsWalkedAsItIsOriented(bool reversed)
+    {
+        Face face = TestShapes.Frozen(TestShapes.CylinderFace(2.0, 1.0));
+        Wire outline = ShapeCasts.Wire(new Explorer(reversed ? face.Reversed() : face, ShapeKind.Wire).Current());
+        AssertRunsWithItsEdges(outline, 4);
+        AssertRunsWithItsEdges(ShapeCasts.Wire(outline.Reversed()), 4);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFirstEdgeThatMeetsTheSecondAtBothEndsIsWalkedAsItIsOriented(bool reversed)
+    {
+        // There and back along one edge, then on: the first two edges share both their vertices
+        Vertex v0 = TestShapes.Vertex(new Point3D(0, 0, 0)), v1 = TestShapes.Vertex(new Point3D(1, 0, 0)), v2 = TestShapes.Vertex(new Point3D(0, 3, 0));
+        Edge there = reversed ? TestShapes.Edge(v1, v0).Reversed() : TestShapes.Edge(v0, v1);
+        AssertRunsWithItsEdges(MakeWire(there, there.Reversed(), TestShapes.Edge(v0, v2)), 3);
+        // Two edges alone, the wire's closed flag not set
+        AssertRunsWithItsEdges(MakeWire(there, there.Reversed()), 2);
+    }
+
+    private static void AssertRunsWithItsEdges(Wire wire, int count)
+    {
+        var curve = new WireCurveAdaptor(wire);
+        var walk = new WireExplorer();
+        int i = 0;
+        for (walk.Init(wire); walk.More(); walk.Next(), i++)
+        {
+            Edge edge = walk.Current();
+            Tool.Range(edge, out double first, out double last);
+            double at = edge.Orientation == Reversed ? last + 0.25 * (first - last) : first + 0.25 * (last - first);
+            Assert.True(curve.Value(i + 0.25).DistanceTo(new EdgeCurveAdaptor(edge).Value(at)) < 1e-12, $"edge {i}");
+        }
+
+        Assert.Equal(count, i);
+    }
 }

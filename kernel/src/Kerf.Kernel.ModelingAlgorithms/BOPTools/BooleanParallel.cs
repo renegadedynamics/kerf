@@ -55,14 +55,22 @@ internal static class BooleanParallel
     internal static void Perform<TSolver>(bool isRunParallel, IReadOnlyList<TSolver> solverVector)
         where TSolver : ISolver
     {
-        OsdParallel.For(0, solverVector.Count, index => solverVector[index].Perform(), !isRunParallel);
+        OsdParallel.For(0, solverVector.Count, index =>
+        {
+            Cancellation.ThrowIfRequested(); // Kerf: between one job and the next (decision 3910)
+            solverVector[index].Perform();
+        }, !isRunParallel);
     }
 
     /// <summary>Pure version over an NCollection vector.</summary>
     internal static void Perform<TSolver>(bool isRunParallel, List<TSolver> solverVector)
         where TSolver : ISolver
     {
-        OsdParallel.For(0, solverVector.Count, index => solverVector[index].Perform(), !isRunParallel);
+        OsdParallel.For(0, solverVector.Count, index =>
+        {
+            Cancellation.ThrowIfRequested(); // Kerf: between one job and the next (decision 3910)
+            solverVector[index].Perform();
+        }, !isRunParallel);
     }
 
     /// <summary>
@@ -77,6 +85,7 @@ internal static class BooleanParallel
         functor.SetContext(context);
         OsdParallel.For(0, solverVector.Count, index =>
         {
+            Cancellation.ThrowIfRequested();
             TSolver solver = solverVector[index];
             solver.SetContext(functor.GetThreadContext());
             solver.Perform();
@@ -93,6 +102,7 @@ internal static class BooleanParallel
         functor.SetContext(context);
         OsdParallel.For(0, solverVector.Count, index =>
         {
+            Cancellation.ThrowIfRequested();
             TSolver solver = solverVector[index];
             solver.SetContext(functor.GetThreadContext());
             solver.Perform();

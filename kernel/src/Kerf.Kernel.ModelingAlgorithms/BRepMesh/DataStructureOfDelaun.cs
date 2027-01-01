@@ -53,6 +53,39 @@ internal sealed class DataStructureOfDelaun : Transient
     /// frontier's polygon walks to its links (decisions 1942 and 1944; see <see cref="CircleTool.EntriesPerCircle"/> and
     /// <see cref="Delaun.PolygonWorkPerLink"/>).</summary>
     public bool InProportion { get; set; }
+
+    /// <summary>Kerf: what counts the work of a mesh that may be tried again, or is (decision 3954); null for others.</summary>
+    public Tools.MeshWork? Work { get; set; }
+
+    private long _steps, _vain;
+
+    /// <summary>Kerf: counts steps of work, handed on to <see cref="Work"/> a good many at a time, as faces mesh in parallel.</summary>
+    public void Count(long steps)
+    {
+        _steps += steps;
+        if (_steps > 1 << 16)
+        {
+            HandOnWork();
+        }
+    }
+
+    /// <summary>Kerf: counts steps of the work that crossings cause.</summary>
+    public void CountVain(long steps)
+    {
+        _vain += steps;
+        Count(steps);
+    }
+
+    /// <summary>Kerf: hands on what steps are counted and not handed on yet.</summary>
+    public void HandOnWork()
+    {
+        (long steps, long vain) = (_steps, _vain);
+        (_steps, _vain) = (0, 0);
+        Work?.Count(steps, vain);
+    }
+
+    /// <summary>Kerf: the steps the frontier's walks have taken, each counted as the length of the polygon it is checked against.</summary>
+    public long WalkSteps { get; set; }
     private readonly NCollection_PackedMapOfInteger _elementsOfDomain;
     private readonly NCollection_PackedMapOfInteger _linksOfDomain;
     private readonly LinkedListOfInteger.Iterator _cleanLinkIterator = new(); // Kept: a link is cleaned twice for each triangle (unit 11B)

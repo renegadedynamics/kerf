@@ -50,7 +50,7 @@ public class ChamferLimitTests
             Assert.False(refused.TryGetInvalid(out _));
             Assert.Equal(ModelingDiagnostics.ChamferFailed, refused.Error!.Code);
             Assert.Equal($"The chamfer with a length of {length} is too large for these 8 edges: the most that fits is 1.7, the radius of the "
-                         + "tightest convex arc in a face beside them, where its edge on that face closes to a point.", refused.Error.Message);
+                         + "tightest convex arc in a face beside them, where its edge on that face closes to a point. ChamferOptions.TightCorners = Collapse goes past it, where the whole outline of a flat face is chamfered.", refused.Error.Message);
         }
     }
 
@@ -175,7 +175,16 @@ public class ChamferLimitTests
                 Result<Part> refused = Chamfer(cylinder, edges, length);
                 Assert.Equal(ModelingDiagnostics.ChamferFailed, refused.Error!.Code);
                 Assert.Contains($"the most that fits is {most},", refused.Error.Message, StringComparison.Ordinal);
-                Assert.Contains($"the most that fits is {most},", Fillet(cylinder, edges, length).Error!.Message, StringComparison.Ordinal);
+                Result<Part> round = Fillet(cylinder, edges, length);
+                if (round.IsSuccess)
+                {
+                    // One rim's round goes on past the wall's foot, and says the same limit (kernel decision 4074)
+                    Assert.Single(edges);
+                    Assert.Equal(5, length);
+                    Assert.Contains(round.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd && d.TryGetValue(DiagnosticValue.Limit, out double limit) && Math.Abs(limit - 4) < 1e-8);
+                    continue;
+                }
+                Assert.Contains($"the most that fits is {most},", round.Error!.Message, StringComparison.Ordinal);
             }
 
             // Given back, it's the limit, which uses up the wall, and is built by a turned tool as a fillet is (unit 18E)
@@ -198,7 +207,8 @@ public class ChamferLimitTests
         }
         Assert.Equal(Math.PI * 100 - 2 * 2 * Math.PI * 2 * 13 / 3, Chamfer(low, rims, 2).Value.Volume, 1e-6);
         // Past it the cone runs out through the bottom, as if the side went on, saying what fits (kernel decision 3183)
-        Result<Part> past = Chamfer(low, [top], 4 + 1e-6);
+        Assert.Contains(Chamfer(low, [top], 4 + 1e-6).Diagnostics, static d => d.IsError && d.Code == FilletDiagnostics.TooLarge); // but where it's asked to go on (kernel decision 3822)
+        Result<Part> past = Chamfer(low, [top], 4 + 1e-6, options: new Kerf.Fillets.ChamferOptions { NarrowFaces = Kerf.Fillets.NarrowFaceChamfer.Continue });
         Assert.True(past.IsSuccess, past.Error?.Message);
         Assert.True(Assert.Single(past.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd).TryGetValue(DiagnosticValue.Limit, out double most));
         Assert.Equal(4, most, 1e-9);

@@ -1026,6 +1026,12 @@ internal partial class PaveFiller
             onSurfaces[side] = onSurface;
             ends[2 * side] = Nearest(surface, start, aOn);
             ends[2 * side + 1] = Nearest(surface, end, bOn);
+            if (Winds(surface, start, ends[2 * side]) || Winds(surface, end, ends[2 * side + 1]))
+            {
+                RunawayCurves.Report();
+                throw new ConstructionErrorException(
+                    "The end of a section's curve on a face, moved to its vertex, would wind round the face's surface.");
+            }
         }
 
         if (!open)
@@ -1110,6 +1116,19 @@ internal partial class PaveFiller
         {
             UpdateEdgeTolerance(nE, worst);
         }
+    }
+
+    // Whether an end moved beside a pole went many turns round it: the curve through it winds as often, and what then asks for
+    // its nearest point to each ray ran issue 241's cut (5.6 turns) past 100 s. The limit is measured, not derived: over 24,000
+    // Booleans the attempts that were kept moved an end 1.8 turns at most, or over 1e8, and one of a rounded cone less a ball,
+    // right and made in 0.1 s, 4.3 turns. Those over a million turns are left to
+    // the classifier, which refuses them if it's asked (decision 3908), as it wasn't for some that were kept (decision 3907)
+    private static bool Winds(Surface surface, in Point2D from, in Point2D to)
+    {
+        return Far(surface.IsUPeriodic, surface.IsUPeriodic ? surface.UPeriod : 0, to.X - from.X)
+               || Far(surface.IsVPeriodic, surface.IsVPeriodic ? surface.VPeriod : 0, to.Y - from.Y);
+
+        static bool Far(bool periodic, double period, double moved) => periodic && Math.Abs(moved) > 5 * period && Math.Abs(moved) <= 1e6 * period;
     }
 
     // The point of the surface's parameters nearest a point in space, from one near it

@@ -244,11 +244,16 @@ public class PatchTests(ITestOutputHelper output)
     }
 
     // A closed spline through 48 points of z = A cos(k t) on a circle of radius 10: the review's rings
-    private static Edge Wave(double amplitude, int k) => new Spline(Enumerable.Range(0, 48).Select(i =>
+    private static Edge Wave(double amplitude, int k) => new Spline(WavePoints(amplitude, k), periodic: true).Edges()[0];
+
+    // The same points through the kernel's closed interpolation, as Spline was before decision 3775
+    private static Edge KernelWave(double amplitude, int k) => KernelSpline.Closed(WavePoints(amplitude, k)).Edges()[0];
+
+    private static List<Point3D> WavePoints(double amplitude, int k) => Enumerable.Range(0, 48).Select(i =>
     {
         double t = 2 * Math.PI * i / 48;
         return P(10 * Math.Cos(t), 10 * Math.Sin(t), amplitude * Math.Cos(k * t));
-    }).ToList(), periodic: true).Edges()[0];
+    }).ToList();
 
     [Theory]
     [InlineData(0.5, 2)]
@@ -1471,19 +1476,162 @@ public class PatchTests(ITestOutputHelper output)
     {
         // Review 1's rings, with points and without: 65 samples an edge missed the largest between them (1.79e-4 reported
         // as 5.4e-5). Now 128 an edge and each local largest refined (decision 3318): what is reported is no less than the
-        // review's 2000 samples find, and within the tolerance, or refused
+        // review's 2000 samples find, and within the tolerance, or refused.
+        // On the review's own curves, the kernel's: on Kerf's own, see the test below
         var options = double.IsNaN(x) ? PatchOptions.Default : new PatchOptions { Points = [P(x, y, z)] };
-        var made = Patch.Make([Wave(amplitude, k)], options);
+        var made = Patch.Make([KernelWave(amplitude, k)], options);
         if (!made.IsSuccess)
         {
             output.WriteLine($"A {amplitude} k {k}: {made.Error!.Message}");
             Assert.Equal(ModelingDiagnostics.PatchInexact, made.Error!.Code);
             return;
         }
-        var dense = DenseOff(FaceOf(made.Value), [Wave(amplitude, k)]);
+        var dense = DenseOff(FaceOf(made.Value), [KernelWave(amplitude, k)]);
         output.WriteLine(FormattableString.Invariant($"A {amplitude} k {k} point ({x}, {y}, {z}): reported {made.Value.Report.Deviation.Value:G4}, dense {dense:G4}"));
         Assert.True(made.Value.Report.Deviation.Value >= dense * (1 - 1e-6), $"{made.Value.Report.Deviation.Value} < {dense}");
         Assert.True(dense <= made.Value.Report.AppliedTolerance.Value);
+    }
+
+    // Rounding decides whether the fault of decision 4009 shows on this ring: seen on Windows (1.32791e-4 reported where
+    // 1.33491e-4 is found at 0.7495 of the edge), not on an ARM Mac, where this passes with or without the mend. There
+    // The_reported_deviation_is_found_beside_a_knot_found_twice is the test that guards it. The poles are written out, not made by
+    // Spline, as a rounding error in them hides it too: an even closed spline (decision 3775) through WavePoints(6, 2)
+    [Fact]
+    public void The_reported_deviation_is_the_largest_found_densely_on_a_ring_of_fixed_poles()
+    {
+        var ring = FixedRing();
+        var made = Patch.Make([ring]).Value;
+        var dense = DenseOff(FaceOf(made), [ring]);
+        output.WriteLine(FormattableString.Invariant($"reported {made.Report.Deviation.Value:G6}, dense {dense:G6}"));
+        Assert.True(made.Report.Deviation.Value >= dense * (1 - 1e-6), $"{made.Report.Deviation.Value} < {dense}");
+    }
+
+    private static Edge FixedRing()
+    {
+        int[] multiplicities = [2, .. Enumerable.Repeat(1, 47), 2];
+        return global::Kerf.Construction.ShapeFactory.FromCurve(new BSplineCurve3D(
+            [.. FixedPoles.Chunk(3).Select(p => P(p[0], p[1], p[2]))], FixedKnots, multiplicities, 3, periodic: true)).Value;
+    }
+
+    private static readonly double[] FixedKnots =
+    [
+        0, 1.3239431636384156, 2.7628007397159244, 4.3815077407326966, 6.185720478333837, 8.136383143539506,
+        10.166794544492037, 12.19720594544457, 14.147868610650235, 15.952081348251378, 17.57078834926815, 19.009645925345655,
+        20.33358908898407, 21.657532252622484, 23.09638982869999, 24.71509682971676, 26.5193095673179, 28.46997223252357,
+        30.5003836334761, 32.53079503442863, 34.4814576996343, 36.28567043723544, 37.90437743825221, 39.34323501432972,
+        40.66717817796814, 41.99112134160656, 43.42997891768407, 45.04868591870084, 46.85289865630198, 48.80356132150765,
+        50.833972722460175, 52.86438412341271, 54.815046788618375, 56.61925952621952, 58.237966527236296, 59.676824103313805,
+        61.00076726695222, 62.32471043059063, 63.76356800666814, 65.38227500768491, 67.18648774528606, 69.13715041049171,
+        71.16756181144426, 73.19797321239679, 75.14863587760246, 76.9528486152036, 78.57155561622037, 80.01041319229789,
+        81.33435635593631,
+    ];
+
+    private static readonly double[] FixedPoles =
+    [
+        10, -0.4428351698419853, 6, 10, 0.44283516984198434, 6,
+        9.936279902011606, 1.366942313119477, 5.846435009082662, 9.666153425411645, 2.6719546965394754, 5.207401790459809,
+        9.237295452499673, 3.9031941388047784, 4.229209258965704, 8.658951656539102, 5.057801246808417, 2.980321329493671,
+        7.9398029287037755, 6.125134100695587, 1.5399310873537102, 7.090754070330346, 7.0907540703303455, -4.440892098500626E-16,
+        6.125134100695588, 7.939802928703775, -1.539931087353707, 5.057801246808419, 8.658951656539099, -2.980321329493671,
+        3.9031941388047797, 9.237295452499673, -4.229209258965702, 2.6719546965394763, 9.666153425411643, -5.207401790459808,
+        1.3669423131194778, 9.936279902011606, -5.846435009082661, 7.771561172376096E-16, 10.030534879662287, -6.073588846628191,
+        -1.3669423131194764, 9.936279902011606, -5.846435009082662, -2.671954696539475, 9.666153425411645, -5.207401790459807,
+        -3.9031941388047757, 9.237295452499673, -4.229209258965707, -5.057801246808416, 8.658951656539102, -2.980321329493674,
+        -6.125134100695587, 7.9398029287037755, -1.5399310873537082, -7.090754070330344, 7.0907540703303455, -3.1086244689504383E-15,
+        -7.939802928703776, 6.125134100695591, 1.5399310873537073, -8.658951656539102, 5.057801246808417, 2.9803213294936732,
+        -9.237295452499675, 3.903194138804779, 4.229209258965702, -9.666153425411641, 2.6719546965394785, 5.207401790459806,
+        -9.936279902011607, 1.3669423131194813, 5.84643500908266, -10.030534879662287, 1.5543122344752192E-15, 6.0735888466281915,
+        -9.936279902011606, -1.3669423131194793, 5.8464350090826605, -9.666153425411645, -2.6719546965394767, 5.2074017904598096,
+        -9.237295452499673, -3.9031941388047766, 4.229209258965704, -8.658951656539106, -5.057801246808415, 2.980321329493674,
+        -7.939802928703775, -6.125134100695586, 1.5399310873537113, -7.090754070330348, -7.090754070330344, 3.552713678800501E-15,
+        -6.125134100695593, -7.939802928703771, -1.539931087353702, -5.05780124680842, -8.658951656539102, -2.9803213294936692,
+        -3.903194138804776, -9.237295452499673, -4.229209258965706, -2.6719546965394745, -9.666153425411643, -5.207401790459808,
+        -1.366942313119481, -9.936279902011604, -5.8464350090826605, -1.9984014443252818E-15, -10.030534879662287, -6.073588846628191,
+        1.366942313119477, -9.936279902011606, -5.8464350090826605, 2.671954696539471, -9.666153425411647, -5.2074017904598096,
+        3.9031941388047717, -9.237295452499675, -4.22920925896571, 5.057801246808417, -8.6589516565391, -2.9803213294936723,
+        6.125134100695585, -7.939802928703779, -1.539931087353715, 7.090754070330341, -7.09075407033035, -6.217248937900877E-15,
+        7.939802928703774, -6.12513410069559, 1.539931087353707, 8.658951656539097, -5.057801246808423, 2.980321329493665,
+        9.237295452499673, -3.903194138804782, 4.2292092589657, 9.666153425411643, -2.6719546965394745, 5.207401790459807,
+        9.936279902011606, -1.366942313119483, 5.846435009082658,
+    ];
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    public void The_reported_deviation_is_found_beside_a_knot_found_twice(int seed)
+    {
+        // An even closed cubic through a ring's 48 points, as given (seed 0) or its points moved by rounding (1e-13): its
+        // knots and the patch edge's are then one place found two ways, and the largest, 0.0003 of the way past one, was
+        // reported 1 % low (1.3279e-4 for 1.3412e-4) for some of these before decision 4009
+        var ring = EvenRing(6, 2, seed);
+        var made = Patch.Make([ring]).Value;
+        var face = FaceOf(made);
+        double dense = DenseOff(face, [ring]);
+        var surface = face.ToSurface().Value;
+        foreach (var edge in face.Edges().Where(e => !e.IsDegenerate))
+        {
+            var on = edge.CurveOnFace(face).Value!.Value;
+            foreach (double knot in new[] { 0.25, 0.5, 0.75 })
+                for (int i = -200; i <= 200; i++)
+                {
+                    var uv = on.Curve.Evaluate(on.Range.Minimum + (on.Range.Maximum - on.Range.Minimum) * (knot + i * 5e-6));
+                    dense = Math.Max(dense, ring.DistanceTo(surface.Evaluate(uv.X, uv.Y)));
+                }
+        }
+        output.WriteLine(FormattableString.Invariant($"seed {seed}: reported {made.Report.Deviation.Value:G6}, dense {dense:G6}"));
+        Assert.True(made.Report.Deviation.Value >= dense * (1 - 1e-6), $"{made.Report.Deviation.Value} < {dense}");
+    }
+
+    // A closed cubic of continuous curvature through 48 points of a ring, parted by its chords, its first knot double
+    private static Edge EvenRing(double amplitude, int k, int seed)
+    {
+        const int N = 48;
+        var random = new Random(seed);
+        double Off() => seed == 0 ? 0 : 1e-13 * (2 * random.NextDouble() - 1);
+        var at = Enumerable.Range(0, N).Select(i =>
+        {
+            double t = 2 * Math.PI * i / N;
+            return P(10 * Math.Cos(t) + Off(), 10 * Math.Sin(t) + Off(), amplitude * Math.Cos(k * t) + Off());
+        }).ToArray();
+        var length = Enumerable.Range(0, N).Select(i => at[i].DistanceTo(at[(i + 1) % N])).ToArray();
+        var knots = new double[N + 1];
+        for (int i = 0; i < N; i++)
+            knots[i + 1] = knots[i] + length[i];
+        // Its tangents, by Gauss-Seidel's steps: curvature continuous at each point
+        var slope = new Vector3D[N];
+        for (int step = 0; step < 300; step++)
+            for (int i = 0; i < N; i++)
+            {
+                int l = (i + N - 1) % N, r = (i + 1) % N;
+                var before = (at[i] - at[l]) / length[l];
+                var after = (at[r] - at[i]) / length[i];
+                slope[i] = ((before * length[i] + after * length[l]) * 3 - slope[l] * length[i] - slope[r] * length[l]) / (2 * (length[l] + length[i]));
+            }
+        double Knot(int i) => knots[(i % N + N) % N] + knots[N] * Math.Floor(i / (double)N);
+        var multiplicities = Enumerable.Range(0, N + 1).Select(i => i % N == 0 ? 2 : 1).ToArray();
+        var poles = new List<Point3D>();
+        for (int i = 0; i < N; i++)
+        {
+            if (multiplicities[i] == 2)
+                poles.Add(Blossom(i, knots[i], knots[i], Knot(i + 1)));
+            poles.Add(Blossom(i, knots[i], Knot(i + 1), multiplicities[i + 1] == 2 ? Knot(i + 1) : Knot(i + 2)));
+        }
+        poles.Insert(0, poles[^1]);
+        poles.RemoveAt(poles.Count - 1);
+        return ShapeFactory.FromCurve(new BSplineCurve3D([.. poles], [.. knots], multiplicities, 3, true)).Value;
+
+        Point3D Blossom(int i, double u, double v, double w)
+        {
+            var (p, q) = (at[i], at[(i + 1) % N]);
+            Point3D b1 = p + slope[i] * (length[i] / 3), b2 = q - slope[(i + 1) % N] * (length[i] / 3);
+            Point3D Between(Point3D x, Point3D y, double t) => x + (y - x) * ((t - knots[i]) / length[i]);
+            Point3D c0 = Between(p, b1, u), c1 = Between(b1, b2, u), c2 = Between(b2, q, u);
+            return Between(Between(c0, c1, v), Between(c1, c2, v), w);
+        }
     }
 
     [Theory]

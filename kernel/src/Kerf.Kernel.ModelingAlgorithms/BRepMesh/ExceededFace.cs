@@ -16,5 +16,7 @@ namespace Kerf.Engine.Meshing;
 /// <param name="Unfooted">The furthest point whose foot wasn't found, from the point of the surface it reached: at most its distance.</param>
 /// <param name="Proven">Whether the bound is proven, not sampled (decision 2869).</param>
 /// <param name="Kind">What <paramref name="Measured"/> is: the point's distance from the surface, at least it, or its distance from its foot.</param>
+/// <param name="Edges">The furthest a point of the face's own edges is from its surface: the mesh shares it with the face beside (decision 3949).</param>
+/// <param name="Raised">The deflection the mesh was made to where the edges' tolerances raise it over the limit; 0 where they don't.</param>
 internal readonly record struct ExceededFace(int Index, Shape Face, double Limit, double Deviation, double Measured, double Unfooted = 0.0, bool Proven = true,
-                                             FootKind Kind = FootKind.Exact);
+                                             FootKind Kind = FootKind.Exact, double Edges = 0.0, double Raised = 0.0);

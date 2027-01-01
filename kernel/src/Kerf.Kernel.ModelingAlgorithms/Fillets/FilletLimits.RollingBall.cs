@@ -428,17 +428,20 @@ internal static partial class FilletLimits
         History history = new(filletHistory);
         if (cut is not null)
         {
-            history.Merge(cut);
+            history.Merge(cut, keepsMakers: true);
         }
         if (fused is not null)
         {
-            history.Merge(fused);
+            history.Merge(fused, keepsMakers: true);
         }
         foreach (EdgeChamfer spec in specs)
         {
+            // Its own chords, one for each face its fillet made, and not every edge's (decision 3973)
+            IReadOnlyList<Shape> made = filletHistory.Generated(spec.Edge);
+            Face[] own = [.. chords.Where((_, i) => made.Any(m => m.IsSame(faces[i])))];
             foreach (Face face in solid.AllFaces())
             {
-                if (chords.Any(c => OnSameSurface(face, c)))
+                if (own.Any(c => OnSameSurface(face, c)))
                 {
                     history.AddGenerated(spec.Edge, face);
                 }

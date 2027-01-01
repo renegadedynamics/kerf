@@ -98,16 +98,19 @@ public class FilletFailuresTests
     [InlineData(true)]
     public void PlainMessage(bool notchedCase)
     {
-        // Failures not traced to a selected contour keep the plain message
+        // Failures not traced to a selected contour give no edges: a corner's says where it is and why (kernel decision 4081)
         var cube = Box(10, 10, 10);
-        // The only faulty stripe here lies past NbContours() and has no spine
+        // Every second edge at 0.5, which this was, is built now (kernel decision 3962)
         var notched = (IShape3D)(Box(20, 20, 12) - Placement.Translation(7, 7, 4) * Box(12, 12, 12));
         var (shape, radius, edges, text) = notchedCase
-            ? (notched, 0.5, notched.Edges().Where((_, i) => i % 2 == 0).ToList(), "0.5")
+            ? (notched, 2.0, notched.Edges().Where((_, i) => i % 3 == 0).ToList(), "2")
             : ((IShape3D)cube, 6.0, cube.Edges().ToList(), "6");
         var failed = Failures.Try(() => shape.FilletedOrThrow(radius, edges));
         if (notchedCase)
-            Assert.Equal($"The fillet with a radius of {text}" + Advice, failed.Error!.Message);
+        {
+            Assert.StartsWith("The fillet couldn't be built at the corner at (", failed.Error!.Message, StringComparison.Ordinal);
+            Assert.Contains("no face was found that closes it there", failed.Error.Message, StringComparison.Ordinal);
+        }
         else
         {
             // A radius past half the cube's side: refused from the geometry, where the engine made something invalid (decision 1898)
@@ -130,7 +133,7 @@ public class FilletFailuresTests
         var selection = new[] { edges[3], edges[0], reversedEdge, edges[1] }.Select(e => e);
         var failed = Failures.Try(() => plate.FilletedOrThrow(3, selection));
         Assert.Equal(
-            "The fillet with a radius of 3 is too large for these 4 edges: the most that fits is 1" + UsesUp
+            "The fillet with a radius of 3 is too large for these 3 edges: the most that fits is 1" + UsesUp
             + " It failed on 3 of 4 edges "
             + "(too large: [0] at (-10, 0, -1), "
             + "[2] at (-10, 0, 1), [3] at (-10, 0, 1)).",

@@ -233,6 +233,9 @@ internal class Inter<TheCurve, TheCurveTool, TheSurface, TheSurfaceTool, ThePoly
     private const int THE_NBSAMPLESONPARAB = 16;
     private const int THE_NBSAMPLESONHYPR = 32;
 
+    // Kerf: what a start point counts as where work is counted (Cancellation.Count): sorting and refining one takes about as long as twenty checks
+    private const int StartPointWork = 20;
+
     // Kerf: the surface's intervals, kept for the next Perform of this intersection (unit 13R)
     private List<InterUtils.UVBounds>? _intervals;
 
@@ -472,6 +475,8 @@ internal class Inter<TheCurve, TheCurveTool, TheSurface, TheSurfaceTool, ThePoly
 
         InterUtils.SortedStartPoints startPoints = new();
         InterUtils.CollectInterferencePoints(interference, polyhedron, polygon, startPoints);
+        // Kerf: a curve along a surface can give hundreds of thousands, each to be sorted and refined
+        Cancellation.Count(StartPointWork * startPoints.Size());
         InterUtils.SortStartPoints(startPoints);
 
         List<CurveSurfaceIntersectionPoint> resultPoints = new();
@@ -561,6 +566,13 @@ internal class Inter<TheCurve, TheCurveTool, TheSurface, TheSurfaceTool, ThePoly
         topTool.VParameters(vpars);
         return ThePolyhedron.Create(surface, upars, vpars);
     }
+
+    /// <summary>
+    /// Kerf (decision 4108): the polyhedron a line is met with, of <paramref name="nbsu"/> by <paramref name="nbsv"/> cells on
+    /// the parameter range: a pure function of these and the surface.
+    /// </summary>
+    protected virtual ThePolyhedron LinePolyhedronFor(in TheSurface surface, int nbsu, int nbsv, double u1, double v1, double u2, double v2) =>
+        ThePolyhedron.Create(surface, nbsu, nbsv, u1, v1, u2, v2);
 
     protected void PerformConicSurf(in Line3D line, in TheCurve curve, in TheSurface surface, double u1, double v1,
                                     double u2, double v2)
@@ -686,7 +698,7 @@ internal class Inter<TheCurve, TheCurveTool, TheSurface, TheSurfaceTool, ThePoly
                 nbsv = 20;
             }
 
-            ThePolyhedron polyhedron = ThePolyhedron.Create(surface, nbsu, nbsv, u1new, v1new, u2new, v2new);
+            ThePolyhedron polyhedron = LinePolyhedronFor(surface, nbsu, nbsv, u1new, v1new, u2new, v2new);
             PolygonTool bndTool = new();
             Box boxLine = new();
             bndTool.LinBox(line, polyhedron.Bounding(), ref boxLine);

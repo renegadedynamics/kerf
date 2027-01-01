@@ -99,8 +99,8 @@ internal sealed class Analyse
 
     //=================================================================================================
 
-    private static void EdgeAnalyse(in Edge e, in Face f1, in Face f2, double sinTol,
-                                    NCollection_List<OffsetInterval> li)
+    private void EdgeAnalyse(in Edge e, in Face f1, in Face f2, double sinTol,
+                                    (double Distance, double Tolerance)? move, NCollection_List<OffsetInterval> li)
     {
         Tool.Range(e, f1, out double f, out double l);
         OffsetInterval i = new();
@@ -142,7 +142,18 @@ internal sealed class Analyse
 
             if (!isMixedConcavity)
             {
-                if (global::Kerf.Engine.Fillets.ChFi3d.IsTangentFaces(e, f1, f2)) // weak condition
+                // Kerf (decision 3917): cones and cylinders on one axis meet at one angle all round, so theirs is read as planes' is
+                if (CoaxialAndApart(e, f1, bAsurf1, f2, bAsurf2, sinTol, move, out TypeOfConcavity apart))
+                {
+                    connectType = apart;
+                }
+                // Kerf (decision 4151): so is a slight bend between any other two faces, where a sheet is thickened and it is open all along
+                else if (SlightBendsApart && SlightlyBent(e, f1, f2, move, out apart))
+                {
+                    connectType = apart;
+                    SlightBendFound = true;
+                }
+                else if (global::Kerf.Engine.Fillets.ChFi3d.IsTangentFaces(e, f1, f2)) // weak condition
                 {
                     connectType = TypeOfConcavity.Tangential;
                 }
@@ -160,6 +171,113 @@ internal sealed class Analyse
         i.Type(connectType);
         li.Append(i);
     }
+
+    //=================================================================================================
+
+    // Kerf (decision 3917): the least angle, in radians, at which coaxial faces are taken to meet at an edge, not smoothly (ChFi3d's
+    // SmoothAngle too)
+    private const double LeastCoaxialAngle = 1e-6;
+
+    // Kerf (decision 3917): whether two faces that are cones or cylinders about one axis meet at an edge, and how. OCCT takes any two
+    // faces but planes that are within 0.1 radians of tangent for smooth: no join is made between their offsets, which part by the
+    // angle times the distance (0.05 for 1), closed by a tolerance or not at all
+    private static bool CoaxialAndApart(in Edge e, in Face f1, FaceSurfaceAdaptor s1, in Face f2, FaceSurfaceAdaptor s2, double sinTol,
+                                        (double Distance, double Tolerance)? move, out TypeOfConcavity type)
+    {
+        type = TypeOfConcavity.Other;
+        if (AxisOf(s1) is not { } a1 || AxisOf(s2) is not { } a2 || Tool.Continuity(e, f1, f2) > C0
+            || !a1.IsCoaxial(a2, global::Kerf.Engine.Foundation.Precision.Angular(), global::Kerf.Engine.Foundation.Precision.Confusion())
+                && !a1.IsCoaxial(a2.Reversed(), global::Kerf.Engine.Foundation.Precision.Angular(), global::Kerf.Engine.Foundation.Precision.Confusion()))
+        {
+            return false;
+        }
+        // Faces that don't move don't part, whatever their angle
+        if (move is { Distance: 0 })
+        {
+            return false;
+        }
+        // The angle at which the offsets part by the tolerance. MakeOffset's own is that of 8 times it; the edges close over once it
+        double angle = move is { } m ? Min(m.Tolerance / m.Distance, 1) : sinTol / 8;
+        type = global::Kerf.Engine.Fillets.ChFi3d.DefineConnectType(e, f1, f2, Max(angle, LeastCoaxialAngle), false);
+        return type is TypeOfConcavity.Convex or TypeOfConcavity.Concave;
+    }
+
+    /// <summary>Kerf (decision 4151): whether faces that aren't planes and meet within 0.1 radians of tangent, which OCCT takes for
+    /// smooth, are read as meeting at a bend where their offsets part by more than the tolerance at every point of the edge.</summary>
+    internal bool SlightBendsApart { get; set; }
+
+    /// <summary>Whether <see cref="SlightBendsApart"/> made a bend of an edge OCCT takes for smooth.</summary>
+    internal bool SlightBendFound { get; private set; }
+
+    // The points along an edge at which a slight bend must be open: as many as CheckMixedContinuity tries
+    private const int BendSamples = 23;
+
+    // Kerf (decision 4151): whether the offsets of two faces part by more than the tolerance at every point tried along their edge,
+    // its ends too, the same way at each, though within 0.1 radians of tangent (a larger bend is OCCT's own). A bend that runs out to
+    // nothing, or turns over, along the edge has no mitre all along it, and is left as OCCT has it
+    private static bool SlightlyBent(in Edge e, in Face f1, in Face f2, (double Distance, double Tolerance)? move, out TypeOfConcavity type)
+    {
+        type = TypeOfConcavity.Other;
+        if (move is not { Distance: > 0 } m || f1.IsSame(f2) || Tool.Continuity(e, f1, f2) > C0 || Tool.Surface(f1) is not { } s1 || Tool.Surface(f2) is not { } s2
+            || Tool.CurveOnSurface(e, f1, out double first, out double last) is not { } c1 || Tool.CurveOnSurface(e, f2, out _, out _) is not { } c2)
+        {
+            return false;
+        }
+        double least = Max(Min(m.Tolerance / m.Distance, 1), LeastCoaxialAngle);
+        var curve = new EdgeCurveAdaptor(e);
+        int way = 0;
+        for (int i = 0; i < BendSamples; i++)
+        {
+            double at = i == BendSamples - 1 ? last : first + i * (last - first) / (BendSamples - 1);
+            Vector3D along = curve.DN(at, 1);
+            Vector3D turn = Normal(s1, c1, at, f1).Cross(Normal(s2, c2, at, f2));
+            double sine = turn.Magnitude;
+            // Not (a > b), as a normal that isn't there gives no number
+            if (!(sine > least) || !(along.Magnitude > Constants.Resolution()))
+            {
+                return false;
+            }
+            int here = Math.Sign(turn.Dot(along));
+            if (here == 0 || (way != 0 && here != way))
+            {
+                return false;
+            }
+            way = here;
+        }
+        type = global::Kerf.Engine.Fillets.ChFi3d.DefineConnectType(e, f1, f2, least, false);
+        return type is TypeOfConcavity.Convex or TypeOfConcavity.Concave;
+
+        static Vector3D Normal(Surface surface, Curve2D on, double at, in Face face)
+        {
+            Point2D p = on.Value(at);
+            surface.D1(p.X, p.Y, out _, out Vector3D u, out Vector3D v);
+            Vector3D n = u.Cross(v);
+            n /= n.Magnitude;
+            return face.Orientation == Reversed ? n.Reversed() : n;
+        }
+    }
+
+    // Kerf (decision 3917): how far MakeOffset moves each face, and its tolerance; null where no caller said
+    private (Dictionary<Shape, double> Faces, double Others, double Tolerance)? _moves;
+
+    internal void SetMoves(Dictionary<Shape, double> faces, double others, double tolerance) => _moves = (faces, others, tolerance);
+
+    private (double Distance, double Tolerance)? MoveOf(in Face f1, in Face f2)
+    {
+        if (_moves is not { } moves)
+        {
+            return null;
+        }
+        double d1 = moves.Faces.TryGetValue(f1, out double own1) ? own1 : moves.Others, d2 = moves.Faces.TryGetValue(f2, out double own2) ? own2 : moves.Others;
+        return (Max(Math.Abs(d1), Math.Abs(d2)), moves.Tolerance);
+    }
+
+    private static Axis3D? AxisOf(FaceSurfaceAdaptor surface) => surface.GetType() switch
+    {
+        SurfaceKind.Cylinder => surface.Cylinder().Axis,
+        SurfaceKind.Cone => surface.Cone().Axis,
+        _ => null,
+    };
 
     //=================================================================================================
 
@@ -331,7 +449,7 @@ internal sealed class Analyse
                 {
                     Face f1 = ShapeCasts.Face(l.First());
                     Face f2 = ShapeCasts.Face(l.Last());
-                    EdgeAnalyse(e, f1, f2, sinTol, _mapEdgeType.GetValue(e));
+                    EdgeAnalyse(e, f1, f2, sinTol, MoveOf(f1, f2), _mapEdgeType.GetValue(e));
 
                     // For tangent faces add artificial perpendicular face
                     // to close the gap between them (if they have different offset values)
@@ -633,7 +751,7 @@ internal sealed class Analyse
 
                     _mapEdgeType.GetValue(e).Clear();
                     // Analyze edge again
-                    EdgeAnalyse(e, ShapeCasts.Face(fOpposite), fNew, sinTol, _mapEdgeType.GetValue(e));
+                    EdgeAnalyse(e, ShapeCasts.Face(fOpposite), fNew, sinTol, null, _mapEdgeType.GetValue(e));
 
                     // Analyze vertices
                     HashSet<Shape> fNewEdgeMap = new(ShapeHasher.Instance);
@@ -719,7 +837,7 @@ internal sealed class Analyse
                         if (lega.Extent() == 2)
                         {
                             EdgeAnalyse(eg, ShapeCasts.Face(lega.First()), ShapeCasts.Face(lega.Last()), sinTol,
-                                        _mapEdgeType.GetValue(eg));
+                                        MoveOf(ShapeCasts.Face(lega.First()), ShapeCasts.Face(lega.Last())), _mapEdgeType.GetValue(eg));
                         }
                     }
 
@@ -755,7 +873,7 @@ internal sealed class Analyse
                     lfOpposite.Append(fToRemove);
                     _ancestors.Add(eOpposite, lfOpposite);
                     _mapEdgeType[eOpposite] = new NCollection_List<OffsetInterval>();
-                    EdgeAnalyse(eOpposite, fNew, ShapeCasts.Face(fToRemove), sinTol, _mapEdgeType.GetValue(eOpposite));
+                    EdgeAnalyse(eOpposite, fNew, ShapeCasts.Face(fToRemove), sinTol, null, _mapEdgeType.GetValue(eOpposite));
 
                     if (!_replacement.TryGetValue(fToRemove, out Dictionary<Shape, Shape>? pEEMap))
                     {

@@ -14,6 +14,7 @@ using Kerf.Engine.Measurement;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
+using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Engine.Extrema.ExtFlag;
@@ -57,6 +58,10 @@ internal class SolidExplorer
     private bool _unscaledAsked;
     // Kerf (Swarf's request 43): each B-spline or Bézier face's patches, made when a ray first needs them; see Patches
     private Dictionary<Shape, SplinePatches?>? _patches;
+    // Kerf (decision 3803): see OtherFaces
+    private List<(Face Face, ILineProof? Proof)>? _otherFaces;
+    // Kerf (decision 3804): the loosest tolerance of an edge or a vertex, or -1 not yet asked
+    private double _loosest = -1;
     private Dictionary<Shape, bool>? _reachesPast;
     private Dictionary<Shape, Box>? _faceBoxes;
 
@@ -247,23 +252,106 @@ internal class SolidExplorer
                               ref vecD1V);
     }
 
-    /// <summary>The state of a UV point in a face: ON within the tolerance of an edge or vertex, otherwise the intersector's.</summary>
-    protected Containment ClassifyUVPoint(CurveSurfaceIntersector intersector,
-                                           FaceSurfaceAdaptor surf,
-                                           in Point2D p2d)
+    // OCCT's order, for the tests that compare the two
+    [ThreadStatic]
+    internal static bool s_edgesFirst;
+
+    // The points the 2D classifier has been asked about on this thread, for the tests that count them
+    [ThreadStatic]
+    internal static int s_classified;
+
+    // The turns of its surface a face may lie over and still have its points asked of the 2D classifier first
+    private const double FewTurns = 4;
+
+    private Dictionary<Shape, bool>? _liesFar;
+
+    // Kerf (decision 4114): whether the 2D classifier may step over more than a few periods of the surface for a point of the
+    // grid u1..u2, v1..v2. It steps from the point to the start of its range, then tries the point at every period of the range
+    // in U for every one in V. That range is what the face's own curves reach, and 0; so all its steps are within the box of
+    // the curves, 0 and the grid. Told once for each face, without making its 2D classifier; a range that isn't a number is far
+    private bool LiesFar(in Face face, FaceSurfaceAdaptor surf, double u1, double v1, double u2, double v2)
     {
-        // first find if the point is near an edge/vertex
+        bool isUPeriodic = surf.IsUPeriodic, isVPeriodic = surf.IsVPeriodic;
+        if (!isUPeriodic && !isVPeriodic)
+        {
+            return false;
+        }
+        _liesFar ??= new Dictionary<Shape, bool>(ShapeHasher.Instance);
+        if (!_liesFar.TryGetValue(face, out bool liesFar))
+        {
+            BrepTools.PcurvesReach(face, out double uMin, out double uMax, out double vMin, out double vMax);
+            double turns = (isUPeriodic ? Turns(uMin, uMax, u1, u2, surf.UPeriod()) : 1) * (isVPeriodic ? Turns(vMin, vMax, v1, v2, surf.VPeriod()) : 1);
+            _liesFar[face] = liesFar = !(turns <= FewTurns);
+        }
+        return liesFar;
+
+        static double Turns(double min, double max, double from, double to, double period) =>
+            Max(1, (Max(Max(max, to), 0) - Math.Min(Math.Min(min, from), 0)) / period);
+    }
+
+    // Kerf (decision 4114): how many points of a face's coarse grid have been asked, in OCCT's order, how many of them count, and
+    // how many of those are by an edge. Such a point costs the 2D classifier's answer for nothing where that is asked first. Any
+    // other costs it in both orders, so were fewer than one in three of all points by an edge, the new order would ask it at most
+    // half as often again. The coarse grid can't promise that: it stands for the rest, and a face can have its edges everywhere
+    // but there. With one in three or more of the coarse grid by an edge, the face keeps OCCT's order. The 16 points inside the
+    // range count: where the grid's third step falls short of the range's end by rounding, as it does in every few ranges, it has
+    // points on the rim too
+    private sealed class CoarseGrid
+    {
+        public int Asked, Inner, ByAnEdge;
+        public bool IsTold, IsByEdges;
+    }
+    private Dictionary<Shape, CoarseGrid>? _coarseGrids;
+    private const int OneIn = 3;
+
+    /// <summary>Whether a UV point is in a face and further than their tolerances from every edge and vertex of the solid.</summary>
+    /// <remarks>
+    /// Kerf (decision 4114): the 2D classifier is asked first and the edges only of a point it finds In. OCCT asks them the
+    /// other way about, for a state (ON near an edge or vertex) that <see cref="PointInTheFace(in Face, ref Point3D, ref double, ref double, ref double, ref int, FaceSurfaceAdaptor, double, double, double, double, ref Vector3D, ref Vector3D)"/>,
+    /// the only caller, compares with IN alone; and most points of its grid over a narrow face are outside the face, each
+    /// asked of every spline edge near it. With <paramref name="edgesFirst"/>, OCCT's order: for the point found last, which is
+    /// most often in, for a face over many turns of its surface, at each of which the 2D classifier tries a point, and for one
+    /// with a third or more of its coarse grid by its edges. Where the 2D classifier throws, a point near an
+    /// edge is still not in, as in OCCT's order.
+    /// </remarks>
+    private bool IsUVPointInside(CurveSurfaceIntersector intersector, FaceSurfaceAdaptor surf, bool edgesFirst, in Point2D p2d)
+    {
+        // Evaluated for every point, as in OCCT's order, so the adaptor is left as it was
         Point3D p3d = surf.Value(p2d.X, p2d.Y);
+        if (edgesFirst)
+        {
+            return !IsByAnEdge(p3d) && Classified(intersector, p2d) == In;
+        }
+        try
+        {
+            if (Classified(intersector, p2d) != In)
+            {
+                return false;
+            }
+        }
+        catch (Exception caught) when (caught is not OutOfMemoryException and not OperationCanceledException)
+        {
+            if (IsByAnEdge(p3d))
+            {
+                return false;
+            }
+            throw;
+        }
+        return !IsByAnEdge(p3d);
+    }
+
+    private static Containment Classified(CurveSurfaceIntersector intersector, in Point2D p2d)
+    {
+        s_classified++;
+        return intersector.ClassifyUVPoint(p2d);
+    }
+
+    // Whether the point is within the tolerance of an edge or vertex
+    private bool IsByAnEdge(in Point3D p3d)
+    {
         var selectorPoint = new BndBoxTreeSelectorPoint(GetMapEV());
         selectorPoint.SetCurrentPoint(p3d);
-        int selsVE = GetTree().Select(selectorPoint);
-        if (selsVE > 0)
-        {
-            // The point is inside the tolerance area of vertices/edges => return ON state.
-            return On;
-        }
-
-        return intersector.ClassifyUVPoint(p2d);
+        return GetTree().Select(selectorPoint) > 0;
     }
 
     /// <summary>
@@ -316,14 +404,43 @@ internal class SolidExplorer
             if (ptr is not null)
             {
                 CurveSurfaceIntersector theIntersector = ptr;
+                bool edgesFirst = s_edgesFirst || LiesFar(face, surf, u1, v1, u2, v2);
                 // Check if the point is already in the face
-                if (isInside && (ClassifyUVPoint(theIntersector, surf, new Point2D(u_, v_)) == In))
+                if (isInside && IsUVPointInside(theIntersector, surf, true, new Point2D(u_, v_)))
                 {
                     surf.D1(u_, v_, out Point3D pnt, out vecD1U, out vecD1V);
                     if (pnt.DistanceSquaredTo(APoint_) < global::Kerf.Engine.Foundation.Precision.Confusion() * global::Kerf.Engine.Foundation.Precision.Confusion())
                     {
                         return true;
                     }
+                }
+
+                // The coarse grid is asked in OCCT's order until all of it has been, which tells the order the face is asked in
+                if (!(_coarseGrids ??= new Dictionary<Shape, CoarseGrid>(ShapeHasher.Instance)).TryGetValue(face, out CoarseGrid? coarse))
+                {
+                    _coarseGrids[face] = coarse = new CoarseGrid();
+                }
+                edgesFirst |= coarse.IsByEdges;
+
+                // Each point is counted once, in its turn: a search that finds one leaves the rest of the grid to the next
+                bool IsCoarsePointInside(in Point2D p2d)
+                {
+                    if (coarse.IsTold)
+                    {
+                        return IsUVPointInside(theIntersector, surf, edgesFirst, p2d);
+                    }
+                    bool isByAnEdge = IsByAnEdge(surf.Value(p2d.X, p2d.Y));
+                    if (nbPntCalc == coarse.Asked + 1)
+                    {
+                        coarse.Asked++;
+                        // Two steps of a sixth from the middle, not three
+                        if (Math.Abs(p2d.X - (u1 + u2) * 0.5) < (u2 - u1) * 2.5 / 6 && Math.Abs(p2d.Y - (v1 + v2) * 0.5) < (v2 - v1) * 2.5 / 6)
+                        {
+                            coarse.Inner++;
+                            coarse.ByAnEdge += isByAnEdge ? 1 : 0;
+                        }
+                    }
+                    return !isByAnEdge && Classified(theIntersector, p2d) == In;
                 }
 
                 //-- Take 4 points in each Quarter of surface
@@ -340,7 +457,7 @@ internal class SolidExplorer
                         //--  0  0    v increases
                         if (++nbPntCalc >= indexPoint)
                         {
-                            if (ClassifyUVPoint(theIntersector, surf, new Point2D(u, v)) == In)
+                            if (IsCoarsePointInside(new Point2D(u, v)))
                             {
                                 u_ = u;
                                 v_ = v;
@@ -360,7 +477,7 @@ internal class SolidExplorer
                         //--  X  0    v decreases
                         if (++nbPntCalc >= indexPoint)
                         {
-                            if (ClassifyUVPoint(theIntersector, surf, new Point2D(u, v)) == In)
+                            if (IsCoarsePointInside(new Point2D(u, v)))
                             {
                                 u_ = u;
                                 v_ = v;
@@ -380,7 +497,7 @@ internal class SolidExplorer
                         //--  0  0    v increases
                         if (++nbPntCalc >= indexPoint)
                         {
-                            if (ClassifyUVPoint(theIntersector, surf, new Point2D(u, v)) == In)
+                            if (IsCoarsePointInside(new Point2D(u, v)))
                             {
                                 u_ = u;
                                 v_ = v;
@@ -400,7 +517,7 @@ internal class SolidExplorer
                         //--  0  X     v decreases
                         if (++nbPntCalc >= indexPoint)
                         {
-                            if (ClassifyUVPoint(theIntersector, surf, new Point2D(u, v)) == In)
+                            if (IsCoarsePointInside(new Point2D(u, v)))
                             {
                                 u_ = u;
                                 v_ = v;
@@ -410,6 +527,13 @@ internal class SolidExplorer
                             }
                         }
                     }
+                }
+
+                if (!coarse.IsTold && coarse.Asked == nbPntCalc)
+                {
+                    coarse.IsTold = true;
+                    coarse.IsByEdges = OneIn * coarse.ByAnEdge >= coarse.Inner;
+                    edgesFirst |= coarse.IsByEdges;
                 }
 
                 //-- the remainder
@@ -431,7 +555,7 @@ internal class SolidExplorer
                     {
                         if (++nbPntCalc >= indexPoint)
                         {
-                            if (ClassifyUVPoint(theIntersector, surf, new Point2D(u, v)) == In)
+                            if (IsUVPointInside(theIntersector, surf, edgesFirst, new Point2D(u, v)))
                             {
                                 u_ = u;
                                 v_ = v;
@@ -447,7 +571,7 @@ internal class SolidExplorer
                 v = (v1 + v2) * 0.5;
                 if (++nbPntCalc >= indexPoint)
                 {
-                    if (ClassifyUVPoint(theIntersector, surf, new Point2D(u, v)) == In)
+                    if (IsUVPointInside(theIntersector, surf, edgesFirst, new Point2D(u, v)))
                     {
                         u_ = u;
                         v_ = v;
@@ -585,7 +709,7 @@ internal class SolidExplorer
                         {
                             // Kerf: the first kept, for the next point (ForANewPoint)
                             (_restricted ??= new(ShapeHasher.Instance)).TryAdd(face, restricted);
-                            var ptr = new CurveSurfaceIntersector(face, global::Kerf.Engine.Foundation.Precision.Confusion(), restr, false);
+                            var ptr = new CurveSurfaceIntersector(face, global::Kerf.Engine.Foundation.Precision.Confusion(), restr, false).MindingGaps();
                             PutIntersector(face, ptr);
                         }
                     }
@@ -1174,7 +1298,7 @@ internal class SolidExplorer
     /// (<see cref="FaceIntersectors"/>, decision 3028), which must make the same.
     /// </summary>
     internal static CurveSurfaceIntersector NewIntersector(in Face face) =>
-        new(face, global::Kerf.Engine.Foundation.Precision.Confusion(), true, false);
+        new CurveSurfaceIntersector(face, global::Kerf.Engine.Foundation.Precision.Confusion(), true, false).MindingGaps();
 
     private void PutIntersector(in Shape face, CurveSurfaceIntersector? intersector)
     {
@@ -1187,6 +1311,8 @@ internal class SolidExplorer
 
     private void ForgetIntersectors()
     {
+        _otherFaces = null;
+        _liesFar = null;
         _mapOfInter.Clear();
         _faceIndex = null;
     }
@@ -1256,6 +1382,62 @@ internal class SolidExplorer
         }
 
         return box;
+    }
+
+    /// <summary>
+    /// Kerf (decision 3803): the faces, in the walk's order, whose surface is neither elementary, so met in closed form, nor
+    /// a B-spline or Bézier surface, which <see cref="RayProof"/> searches: each with its proof along its swept curve or by the patches it is offset from, or
+    /// null where nothing proves its crossings. Made when first asked, and kept.
+    /// </summary>
+    internal List<(Face Face, ILineProof? Proof)> OtherFaces()
+    {
+        if (_otherFaces is { } known)
+        {
+            return known;
+        }
+
+        var others = new List<(Face, ILineProof?)>();
+        for (InitShell(); MoreShell(); NextShell())
+        {
+            for (InitFace(); MoreFace(); NextFace())
+            {
+                Face face = CurrentFace();
+                if (Intersector(face).SurfaceType() is SurfaceKind.Plane or SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus
+                    || RayProof.IsSpline(face))
+                {
+                    continue;
+                }
+
+                ILineProof? proof;
+                try
+                {
+                    proof = SweptProof.Of(face) ?? (ILineProof?)OffsetProof.Of(face);
+                }
+                catch (FailureException)
+                {
+                    proof = null;
+                }
+
+                others.Add((face, proof));
+            }
+        }
+
+        return _otherFaces = others;
+    }
+
+    /// <summary>Kerf (decision 3803): false where the line over [<paramref name="from"/>, <paramref name="to"/>] keeps clear of the face's box.</summary>
+    internal bool MayReachBetween(in Face f, in Line3D l, double from, double to)
+    {
+        Box box = FaceBox(f);
+        if (box.IsVoid || box.IsWhole)
+        {
+            return true;
+        }
+
+        box.Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
+        return CurveSurfaceIntersector.Slab(l.Origin.X, l.Direction.X, x0, x1, ref from, ref to)
+               && CurveSurfaceIntersector.Slab(l.Origin.Y, l.Direction.Y, y0, y1, ref from, ref to)
+               && CurveSurfaceIntersector.Slab(l.Origin.Z, l.Direction.Z, z0, z1, ref from, ref to);
     }
 
     internal SplinePatches? Patches(in Face f)
@@ -1555,6 +1737,33 @@ internal class SolidExplorer
         }
 
         return !IsScaled(shape);
+    }
+
+    /// <summary>
+    /// Kerf (decision 3804): whether <paramref name="point"/> is within the tolerance of an edge or a vertex looser than
+    /// <paramref name="looserThan"/>.
+    /// </summary>
+    internal bool ByLooseEdge(in Point3D point, double looserThan)
+    {
+        if (_loosest < 0)
+        {
+            double loosest = 0;
+            foreach (Shape shape in GetMapEV())
+            {
+                loosest = Math.Max(loosest, shape.Type == ShapeKind.Edge ? Tool.Tolerance(ShapeCasts.Edge(shape)) : Tool.Tolerance(ShapeCasts.Vertex(shape)));
+            }
+
+            _loosest = loosest;
+        }
+
+        if (_loosest <= looserThan)
+        {
+            return false;
+        }
+
+        var selector = new BndBoxTreeSelectorPoint(GetMapEV()) { LooserThan = looserThan };
+        selector.SetCurrentPoint(point);
+        return GetTree().Select(selector) > 0;
     }
 
     /// <summary>The tree of the boxes of the edges and vertices (objects are indices in <see cref="GetMapEV"/>).</summary>

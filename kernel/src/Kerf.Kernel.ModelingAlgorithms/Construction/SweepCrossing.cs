@@ -1,6 +1,5 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
-using System.Globalization;
 using Kerf.Engine.Classification;
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Construction.Filling;
@@ -83,7 +82,7 @@ internal static class SweepCrossing
 
                     if (found.At is { } at)
                     {
-                        string where = string.Create(CultureInfo.InvariantCulture, $"({at.X:G6}, {at.Y:G6}, {at.Z:G6})");
+                        string where = LocalFrame.Said(at, "G6");
                         return Diagnostic.Error(ConstructionDiagnostics.SweepFolds,
                             $"The sweep's surface folds back on itself or crosses itself: its path comes back within twice the "
                             + $"profile's reach of itself, and the surface swept along one stretch crosses the surface swept along "
@@ -325,7 +324,7 @@ internal static class SweepCrossing
     }
 
     // The least distance between the segments [p0, p1] and [q0, q1]
-    private static double Apart(Point3D p0, Point3D p1, Point3D q0, Point3D q1)
+    internal static double Apart(Point3D p0, Point3D p1, Point3D q0, Point3D q1)
     {
         Vector3D d1 = new(p0, p1), d2 = new(q0, q1), r = new(q0, p0);
         double a = d1.Dot(d1), e = d2.Dot(d2), f = d2.Dot(r);
@@ -517,7 +516,7 @@ internal static class SweepCrossing
     }
 
     // The plane of the section at w of the law: through the path's point, square to the frame's third axis
-    private static (Point3D At, Vector3D Normal) SectionPlane(SurfaceLocationLaw law, double w)
+    internal static (Point3D At, Vector3D Normal) SectionPlane(SurfaceLocationLaw law, double w)
     {
         Matrix3x3 m = new();
         Vector3D v = new();

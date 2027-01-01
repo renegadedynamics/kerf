@@ -19,9 +19,9 @@ using static Kerf.Topology.Orientation;
 namespace Kerf.Engine.Measurement;
 
 /// <summary>
-/// The global properties of a shape: of its edges (length, <see cref="LinearProperties(in Shape, Properties, bool, bool, bool)"/>),
-/// of its faces (area, <see cref="SurfaceProperties(in Shape, Properties, bool, bool, bool)"/>) or of the volume
-/// they bound (<see cref="VolumeProperties(in Shape, Properties, bool, bool, bool, bool)"/>): mass, centre of mass
+/// The global properties of a shape: of its edges (length, <see cref="LinearProperties(in Shape, Properties, bool, bool, bool, bool)"/>),
+/// of its faces (area, <see cref="SurfaceProperties(in Shape, Properties, bool, bool, bool, bool)"/>) or of the volume
+/// they bound (<see cref="VolumeProperties(in Shape, Properties, bool, bool, bool, bool, bool)"/>): mass, centre of mass
 /// and inertia, at density 1.
 /// </summary>
 /// <remarks>
@@ -101,10 +101,13 @@ internal static class MassPropertiesBuilder
     /// <param name="eps">The relative error each face's contribution is integrated to.</param>
     /// <param name="tape">Where a face's evaluations are recorded, or given back from where it was integrated about another
     /// point (decision 3021); for one face only.</param>
-    internal static double VolumeAbout(in Shape s, in Point3D reference, double eps, NormalTape? tape = null)
+    internal static double VolumeAbout(in Shape s, in Point3D reference, double eps, NormalTape? tape = null) => VolumeAbout(s, reference, eps, out _, tape);
+
+    /// <summary>The same, with the largest relative error a face's contribution was integrated to: infinite where one couldn't be, or negative.</summary>
+    internal static double VolumeAbout(in Shape s, in Point3D reference, double eps, out double reached, NormalTape? tape = null)
     {
         var props = new Properties(reference);
-        VolumePropertiesFaces(s, props, reference, eps, skipShared: false, useTriangulation: false, massOnly: true, closeGaps: true,
+        reached = VolumePropertiesFaces(s, props, reference, eps, skipShared: false, useTriangulation: false, massOnly: true, closeGaps: true,
                               tape: s.Type == ShapeKind.Face ? tape : null);
         return props.Mass();
     }
@@ -120,9 +123,33 @@ internal static class MassPropertiesBuilder
 
     private static Point3D RoughBaryCenter(in Shape s) => RoughBaryCenter(s, out _);
 
+    // Kerf (decision 3833): the point a shape's properties are summed about. OCCT sums them about the origin of the shape's
+    // placement, however far off, and takes the central moments from the difference of two figures as large as the distance
+    // squared: a part of 30 mm baked 1 km off had its principal moments 1e-5 out, and 100 km off by 8%. The public measures
+    // (aboutMiddle) sum about the middle of the shape's vertices, which its faces are integrated about already. The engine's
+    // own operations, which match sections and lay boxes by these figures, do so only for a shape far from that origin, and
+    // near it have OCCT's to the last bit. The mass isn't touched, and where it is all that's asked nor is the point. A shape
+    // with no vertices or mesh to tell its middle by keeps its placement's origin
+    private static Point3D Reference(in Shape s, bool aboutMiddle, bool massOnly = false)
+    {
+        Point3D origin = new Point3D(0, 0, 0).Transformed(s.Placement.Transform);
+        if (massOnly)
+        {
+            return origin;
+        }
+
+        Point3D middle = RoughBaryCenter(s, out _, out bool found, out double size);
+        // The vertices' box first, which costs nothing more; it can be much smaller than the shape (a disc's is its thickness)
+        return found && (aboutMiddle || (middle.DistanceTo(origin) > Kerf.Construction.LocalFrame.FarFactor * size
+                                         && Kerf.Construction.LocalFrame.IsFar(s, middle.DistanceTo(origin))))
+            ? middle : origin;
+    }
+
     // Kerf: and the shortest gap worth closing in it (GapClosures.SmallestGap), from the same vertices' box, so the faces'
     // integration doesn't read them again (decision 3407)
-    private static Point3D RoughBaryCenter(in Shape s, out double smallestGap)
+    private static Point3D RoughBaryCenter(in Shape s, out double smallestGap) => RoughBaryCenter(s, out smallestGap, out _, out _);
+
+    private static Point3D RoughBaryCenter(in Shape s, out double smallestGap, out bool found, out double size)
     {
         int i;
         var ex = new Explorer();
@@ -141,10 +168,11 @@ internal static class MassPropertiesBuilder
             maxZ = Math.Max(maxZ, v.Z);
         }
 
-        smallestGap = minX > maxX ? global::Kerf.Engine.Foundation.Precision.Confusion()
-            : GapClosures.SmallestGap(Math.Sqrt((maxX - minX) * (maxX - minX) + (maxY - minY) * (maxY - minY) + (maxZ - minZ) * (maxZ - minZ)));
+        size = minX > maxX ? 0 : Math.Sqrt((maxX - minX) * (maxX - minX) + (maxY - minY) * (maxY - minY) + (maxZ - minZ) * (maxZ - minZ));
+        smallestGap = minX > maxX ? global::Kerf.Engine.Foundation.Precision.Confusion() : GapClosures.SmallestGap(size);
 
-        if (i > 0)
+        found = i > 0;
+        if (found)
         {
             xyz /= i;
         }
@@ -159,6 +187,7 @@ internal static class MassPropertiesBuilder
                 if (tri is not null && tri.NodeCount > 0)
                 {
                     xyz = tri.Node(1).XYZ();
+                    found = true;
                     if (!locDummy.IsIdentity)
                     {
                         locDummy.Transform.Transforms(ref xyz);
@@ -177,19 +206,20 @@ internal static class MassPropertiesBuilder
     /// of mass and inertia.
     /// </summary>
     /// <param name="s">The shape.</param>
-    /// <param name="lProps">The system to fill; reset first, its reference point at the shape's location.</param>
+    /// <param name="lProps">The system to fill; reset first, its reference point set as the summing asks.</param>
     /// <param name="skipShared">Count an edge met again (IsSame) once.</param>
     /// <param name="useTriangulation">Measure edges with a polygon on the polygon.</param>
     /// <param name="settled">Halve each curve's spans until its length settles, rather than OCCT's fixed Gauss points (decision 1768).</param>
+    /// <param name="aboutMiddle">Sum about the middle of the shape's vertices wherever it is, as the public measures do; otherwise only for
+    /// a shape far from its placement's origin (decision 3833).</param>
     public static void LinearProperties(in Shape s,
                                         Properties lProps,
                                         bool skipShared = false,
                                         bool useTriangulation = false,
-                                        bool settled = false)
+                                        bool settled = false,
+                                        bool aboutMiddle = false)
     {
-        // find the origin
-        Point3D p = new(0, 0, 0);
-        p = p.Transformed(s.Placement.Transform);
+        Point3D p = Reference(s, aboutMiddle);
         lProps.Assign(new Properties(p));
 
         var bac = new EdgeCurveAdaptor();
@@ -350,20 +380,21 @@ internal static class MassPropertiesBuilder
     /// of mass and inertia, by Gauss integration with numbers of points chosen by the types of the surfaces and curves.
     /// </summary>
     /// <param name="s">The shape.</param>
-    /// <param name="sProps">The system to fill; reset first, its reference point at the shape's location.</param>
+    /// <param name="sProps">The system to fill; reset first, its reference point set as the summing asks.</param>
     /// <param name="skipShared">Count a face met again (IsSame) once.</param>
     /// <param name="useTriangulation">Measure faces with a triangulation on the triangulation.</param>
     /// <param name="closeGaps">Close each gap the faces' boundaries have inside a vertex's tolerance, in their parameters
     /// (<see cref="GapClosures"/>; Kerf, decision 2257). OCCT doesn't.</param>
+    /// <param name="aboutMiddle">Sum about the middle of the shape's vertices wherever it is, as the public measures do; otherwise only for
+    /// a shape far from its placement's origin (decision 3833).</param>
     public static void SurfaceProperties(in Shape s,
                                          Properties sProps,
                                          bool skipShared = false,
                                          bool useTriangulation = false,
-                                         bool closeGaps = false)
+                                         bool closeGaps = false,
+                                         bool aboutMiddle = false)
     {
-        // find the origin
-        Point3D p = new(0, 0, 0);
-        p = p.Transformed(s.Placement.Transform);
+        Point3D p = Reference(s, aboutMiddle);
         sProps.Assign(new Properties(p));
         SurfacePropertiesCore(s, sProps, 1.0, skipShared, useTriangulation, closeGaps: closeGaps);
     }
@@ -381,7 +412,7 @@ internal static class MassPropertiesBuilder
     /// integration to the relative error <paramref name="eps"/> of each face's area.
     /// </summary>
     /// <param name="s">The shape.</param>
-    /// <param name="sProps">The system to fill; reset first, its reference point at the shape's location.</param>
+    /// <param name="sProps">The system to fill; reset first, its reference point set as the summing asks.</param>
     /// <param name="eps">The relative error to integrate to.</param>
     /// <param name="skipShared">Count a face met again (IsSame) once.</param>
     /// <param name="massOnly">Only the area is wanted, so <see cref="Properties.Mass"/> is all that means anything afterwards,
@@ -392,13 +423,13 @@ internal static class MassPropertiesBuilder
     /// finer, taking the finer where they differ by more than <paramref name="eps"/> (Kerf, decision 2456); the error returned
     /// is infinite where nothing confirmed a face.</param>
     /// <param name="useTriangulation">Measure faces that carry a mesh on the mesh, the others as the rest says.</param>
+    /// <param name="aboutMiddle">Sum about the middle of the shape's vertices wherever it is, as the public measures do; otherwise only for
+    /// a shape far from its placement's origin (decision 3833).</param>
     /// <returns>The largest relative error reached by a face.</returns>
     public static double SurfaceProperties(in Shape s, Properties sProps, double eps, bool skipShared = false, bool massOnly = false,
-                                           bool closeGaps = false, bool confirm = false, bool useTriangulation = false)
+                                           bool closeGaps = false, bool confirm = false, bool useTriangulation = false, bool aboutMiddle = false)
     {
-        // find the origin
-        Point3D p = new(0, 0, 0);
-        p = p.Transformed(s.Placement.Transform);
+        Point3D p = Reference(s, aboutMiddle, massOnly);
         sProps.Assign(new Properties(p));
         double errorMax = SurfacePropertiesCore(s, sProps, eps, skipShared, useTriangulation, massOnly, closeGaps: closeGaps, confirm: confirm);
         return errorMax;
@@ -730,6 +761,10 @@ internal static class MassPropertiesBuilder
     /// <summary>How many finer integrations, each ten times finer, may confirm a face's figure (decision 2456).</summary>
     private const int ConfirmLevels = 4;
 
+    /// <summary>How many times its own precision a finer integration that disagrees may miss by and the search still go on to the
+    /// next (decision 3997): an estimate of 1.02e-7 at 1e-7 isn't one stopped at its limit of subdivisions.</summary>
+    private const double NarrowMiss = 2;
+
     /// <summary>The finest precision a face is confirmed to: a tolerance below it is confirmed to it (decision 2456). Swept faces'
     /// integrations ten and a hundred times finer than 1e-12 stop at their limit of subdivisions, so nothing would confirm them.</summary>
     internal const double ConfirmFloor = 1e-10;
@@ -738,8 +773,8 @@ internal static class MassPropertiesBuilder
     /// A face's figure at <paramref name="eps"/> (<paramref name="first"/>), confirmed by integrating the face again ten times
     /// finer: kept where the two agree to <paramref name="eps"/> of the finer, which is the figure unchanged to the bit;
     /// otherwise the finer is confirmed in turn by one ten times finer again, up to <see cref="ConfirmLevels"/> times, and the
-    /// first that's confirmed is returned (unit 15E15, decision 2456). A finer integration that disagrees and doesn't reach its
-    /// own precision ends the search. From <see cref="NotAdaptiveFrom"/> up the first figure is OCCT's fixed points and the
+    /// first that's confirmed is returned (unit 15E15, decision 2456). A finer integration that disagrees and misses its
+    /// own precision by more than <see cref="NarrowMiss"/> times ends the search. From <see cref="NotAdaptiveFrom"/> up the first figure is OCCT's fixed points and the
     /// finer is at most <see cref="AdaptiveConfirm"/>, adaptive: where they agree the finer is kept (decision 3094). The
     /// adaptive estimate isn't a bound: two Gauss
     /// orders can agree far from the integral, and swept and offset faces came out up to 3e-5 off at 1e-6 with estimates of
@@ -754,6 +789,8 @@ internal static class MassPropertiesBuilder
         Properties coarse = first;
         double coarseError = error, level = eps, extent = double.NaN, scale = double.NaN, confirmed = Math.Max(eps, ConfirmFloor);
         Point3D at = location;
+        // The last finer figure missed its own precision, narrowly
+        bool missed = false;
         for (int k = 0; k < ConfirmLevels; k++)
         {
             // Kerf (decision 3094): a figure is confirmed by an adaptive integration, never by another of OCCT's fixed-order
@@ -767,7 +804,9 @@ internal static class MassPropertiesBuilder
                 allowed = Math.Max(allowed, confirmed * Scale());
             }
 
-            bool agree = diff <= allowed;
+            // Kerf (decision 3997): two that both stopped at their limit of subdivisions agree because they are the same figure,
+            // so after a miss only one that reached its own precision confirms
+            bool agree = diff <= allowed && (!missed || fineError <= level);
             if (agree && !massOnly)
             {
                 // The centres, against how far the face reaches from the reference point
@@ -796,7 +835,8 @@ internal static class MassPropertiesBuilder
                 return coarse;
             }
 
-            if (!(fineError <= level))
+            missed = !(fineError <= level);
+            if (missed && !(fineError <= NarrowMiss * level))
             {
                 // A finer that disagrees and didn't reach its own precision stopped at its limit of subdivisions, where its
                 // figure can be far out (bug5805_45 at 1e-12, 4.4e-3): nothing finer is to be trusted
@@ -1067,22 +1107,23 @@ internal static class MassPropertiesBuilder
     /// rigid placement is computed once and moved.
     /// </summary>
     /// <param name="s">The shape.</param>
-    /// <param name="vProps">The system to fill; reset first, its reference point at the shape's location.</param>
+    /// <param name="vProps">The system to fill; reset first, its reference point set as the summing asks.</param>
     /// <param name="onlyClosed">Count only the closed shells (BRep_Tool.IsClosed).</param>
     /// <param name="skipShared">Count a face met again (IsSame, with the same orientation) or a shell met again once.</param>
     /// <param name="useTriangulation">Measure faces with a triangulation on the triangulation.</param>
     /// <param name="closeGaps">Close each gap the faces' boundaries have inside a vertex's tolerance, in their parameters
     /// (<see cref="GapClosures"/>; Kerf, decision 2257). OCCT doesn't.</param>
+    /// <param name="aboutMiddle">Sum about the middle of the shape's vertices wherever it is, as the public measures do; otherwise only for
+    /// a shape far from its placement's origin (decision 3833).</param>
     public static void VolumeProperties(in Shape s,
                                         Properties vProps,
                                         bool onlyClosed = false,
                                         bool skipShared = false,
                                         bool useTriangulation = false,
-                                        bool closeGaps = false)
+                                        bool closeGaps = false,
+                                        bool aboutMiddle = false)
     {
-        // find the origin
-        Point3D p = new(0, 0, 0);
-        p = p.Transformed(s.Placement.Transform);
+        Point3D p = Reference(s, aboutMiddle);
         vProps.Assign(new Properties(p));
         if (onlyClosed)
         {
@@ -1124,7 +1165,7 @@ internal static class MassPropertiesBuilder
     /// the relative error <paramref name="eps"/> of each face's contribution.
     /// </summary>
     /// <param name="s">The shape.</param>
-    /// <param name="vProps">The system to fill; reset first, its reference point at the shape's location.</param>
+    /// <param name="vProps">The system to fill; reset first, its reference point set as the summing asks.</param>
     /// <param name="eps">The relative error to integrate to.</param>
     /// <param name="onlyClosed">Count only the closed shells (BRepTool.IsClosed).</param>
     /// <param name="skipShared">Count a face met again (IsSame, with the same orientation) or a shell met again once.</param>
@@ -1136,6 +1177,8 @@ internal static class MassPropertiesBuilder
     /// finer, taking the finer where they differ by more than <paramref name="eps"/> (Kerf, decision 2456); the error returned
     /// is infinite where nothing confirmed a face.</param>
     /// <param name="useTriangulation">Measure faces that carry a mesh on the mesh, the others as the rest says.</param>
+    /// <param name="aboutMiddle">Sum about the middle of the shape's vertices wherever it is, as the public measures do; otherwise only for
+    /// a shape far from its placement's origin (decision 3833).</param>
     /// <returns>The largest relative error reached by a face.</returns>
     public static double VolumeProperties(in Shape s,
                                           Properties vProps,
@@ -1145,11 +1188,10 @@ internal static class MassPropertiesBuilder
                                           bool massOnly = false,
                                           bool closeGaps = false,
                                           bool confirm = false,
-                                          bool useTriangulation = false)
+                                          bool useTriangulation = false,
+                                          bool aboutMiddle = false)
     {
-        // find the origin
-        Point3D p = new(0, 0, 0);
-        p = p.Transformed(s.Placement.Transform);
+        Point3D p = Reference(s, aboutMiddle, massOnly);
         vProps.Assign(new Properties(p));
         int i;
         double errorMax = 0.0, error = 0.0;
@@ -1185,7 +1227,7 @@ internal static class MassPropertiesBuilder
 
     /// <summary>
     /// Kerf (decision 3407): adds to <paramref name="vProps"/> what closes the faces of <paramref name="s"/> across
-    /// their edges' tolerances (<see cref="EdgeStrips"/>), about the points <see cref="VolumeProperties(in Shape, Properties, double, bool, bool, bool, bool, bool, bool)"/>
+    /// their edges' tolerances (<see cref="EdgeStrips"/>), about the points <see cref="VolumeProperties(in Shape, Properties, double, bool, bool, bool, bool, bool, bool, bool)"/>
     /// takes the faces about, set by set as it takes them, so that the two added are the volume of the solid as its edges'
     /// 3D curves bound it; and gathers in <paramref name="closure"/> where the faces don't close at all.
     /// </summary>
@@ -1305,7 +1347,7 @@ internal static class MassPropertiesBuilder
     /// integration (<see cref="VinertGK"/>) to the tolerance <paramref name="eps"/>.
     /// </summary>
     /// <param name="s">The shape.</param>
-    /// <param name="vProps">The system to fill; reset first, its reference point at the shape's location.</param>
+    /// <param name="vProps">The system to fill; reset first, its reference point set as the summing asks.</param>
     /// <param name="eps">The tolerance of the integration.</param>
     /// <param name="onlyClosed">Count only the shells that BRepCheck_Shell finds closed.</param>
     /// <param name="isUseSpan">Integrate span by span on B-spline faces.</param>
@@ -1322,10 +1364,9 @@ internal static class MassPropertiesBuilder
                                             bool iFlag = false,
                                             bool skipShared = false)
     {
-        Point3D p = new(0, 0, 0);
+        Point3D p = Reference(s, aboutMiddle: false);
         double error = 0.0;
 
-        p = p.Transformed(s.Placement.Transform);
         vProps.Assign(new Properties(p));
 
         if (onlyClosed)
@@ -1489,10 +1530,9 @@ internal static class MassPropertiesBuilder
                                             bool iFlag = false,
                                             bool skipShared = false)
     {
-        Point3D p = new(0, 0, 0);
+        Point3D p = Reference(s, aboutMiddle: false);
         double error = 0.0;
 
-        p = p.Transformed(s.Placement.Transform);
         vProps.Assign(new Properties(p));
 
         if (onlyClosed)

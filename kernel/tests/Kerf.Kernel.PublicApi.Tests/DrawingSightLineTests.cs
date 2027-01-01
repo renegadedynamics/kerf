@@ -154,6 +154,33 @@ public class DrawingSightLineTests
                      drawing!.Edges.Select(e => (e.Kind, e.IsVisible, e.Start, e.End)));
     }
 
+    [Theory]
+    [InlineData(10, 8, 0)]
+    [InlineData(38, 5, 50)]
+    public void Lines_that_lie_on_lines_rightly_visible_pass_the_check(double upright, double across, double at)
+    {
+        // Issue 270: from above, the far rim of an upright pipe and the lower half of the curve a crossing pipe meets it in
+        // lie on its near rim, and were called wrong though the page was right (decision 3765)
+        Solid post = Primitives.Cylinder(upright, 60, new Frame3D(new Point3D(0, 0, -30), Direction3D.UnitZ)).Value.Shape;
+        Solid bar = Primitives.Cylinder(across, 60, new Frame3D(new Point3D(at - 30, 0, 0), Direction3D.UnitX)).Value.Shape;
+        Shape both = post.Fuse(bar).Value.Shape;
+        Result<LineDrawing> drawn = both.ProjectLines(Camera.Top, Checked);
+        Assert.True(drawn.IsSuccess, drawn.Error?.Message);
+    }
+
+    [Theory]
+    [InlineData(HiddenLineMethod.Exact)]
+    [InlineData(HiddenLineMethod.Polygonal)]
+    public void Seams_can_be_left_out(HiddenLineMethod method)
+    {
+        Solid cylinder = Primitives.Cylinder(10, 20).Value.Shape;
+        LineDrawing with = cylinder.ProjectLines(Camera.Right, new DrawingOptions { Method = method }).Value;
+        LineDrawing without = cylinder.ProjectLines(Camera.Right, new DrawingOptions { Method = method, IncludeSeams = false }).Value;
+        Assert.Contains(with.Edges, e => e.Kind == LineKind.Seam);
+        Assert.Equal(with.Edges.Where(e => e.Kind != LineKind.Seam).Select(e => (e.Kind, e.IsVisible, e.Start, e.End)),
+                     without.Edges.Select(e => (e.Kind, e.IsVisible, e.Start, e.End)));
+    }
+
     [Fact]
     public void OCCT_472_the_issue_part_passes_the_check_in_eight_views()
     {

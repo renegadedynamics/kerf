@@ -4,6 +4,11 @@ All notable changes to the Kerf.Sketching package. It is versioned with Kerf fro
 2538; its previews were 0.1.0-preview.N), and depends on Kerf.Modeling. Versions follow [SemVer](https://semver.org); before 1.0 a minor version
 may break the API.
 
+## 0.14.0
+
+No API changes of its own: it depends on Kerf.Modeling 0.14.0, and so takes its changes (see Kerf.Modeling's CHANGELOG). A
+closed `Spline` of Kerf.Modeling changes shape; those of a constrained sketch don't.
+
 ## 0.13.1
 
 No changes of its own: 0.13.0's code, depending on Kerf.Modeling 0.13.1, and so taking its fixes (see Kerf.Modeling's

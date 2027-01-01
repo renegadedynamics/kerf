@@ -43,9 +43,11 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
     /// <summary>Calls whose result is canonically identical only, where native repeats itself, by name, with the cause.</summary>
     private static readonly (string Prefix, string Cause)[] s_attributed = [];
 
-    // Decision 2763 (816b95c18..8a924d7cc; recorded as known on Windows, decision 2994): the offset's history names the
-    // caller's faces it keeps as walls, which native's leaves out. Each listed by the hash of its whole text, every history
-    // line that differs (KnownDifferences); the words are beside each
+    // The histories that differ, each with its cause. Decision 2763 (816b95c18..8a924d7cc; recorded as known on Windows, decision
+    // 2994): the offset's history names the caller's faces it keeps as walls, which native's leaves out. Decisions 3894 to
+    // 3896: the edges and vertices a fillet, a chamfer, a draft or a round offset kept or moved, which native leaves out or
+    // calls deleted; the test proves each before it is looked for here. Each is listed by the hash of its whole text, every
+    // history line that differs (KnownDifferences); the words are beside each
     private static readonly Dictionary<string, string> s_keptWalls = new(StringComparer.Ordinal)
     {
         // FaceTests.Thicken: square, normal down [Thicken]: the kept walls named modified (decision 2763): line 1:
@@ -92,14 +94,6 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
         // '30:G[C5D30ACB0652422ED3BB915A8A980C09]M[]' /
         // '30:G[C5D30ACB0652422ED3BB915A8A980C09]M[4AFA958B60D2BCB07096B48773886A38]'
         ["79EAEE74137DCDED"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
-        // InputsUnchangedTests: shell [Offset3D]: the kept walls named modified (decision 2763): line 1: '3:G[44]M[]' /
-        // '3:G[44]M[20r]'; line 2: '5:G[]M[]' / '5:G[]M[19]'; line 3: '6:G[40]M[]' / '6:G[40]M[18r]'; line 5: '8:G[41r]M[]' /
-        // '8:G[41r]M[22]'; line 6: '9:G[42]M[]' / '9:G[42]M[23r]'; line 7: '10:G[]M[]' / '10:G[]M[24r]'; line 10:
-        // '13:G[56r]M[]' / '13:G[56r]M[3]'; line 11: '15:G[]M[]' / '15:G[]M[5r]'; line 12: '16:G[37r]M[]' / '16:G[37r]M[6]';
-        // line 14: '18:G[36r]M[]' / '18:G[36r]M[8r]'; line 15: '19:G[38r]M[]' / '19:G[38r]M[9]'; line 16: '20:G[]M[]' /
-        // '20:G[]M[10]'; line 19: '23:G[61]M[]' / '23:G[61]M[13r]'; line 21: '26:G[39]M[]' / '26:G[39]M[17r]'; line 22:
-        // '27:G[51r]M[]' / '27:G[51r]M[27]'; line 24: '30:G[43]M[]' / '30:G[43]M[30]'
-        ["006D2CF41F203893"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
         // InputsUnchangedTests: thicken face 0 [Thicken]: the kept walls named modified (decision 2763): line 1: '1:G[20]M[]'
         // / '1:G[20]M[3]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 3: '4:G[16]M[]' / '4:G[16]M[6r]'; line 4:
         // '5:G[18r]M[]' / '5:G[18r]M[7]'; line 5: '6:G[22]M[]' / '6:G[22]M[8]'; line 6: '7:G[23]M[]' / '7:G[23]M[9r]'; line 7:
@@ -200,14 +194,6 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
         // '26:G[59]M[]' / '26:G[59]M[27]'; line 23: '28:G[62r]M[]' / '28:G[62r]M[29r]'; line 24: '29:G[61]M[]' /
         // '29:G[61]M[30]'
         ["350251EDBFB2FB51"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
-        // SolidTests.OffsetOrientationTests: box -2 Arc [Offset3D]: the kept walls named modified (decision 2763): line 1:
-        // '3:G[44]M[]' / '3:G[44]M[20r]'; line 2: '5:G[]M[]' / '5:G[]M[19]'; line 3: '6:G[40]M[]' / '6:G[40]M[18r]'; line 5:
-        // '8:G[41r]M[]' / '8:G[41r]M[22]'; line 6: '9:G[42]M[]' / '9:G[42]M[23r]'; line 7: '10:G[]M[]' / '10:G[]M[24r]'; line
-        // 10: '13:G[56r]M[]' / '13:G[56r]M[3]'; line 11: '15:G[]M[]' / '15:G[]M[5r]'; line 12: '16:G[37r]M[]' /
-        // '16:G[37r]M[6]'; line 14: '18:G[36r]M[]' / '18:G[36r]M[8r]'; line 15: '19:G[38r]M[]' / '19:G[38r]M[9]'; line 16:
-        // '20:G[]M[]' / '20:G[]M[10]'; line 19: '23:G[61]M[]' / '23:G[61]M[13r]'; line 21: '26:G[39]M[]' / '26:G[39]M[17r]';
-        // line 22: '27:G[51r]M[]' / '27:G[51r]M[27]'; line 24: '30:G[43]M[]' / '30:G[43]M[30]'
-        ["BD9B9745EC1429C9"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
         // SolidTests.OffsetOrientationTests: box -2 Intersection [Offset3D]: the kept walls named modified (decision 2763):
         // line 1: '3:G[44]M[]' / '3:G[44]M[20r]'; line 2: '5:G[46r]M[]' / '5:G[46r]M[19]'; line 3: '6:G[40r]M[]' /
         // '6:G[40r]M[18r]'; line 5: '8:G[41r]M[]' / '8:G[41r]M[22]'; line 6: '9:G[42r]M[]' / '9:G[42r]M[23r]'; line 7:
@@ -260,21 +246,425 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
         // '23:G[58]M[13r]'; line 21: '26:G[39r]M[]' / '26:G[39r]M[17r]'; line 22: '27:G[61r]M[]' / '27:G[61r]M[27]'; line 24:
         // '30:G[43]M[]' / '30:G[43]M[30]'
         ["56B6C38681A1FD73"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
-        // (SolidTests.OffsetOrientationTests: cup [Offset3D], whose kept walls were listed here, is a known item since decision
-        // 2893's straight mitre: compared with its snapshot, its history among it)
-        // TopologyReferenceTests: hollow [Hollow]: the kept walls named modified (decision 2763): line 1: '3:G[44]M[]' /
-        // '3:G[44]M[20r]'; line 2: '5:G[]M[]' / '5:G[]M[19]'; line 3: '6:G[40]M[]' / '6:G[40]M[18r]'; line 5: '8:G[41r]M[]' /
-        // '8:G[41r]M[22]'; line 6: '9:G[42]M[]' / '9:G[42]M[23r]'; line 7: '10:G[]M[]' / '10:G[]M[24r]'; line 10:
-        // '13:G[56r]M[]' / '13:G[56r]M[3]'; line 11: '15:G[]M[]' / '15:G[]M[5r]'; line 12: '16:G[37r]M[]' / '16:G[37r]M[6]';
-        // line 14: '18:G[36r]M[]' / '18:G[36r]M[8r]'; line 15: '19:G[38r]M[]' / '19:G[38r]M[9]'; line 16: '20:G[]M[]' /
-        // '20:G[]M[10]'; line 19: '23:G[61]M[]' / '23:G[61]M[13r]'; line 21: '26:G[39]M[]' / '26:G[39]M[17r]'; line 22:
-        // '27:G[51r]M[]' / '27:G[51r]M[27]'; line 24: '30:G[43]M[]' / '30:G[43]M[30]'
-        ["C6673B0119383C20"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
         // TopologyReferenceTests: thicken_face [Thicken]: the kept walls named modified (decision 2763): line 1: '1:G[20]M[]'
         // / '1:G[20]M[3]'; line 2: '3:G[17r]M[]' / '3:G[17r]M[5r]'; line 3: '4:G[16]M[]' / '4:G[16]M[6r]'; line 4:
         // '5:G[18r]M[]' / '5:G[18r]M[7]'; line 5: '6:G[22]M[]' / '6:G[22]M[8]'; line 6: '7:G[23]M[]' / '7:G[23]M[9r]'; line 7:
         // '8:G[24]M[]' / '8:G[24]M[10]'; line 8: '9:G[25]M[]' / '9:G[25]M[11r]'; line 9: '10:G[26r]M[]' / '10:G[26r]M[12r]'
         ["467B2554D01A14BB"] = BRepOffsetAPIMakeThickSolidOracleTests.KeptWallsCause,
+        // Shape3DTests: Chamfer [Chamfer]: in both results, and called deleted by native alone (decision 3894): sub-shapes 5
+        // 6 7 11 12 15 16 17 21 22 25 26 29
+        ["0370BB387C999824"] = StillThereCause,
+        // Shape3DTests: ChamferAsymLength [Chamfer]: in both results, and called deleted by native alone (decision 3894):
+        // sub-shapes 5 6 7 11 12 15 16 17 21 22 25 26 29
+        ["F425E6FE15FE0463"] = StillThereCause,
+        // Shape3DTests: ChamferAsymLength on a face [Chamfer]: in both results, and called deleted by native alone (decision
+        // 3894): sub-shapes 6 8 9 10 11 16 18 19 20 21 26 29 30
+        ["E128E59211BF03AB"] = StillThereCause,
+        // Shape3DTests: ChamferObjectInstanceReturnsTopology [Chamfer]: in both results, and called deleted by native alone
+        // (decision 3894): sub-shapes 6 7 8 12 13 16 17 18 22 23 26 27 30
+        ["20CB7B3C4E908AF2"] = StillThereCause,
+        // TopologyReferenceTests: chamfer_asymmetric [Chamfer]: in both results, and called deleted by native alone (decision
+        // 3894): sub-shapes 7 11 12 17 21 22 25 29
+        ["E4B4A10307215FB5"] = StillThereCause,
+        // OperationsGenericTests: PartChamferAsymLengthReference [Chamfer operation]: in both results, and called deleted by
+        // native alone (decision 3894): sub-shapes 8 12 13 16 17 18 19 20 21 22 23 26 30
+        ["84A235C12A52A020"] = StillThereCause,
+        // OperationsGenericTests: PartChamferAsymAngleReference [Chamfer operation]: in both results, and called deleted by
+        // native alone (decision 3894): sub-shapes 8 12 13 16 17 18 19 20 21 22 23 26 30
+        ["33BD8D186C8E2EC8"] = StillThereCause,
+        // InputsUnchangedTests: chamfer [Chamfer operation]: in both results, and called deleted by native alone (decision
+        // 3894): sub-shapes 8 12 13 18 22 23 26 30
+        ["2931AB22535DA7B8"] = StillThereCause,
+        // SolidTests.SolidDraftTests: successful draft [Draft]: the edges and vertices of a draft named (decision 3895):
+        // line 2: '5:G[]M[]' / '5:G[]M[5]'; line 3: '6:G[]M[]' / '6:G[]M[6]'; line 4: '7:G[]M[]' / '7:G[]M[7]'; line 5:
+        // '8:G[]M[]' / '8:G[]M[8]'; line 6: '9:G[]M[]' / '9:G[]M[9]'; line 7: '10:G[]M[]' / '10:G[]M[10]'; line 8:
+        // '11:G[]M[]' / '11:G[]M[11]'; line 9: '12:G[]M[]' / '12:G[]M[12]'; line 11: '15:G[]M[]' / '15:G[]M[15]'; line 12:
+        // '16:G[]M[]' / '16:G[]M[16]'; line 13: '17:G[]M[]' / '17:G[]M[17]'; line 14: '18:G[]M[]' / '18:G[]M[18]'; line 15:
+        // '19:G[]M[]' / '19:G[]M[19]'; line 16: '20:G[]M[]' / '20:G[]M[20]'; line 17: '21:G[]M[]' / '21:G[]M[21]'; line 18:
+        // '22:G[]M[]' / '22:G[]M[22]'; line 20: '25:G[]M[]' / '25:G[]M[25]'; line 21: '26:G[]M[]' / '26:G[]M[26]'; line 23:
+        // '29:G[]M[]' / '29:G[]M[29]'; line 24: '30:G[]M[]' / '30:G[]M[30]'
+        ["15B18E74C9E97FC3"] = OffsetRecordTruth.DraftCause,
+        // OperationsPartTests.Draft: SuccessfulDraft [Draft]: the edges and vertices of a draft named (decision 3895): line
+        // 2: '5:G[]M[]' / '5:G[]M[5]'; line 3: '6:G[]M[]' / '6:G[]M[6]'; line 4: '7:G[]M[]' / '7:G[]M[7]'; line 5: '8:G[]M[]'
+        // / '8:G[]M[8]'; line 6: '9:G[]M[]' / '9:G[]M[9]'; line 7: '10:G[]M[]' / '10:G[]M[10]'; line 8: '11:G[]M[]' /
+        // '11:G[]M[11]'; line 9: '12:G[]M[]' / '12:G[]M[12]'; line 11: '15:G[]M[]' / '15:G[]M[15]'; line 12: '16:G[]M[]' /
+        // '16:G[]M[16]'; line 13: '17:G[]M[]' / '17:G[]M[17]'; line 14: '18:G[]M[]' / '18:G[]M[18]'; line 15: '19:G[]M[]' /
+        // '19:G[]M[19]'; line 16: '20:G[]M[]' / '20:G[]M[20]'; line 17: '21:G[]M[]' / '21:G[]M[21]'; line 18: '22:G[]M[]' /
+        // '22:G[]M[22]'; line 20: '25:G[]M[]' / '25:G[]M[25]'; line 21: '26:G[]M[]' / '26:G[]M[26]'; line 23: '29:G[]M[]' /
+        // '29:G[]M[29]'; line 24: '30:G[]M[]' / '30:G[]M[30]'
+        ["02207C89A39DF9DF"] = OffsetRecordTruth.DraftCause,
+        // OperationsPartTests.Draft: SuccessfulDraft about XY offset [Draft]: the edges and vertices of a draft named
+        // (decision 3895): line 2: '5:G[]M[]' / '5:G[]M[5]'; line 3: '6:G[]M[]' / '6:G[]M[6]'; line 4: '7:G[]M[]' /
+        // '7:G[]M[7]'; line 5: '8:G[]M[]' / '8:G[]M[8]'; line 6: '9:G[]M[]' / '9:G[]M[9]'; line 7: '10:G[]M[]' /
+        // '10:G[]M[10]'; line 8: '11:G[]M[]' / '11:G[]M[11]'; line 9: '12:G[]M[]' / '12:G[]M[12]'; line 11: '15:G[]M[]' /
+        // '15:G[]M[15]'; line 12: '16:G[]M[]' / '16:G[]M[16]'; line 13: '17:G[]M[]' / '17:G[]M[17]'; line 14: '18:G[]M[]' /
+        // '18:G[]M[18]'; line 15: '19:G[]M[]' / '19:G[]M[19]'; line 16: '20:G[]M[]' / '20:G[]M[20]'; line 17: '21:G[]M[]' /
+        // '21:G[]M[21]'; line 18: '22:G[]M[]' / '22:G[]M[22]'; line 20: '25:G[]M[]' / '25:G[]M[25]'; line 21: '26:G[]M[]' /
+        // '26:G[]M[26]'; line 23: '29:G[]M[]' / '29:G[]M[29]'; line 24: '30:G[]M[]' / '30:G[]M[30]'
+        ["6676E25B420357D3"] = OffsetRecordTruth.DraftCause,
+        // InputsUnchangedTests: draft [Draft]: the edges and vertices of a draft named (decision 3895): line 2: '5:G[]M[]' /
+        // '5:G[]M[5]'; line 3: '6:G[]M[]' / '6:G[]M[6]'; line 4: '7:G[]M[]' / '7:G[]M[7]'; line 5: '8:G[]M[]' / '8:G[]M[8]';
+        // line 6: '9:G[]M[]' / '9:G[]M[9]'; line 7: '10:G[]M[]' / '10:G[]M[10]'; line 8: '11:G[]M[]' / '11:G[]M[11]'; line 9:
+        // '12:G[]M[]' / '12:G[]M[12]'; line 11: '15:G[]M[]' / '15:G[]M[15]'; line 12: '16:G[]M[]' / '16:G[]M[16]'; line 13:
+        // '17:G[]M[]' / '17:G[]M[17]'; line 14: '18:G[]M[]' / '18:G[]M[18]'; line 15: '19:G[]M[]' / '19:G[]M[19]'; line 16:
+        // '20:G[]M[]' / '20:G[]M[20]'; line 17: '21:G[]M[]' / '21:G[]M[21]'; line 18: '22:G[]M[]' / '22:G[]M[22]'; line 20:
+        // '25:G[]M[]' / '25:G[]M[25]'; line 21: '26:G[]M[]' / '26:G[]M[26]'; line 23: '29:G[]M[]' / '29:G[]M[29]'; line 24:
+        // '30:G[]M[]' / '30:G[]M[30]'
+        ["0C7B34067F67E420"] = OffsetRecordTruth.DraftCause,
+        // SolidTests.ExtrudeTaper: rect z 2 taper 10 flipped False [ExtrudeTaper]: the edges and vertices of a draft named
+        // (decision 3895): line 2: '5:G[]M[]' / '5:G[]M[5]'; line 3: '6:G[]M[]' / '6:G[]M[6]'; line 4: '7:G[]M[]' /
+        // '7:G[]M[7]'; line 5: '8:G[]M[]' / '8:G[]M[8]'; line 6: '9:G[]M[]' / '9:G[]M[9]'; line 7: '10:G[]M[]' /
+        // '10:G[]M[10]'; line 8: '11:G[]M[]' / '11:G[]M[11]'; line 9: '12:G[]M[]' / '12:G[]M[12]'; line 11: '15:G[]M[]' /
+        // '15:G[]M[15]'; line 12: '16:G[]M[]' / '16:G[]M[16]'; line 13: '17:G[]M[]' / '17:G[]M[17]'; line 14: '18:G[]M[]' /
+        // '18:G[]M[18]'; line 15: '19:G[]M[]' / '19:G[]M[19]'; line 17: '22:G[]M[]' / '22:G[]M[22]'; line 18: '23:G[]M[]' /
+        // '23:G[]M[23]'; line 19: '24:G[]M[]' / '24:G[]M[24]'; line 20: '25:G[]M[]' / '25:G[]M[25]'; line 21: '26:G[]M[]' /
+        // '26:G[]M[26]'; line 23: '29:G[]M[]' / '29:G[]M[29]'; line 24: '30:G[]M[]' / '30:G[]M[30]'
+        ["8CE3466F02E02152"] = OffsetRecordTruth.DraftCause,
+        // SolidTests.ExtrudeTaper: rect z 2 taper 10 flipped True [ExtrudeTaper]: the edges and vertices of a draft named
+        // (decision 3895): line 2: '5:G[]M[]' / '5:G[]M[5]'; line 3: '6:G[]M[]' / '6:G[]M[6]'; line 4: '7:G[]M[]' /
+        // '7:G[]M[7]'; line 5: '8:G[]M[]' / '8:G[]M[8]'; line 6: '9:G[]M[]' / '9:G[]M[9]'; line 7: '10:G[]M[]' /
+        // '10:G[]M[10]'; line 8: '11:G[]M[]' / '11:G[]M[11]'; line 9: '12:G[]M[]' / '12:G[]M[12]'; line 11: '15:G[]M[]' /
+        // '15:G[]M[15]'; line 12: '16:G[]M[]' / '16:G[]M[16]'; line 13: '17:G[]M[]' / '17:G[]M[17]'; line 14: '18:G[]M[]' /
+        // '18:G[]M[18]'; line 15: '19:G[]M[]' / '19:G[]M[19]'; line 17: '22:G[]M[]' / '22:G[]M[22]'; line 18: '23:G[]M[]' /
+        // '23:G[]M[23]'; line 19: '24:G[]M[]' / '24:G[]M[24]'; line 20: '25:G[]M[]' / '25:G[]M[25]'; line 21: '26:G[]M[]' /
+        // '26:G[]M[26]'; line 23: '29:G[]M[]' / '29:G[]M[29]'; line 24: '30:G[]M[]' / '30:G[]M[30]'
+        ["EE333CDC2F360B12"] = OffsetRecordTruth.DraftCause,
+        // SolidTests.ExtrudeTaper: rect z 2 taper -10 flipped False [ExtrudeTaper]: the edges and vertices of a draft named
+        // (decision 3895): line 2: '5:G[]M[]' / '5:G[]M[5]'; line 3: '6:G[]M[]' / '6:G[]M[6]'; line 4: '7:G[]M[]' /
+        // '7:G[]M[7]'; line 5: '8:G[]M[]' / '8:G[]M[8]'; line 6: '9:G[]M[]' / '9:G[]M[9]'; line 7: '10:G[]M[]' /
+        // '10:G[]M[10]'; line 8: '11:G[]M[]' / '11:G[]M[11]'; line 9: '12:G[]M[]' / '12:G[]M[12]'; line 11: '15:G[]M[]' /
+        // '15:G[]M[15]'; line 12: '16:G[]M[]' / '16:G[]M[16]'; line 13: '17:G[]M[]' / '17:G[]M[17]'; line 14: '18:G[]M[]' /
+        // '18:G[]M[18]'; line 15: '19:G[]M[]' / '19:G[]M[19]'; line 17: '22:G[]M[]' / '22:G[]M[22]'; line 18: '23:G[]M[]' /
+        // '23:G[]M[23]'; line 19: '24:G[]M[]' / '24:G[]M[24]'; line 20: '25:G[]M[]' / '25:G[]M[25]'; line 21: '26:G[]M[]' /
+        // '26:G[]M[26]'; line 23: '29:G[]M[]' / '29:G[]M[29]'; line 24: '30:G[]M[]' / '30:G[]M[30]'
+        ["FA46DEE31E6704A9"] = OffsetRecordTruth.DraftCause,
+        // SolidTests.ExtrudeTaper: rect z 2 taper -10 flipped True [ExtrudeTaper]: the edges and vertices of a draft named
+        // (decision 3895): line 2: '5:G[]M[]' / '5:G[]M[5]'; line 3: '6:G[]M[]' / '6:G[]M[6]'; line 4: '7:G[]M[]' /
+        // '7:G[]M[7]'; line 5: '8:G[]M[]' / '8:G[]M[8]'; line 6: '9:G[]M[]' / '9:G[]M[9]'; line 7: '10:G[]M[]' /
+        // '10:G[]M[10]'; line 8: '11:G[]M[]' / '11:G[]M[11]'; line 9: '12:G[]M[]' / '12:G[]M[12]'; line 11: '15:G[]M[]' /
+        // '15:G[]M[15]'; line 12: '16:G[]M[]' / '16:G[]M[16]'; line 13: '17:G[]M[]' / '17:G[]M[17]'; line 14: '18:G[]M[]' /
+        // '18:G[]M[18]'; line 15: '19:G[]M[]' / '19:G[]M[19]'; line 17: '22:G[]M[]' / '22:G[]M[22]'; line 18: '23:G[]M[]' /
+        // '23:G[]M[23]'; line 19: '24:G[]M[]' / '24:G[]M[24]'; line 20: '25:G[]M[]' / '25:G[]M[25]'; line 21: '26:G[]M[]' /
+        // '26:G[]M[26]'; line 23: '29:G[]M[]' / '29:G[]M[29]'; line 24: '30:G[]M[]' / '30:G[]M[30]'
+        ["3D6893BE48EE9F56"] = OffsetRecordTruth.DraftCause,
+        // SolidTests.ExtrudeTaper: rect z -2 taper 10 flipped False [ExtrudeTaper]: the edges and vertices of a draft named
+        // (decision 3895): line 2: '5:G[]M[]' / '5:G[]M[5]'; line 3: '6:G[]M[]' / '6:G[]M[6]'; line 4: '7:G[]M[]' /
+        // '7:G[]M[7]'; line 5: '8:G[]M[]' / '8:G[]M[8]'; line 6: '9:G[]M[]' / '9:G[]M[9]'; line 7: '10:G[]M[]' /
+        // '10:G[]M[10]'; line 8: '11:G[]M[]' / '11:G[]M[11]'; line 9: '12:G[]M[]' / '12:G[]M[12]'; line 11: '15:G[]M[]' /
+        // '15:G[]M[15]'; line 12: '16:G[]M[]' / '16:G[]M[16]'; line 13: '17:G[]M[]' / '17:G[]M[17]'; line 14: '18:G[]M[]' /
+        // '18:G[]M[18]'; line 15: '19:G[]M[]' / '19:G[]M[19]'; line 17: '22:G[]M[]' / '22:G[]M[22]'; line 18: '23:G[]M[]' /
+        // '23:G[]M[23]'; line 19: '24:G[]M[]' / '24:G[]M[24]'; line 20: '25:G[]M[]' / '25:G[]M[25]'; line 21: '26:G[]M[]' /
+        // '26:G[]M[26]'; line 23: '29:G[]M[]' / '29:G[]M[29]'; line 24: '30:G[]M[]' / '30:G[]M[30]'
+        ["3F0F3DEEF2650DE4"] = OffsetRecordTruth.DraftCause,
+        // SolidTests.ExtrudeTaper: rect z -2 taper 10 flipped True [ExtrudeTaper]: the edges and vertices of a draft named
+        // (decision 3895): line 2: '5:G[]M[]' / '5:G[]M[5]'; line 3: '6:G[]M[]' / '6:G[]M[6]'; line 4: '7:G[]M[]' /
+        // '7:G[]M[7]'; line 5: '8:G[]M[]' / '8:G[]M[8]'; line 6: '9:G[]M[]' / '9:G[]M[9]'; line 7: '10:G[]M[]' /
+        // '10:G[]M[10]'; line 8: '11:G[]M[]' / '11:G[]M[11]'; line 9: '12:G[]M[]' / '12:G[]M[12]'; line 11: '15:G[]M[]' /
+        // '15:G[]M[15]'; line 12: '16:G[]M[]' / '16:G[]M[16]'; line 13: '17:G[]M[]' / '17:G[]M[17]'; line 14: '18:G[]M[]' /
+        // '18:G[]M[18]'; line 15: '19:G[]M[]' / '19:G[]M[19]'; line 17: '22:G[]M[]' / '22:G[]M[22]'; line 18: '23:G[]M[]' /
+        // '23:G[]M[23]'; line 19: '24:G[]M[]' / '24:G[]M[24]'; line 20: '25:G[]M[]' / '25:G[]M[25]'; line 21: '26:G[]M[]' /
+        // '26:G[]M[26]'; line 23: '29:G[]M[]' / '29:G[]M[29]'; line 24: '30:G[]M[]' / '30:G[]M[30]'
+        ["BE13A5E8373706CE"] = OffsetRecordTruth.DraftCause,
+        // SolidTests.ExtrudeTaper: rect z -2 taper -10 flipped False [ExtrudeTaper]: the edges and vertices of a draft named
+        // (decision 3895): line 2: '5:G[]M[]' / '5:G[]M[5]'; line 3: '6:G[]M[]' / '6:G[]M[6]'; line 4: '7:G[]M[]' /
+        // '7:G[]M[7]'; line 5: '8:G[]M[]' / '8:G[]M[8]'; line 6: '9:G[]M[]' / '9:G[]M[9]'; line 7: '10:G[]M[]' /
+        // '10:G[]M[10]'; line 8: '11:G[]M[]' / '11:G[]M[11]'; line 9: '12:G[]M[]' / '12:G[]M[12]'; line 11: '15:G[]M[]' /
+        // '15:G[]M[15]'; line 12: '16:G[]M[]' / '16:G[]M[16]'; line 13: '17:G[]M[]' / '17:G[]M[17]'; line 14: '18:G[]M[]' /
+        // '18:G[]M[18]'; line 15: '19:G[]M[]' / '19:G[]M[19]'; line 17: '22:G[]M[]' / '22:G[]M[22]'; line 18: '23:G[]M[]' /
+        // '23:G[]M[23]'; line 19: '24:G[]M[]' / '24:G[]M[24]'; line 20: '25:G[]M[]' / '25:G[]M[25]'; line 21: '26:G[]M[]' /
+        // '26:G[]M[26]'; line 23: '29:G[]M[]' / '29:G[]M[29]'; line 24: '30:G[]M[]' / '30:G[]M[30]'
+        ["BB6E563F26672606"] = OffsetRecordTruth.DraftCause,
+        // SolidTests.ExtrudeTaper: rect z -2 taper -10 flipped True [ExtrudeTaper]: the edges and vertices of a draft named
+        // (decision 3895): line 2: '5:G[]M[]' / '5:G[]M[5]'; line 3: '6:G[]M[]' / '6:G[]M[6]'; line 4: '7:G[]M[]' /
+        // '7:G[]M[7]'; line 5: '8:G[]M[]' / '8:G[]M[8]'; line 6: '9:G[]M[]' / '9:G[]M[9]'; line 7: '10:G[]M[]' /
+        // '10:G[]M[10]'; line 8: '11:G[]M[]' / '11:G[]M[11]'; line 9: '12:G[]M[]' / '12:G[]M[12]'; line 11: '15:G[]M[]' /
+        // '15:G[]M[15]'; line 12: '16:G[]M[]' / '16:G[]M[16]'; line 13: '17:G[]M[]' / '17:G[]M[17]'; line 14: '18:G[]M[]' /
+        // '18:G[]M[18]'; line 15: '19:G[]M[]' / '19:G[]M[19]'; line 17: '22:G[]M[]' / '22:G[]M[22]'; line 18: '23:G[]M[]' /
+        // '23:G[]M[23]'; line 19: '24:G[]M[]' / '24:G[]M[24]'; line 20: '25:G[]M[]' / '25:G[]M[25]'; line 21: '26:G[]M[]' /
+        // '26:G[]M[26]'; line 23: '29:G[]M[]' / '29:G[]M[29]'; line 24: '30:G[]M[]' / '30:G[]M[30]'
+        ["85A712375B8A22F4"] = OffsetRecordTruth.DraftCause,
+        // SolidTests.ExtrudeTaper: with hole [ExtrudeTaper]: the edges and vertices of a draft named (decision 3895): line
+        // 2: '5:G[]M[]' / '5:G[]M[5]'; line 3: '6:G[]M[]' / '6:G[]M[6]'; line 4: '7:G[]M[]' / '7:G[]M[7]'; line 5: '8:G[]M[]'
+        // / '8:G[]M[8]'; line 6: '9:G[]M[]' / '9:G[]M[9]'; line 7: '10:G[]M[]' / '10:G[]M[10]'; line 8: '11:G[]M[]' /
+        // '11:G[]M[11]'; line 9: '12:G[]M[]' / '12:G[]M[12]'; line 11: '15:G[]M[]' / '15:G[]M[15]'; line 12: '16:G[]M[]' /
+        // '16:G[]M[16]'; line 13: '17:G[]M[]' / '17:G[]M[17]'; line 14: '18:G[]M[]' / '18:G[]M[18]'; line 15: '19:G[]M[]' /
+        // '19:G[]M[19]'; line 17: '22:G[]M[]' / '22:G[]M[22]'; line 18: '23:G[]M[]' / '23:G[]M[23]'; line 19: '24:G[]M[]' /
+        // '24:G[]M[24]'; line 20: '25:G[]M[]' / '25:G[]M[25]'; line 21: '26:G[]M[]' / '26:G[]M[26]'; line 23: '29:G[]M[]' /
+        // '29:G[]M[29]'; line 24: '30:G[]M[]' / '30:G[]M[30]'; line 26: '33:G[]M[]' / '33:G[]M[33]'; line 27: '34:G[]M[]' /
+        // '34:G[]M[34]'; line 28: '35:G[]M[]' / '35:G[]M[35]'; line 29: '36:G[]M[]' / '36:G[]M[36]'; line 30: '37:G[]M[]' /
+        // '37:G[]M[37]'
+        ["D11A12D08C62F022"] = OffsetRecordTruth.DraftCause,
+        // SolidTests.ExtrudeTaper: with hole flipped [ExtrudeTaper]: the edges and vertices of a draft named (decision
+        // 3895): line 2: '5:G[]M[]' / '5:G[]M[5]'; line 3: '6:G[]M[]' / '6:G[]M[6]'; line 4: '7:G[]M[]' / '7:G[]M[7]'; line
+        // 5: '8:G[]M[]' / '8:G[]M[8]'; line 6: '9:G[]M[]' / '9:G[]M[9]'; line 7: '10:G[]M[]' / '10:G[]M[10]'; line 8:
+        // '11:G[]M[]' / '11:G[]M[11]'; line 9: '12:G[]M[]' / '12:G[]M[12]'; line 11: '15:G[]M[]' / '15:G[]M[15]'; line 12:
+        // '16:G[]M[]' / '16:G[]M[16]'; line 13: '17:G[]M[]' / '17:G[]M[17]'; line 14: '18:G[]M[]' / '18:G[]M[18]'; line 15:
+        // '19:G[]M[]' / '19:G[]M[19]'; line 17: '22:G[]M[]' / '22:G[]M[22]'; line 18: '23:G[]M[]' / '23:G[]M[23]'; line 19:
+        // '24:G[]M[]' / '24:G[]M[24]'; line 20: '25:G[]M[]' / '25:G[]M[25]'; line 21: '26:G[]M[]' / '26:G[]M[26]'; line 23:
+        // '29:G[]M[]' / '29:G[]M[29]'; line 24: '30:G[]M[]' / '30:G[]M[30]'; line 26: '33:G[]M[]' / '33:G[]M[33]'; line 27:
+        // '34:G[]M[]' / '34:G[]M[34]'; line 28: '35:G[]M[]' / '35:G[]M[35]'; line 29: '36:G[]M[]' / '36:G[]M[36]'; line 30:
+        // '37:G[]M[]' / '37:G[]M[37]'
+        ["343015527435BE6E"] = OffsetRecordTruth.DraftCause,
+        // SolidTests.ExtrudeTaper: with hole not flipped [ExtrudeTaper]: the edges and vertices of a draft named (decision
+        // 3895): line 2: '5:G[]M[]' / '5:G[]M[5]'; line 3: '6:G[]M[]' / '6:G[]M[6]'; line 4: '7:G[]M[]' / '7:G[]M[7]'; line
+        // 5: '8:G[]M[]' / '8:G[]M[8]'; line 6: '9:G[]M[]' / '9:G[]M[9]'; line 7: '10:G[]M[]' / '10:G[]M[10]'; line 8:
+        // '11:G[]M[]' / '11:G[]M[11]'; line 9: '12:G[]M[]' / '12:G[]M[12]'; line 11: '15:G[]M[]' / '15:G[]M[15]'; line 12:
+        // '16:G[]M[]' / '16:G[]M[16]'; line 13: '17:G[]M[]' / '17:G[]M[17]'; line 14: '18:G[]M[]' / '18:G[]M[18]'; line 15:
+        // '19:G[]M[]' / '19:G[]M[19]'; line 17: '22:G[]M[]' / '22:G[]M[22]'; line 18: '23:G[]M[]' / '23:G[]M[23]'; line 19:
+        // '24:G[]M[]' / '24:G[]M[24]'; line 20: '25:G[]M[]' / '25:G[]M[25]'; line 21: '26:G[]M[]' / '26:G[]M[26]'; line 23:
+        // '29:G[]M[]' / '29:G[]M[29]'; line 24: '30:G[]M[]' / '30:G[]M[30]'; line 26: '33:G[]M[]' / '33:G[]M[33]'; line 27:
+        // '34:G[]M[]' / '34:G[]M[34]'; line 28: '35:G[]M[]' / '35:G[]M[35]'; line 29: '36:G[]M[]' / '36:G[]M[36]'; line 30:
+        // '37:G[]M[]' / '37:G[]M[37]'
+        ["A5FCFA74AD26B23C"] = OffsetRecordTruth.DraftCause,
+        // SolidTests.ExtrudeTaper: hole through wall (falls back) [ExtrudeTaper]: the edges and vertices of a draft named
+        // (decision 3895): line 2: '5:G[]M[]' / '5:G[]M[5]'; line 3: '6:G[]M[]' / '6:G[]M[6]'; line 4: '7:G[]M[]' /
+        // '7:G[]M[7]'; line 5: '8:G[]M[]' / '8:G[]M[8]'; line 6: '9:G[]M[]' / '9:G[]M[9]'; line 7: '10:G[]M[]' /
+        // '10:G[]M[10]'; line 8: '11:G[]M[]' / '11:G[]M[11]'; line 9: '12:G[]M[]' / '12:G[]M[12]'; line 11: '15:G[]M[]' /
+        // '15:G[]M[15]'; line 12: '16:G[]M[]' / '16:G[]M[16]'; line 13: '17:G[]M[]' / '17:G[]M[17]'; line 14: '18:G[]M[]' /
+        // '18:G[]M[18]'; line 15: '19:G[]M[]' / '19:G[]M[19]'; line 17: '22:G[]M[]' / '22:G[]M[22]'; line 18: '23:G[]M[]' /
+        // '23:G[]M[23]'; line 19: '24:G[]M[]' / '24:G[]M[24]'; line 20: '25:G[]M[]' / '25:G[]M[25]'; line 21: '26:G[]M[]' /
+        // '26:G[]M[26]'; line 23: '29:G[]M[]' / '29:G[]M[29]'; line 24: '30:G[]M[]' / '30:G[]M[30]'; line 26: '33:G[]M[]' /
+        // '33:G[]M[33]'; line 27: '34:G[]M[]' / '34:G[]M[34]'; line 28: '35:G[]M[]' / '35:G[]M[35]'; line 29: '36:G[]M[]' /
+        // '36:G[]M[36]'; line 30: '37:G[]M[]' / '37:G[]M[37]'
+        ["37DDCE315C24BC88"] = OffsetRecordTruth.DraftCause,
+        // SolidTests.ExtrudeTaper: oblique, upright [ExtrudeTaper]: the edges and vertices of a draft named (decision 3895):
+        // line 2: '5:G[]M[]' / '5:G[]M[5]'; line 3: '6:G[]M[]' / '6:G[]M[6]'; line 4: '7:G[]M[]' / '7:G[]M[7]'; line 5:
+        // '8:G[]M[]' / '8:G[]M[8]'; line 6: '9:G[]M[]' / '9:G[]M[9]'; line 7: '10:G[]M[]' / '10:G[]M[10]'; line 8:
+        // '11:G[]M[]' / '11:G[]M[11]'; line 9: '12:G[]M[]' / '12:G[]M[12]'; line 11: '15:G[]M[]' / '15:G[]M[15]'; line 12:
+        // '16:G[]M[]' / '16:G[]M[16]'; line 13: '17:G[]M[]' / '17:G[]M[17]'; line 14: '18:G[]M[]' / '18:G[]M[18]'; line 15:
+        // '19:G[]M[]' / '19:G[]M[19]'; line 17: '22:G[]M[]' / '22:G[]M[22]'; line 18: '23:G[]M[]' / '23:G[]M[23]'; line 19:
+        // '24:G[]M[]' / '24:G[]M[24]'; line 20: '25:G[]M[]' / '25:G[]M[25]'; line 21: '26:G[]M[]' / '26:G[]M[26]'; line 23:
+        // '29:G[]M[]' / '29:G[]M[29]'; line 24: '30:G[]M[]' / '30:G[]M[30]'; line 26: '33:G[]M[]' / '33:G[]M[33]'; line 27:
+        // '34:G[]M[]' / '34:G[]M[34]'; line 28: '35:G[]M[]' / '35:G[]M[35]'; line 29: '36:G[]M[]' / '36:G[]M[36]'; line 30:
+        // '37:G[]M[]' / '37:G[]M[37]'
+        ["B8AEBB551A63D2FE"] = OffsetRecordTruth.DraftCause,
+        // SolidTests.ExtrudeTaper: oblique [ExtrudeTaper]: the edges and vertices of a draft named (decision 3895): line 2:
+        // '5:G[]M[]' / '5:G[]M[5]'; line 3: '6:G[]M[]' / '6:G[]M[6]'; line 4: '7:G[]M[]' / '7:G[]M[7]'; line 5: '8:G[]M[]' /
+        // '8:G[]M[8]'; line 6: '9:G[]M[]' / '9:G[]M[9]'; line 7: '10:G[]M[]' / '10:G[]M[10]'; line 8: '11:G[]M[]' /
+        // '11:G[]M[11]'; line 9: '12:G[]M[]' / '12:G[]M[12]'; line 11: '15:G[]M[]' / '15:G[]M[15]'; line 12: '16:G[]M[]' /
+        // '16:G[]M[16]'; line 13: '17:G[]M[]' / '17:G[]M[17]'; line 14: '18:G[]M[]' / '18:G[]M[18]'; line 15: '19:G[]M[]' /
+        // '19:G[]M[19]'; line 17: '22:G[]M[]' / '22:G[]M[22]'; line 18: '23:G[]M[]' / '23:G[]M[23]'; line 19: '24:G[]M[]' /
+        // '24:G[]M[24]'; line 20: '25:G[]M[]' / '25:G[]M[25]'; line 21: '26:G[]M[]' / '26:G[]M[26]'; line 23: '29:G[]M[]' /
+        // '29:G[]M[29]'; line 24: '30:G[]M[]' / '30:G[]M[30]'; line 26: '33:G[]M[]' / '33:G[]M[33]'; line 27: '34:G[]M[]' /
+        // '34:G[]M[34]'; line 28: '35:G[]M[]' / '35:G[]M[35]'; line 29: '36:G[]M[]' / '36:G[]M[36]'; line 30: '37:G[]M[]' /
+        // '37:G[]M[37]'
+        ["4E14F081485C6468"] = OffsetRecordTruth.DraftCause,
+        // SolidTests.ExtrudeTaper: follows direction 0 [ExtrudeTaper]: the edges and vertices of a draft named (decision
+        // 3895): line 2: '5:G[]M[]' / '5:G[]M[5]'; line 3: '6:G[]M[]' / '6:G[]M[6]'; line 4: '7:G[]M[]' / '7:G[]M[7]'; line
+        // 5: '8:G[]M[]' / '8:G[]M[8]'; line 6: '9:G[]M[]' / '9:G[]M[9]'; line 7: '10:G[]M[]' / '10:G[]M[10]'; line 8:
+        // '11:G[]M[]' / '11:G[]M[11]'; line 9: '12:G[]M[]' / '12:G[]M[12]'; line 11: '15:G[]M[]' / '15:G[]M[15]'; line 12:
+        // '16:G[]M[]' / '16:G[]M[16]'; line 13: '17:G[]M[]' / '17:G[]M[17]'; line 14: '18:G[]M[]' / '18:G[]M[18]'; line 15:
+        // '19:G[]M[]' / '19:G[]M[19]'; line 17: '22:G[]M[]' / '22:G[]M[22]'; line 18: '23:G[]M[]' / '23:G[]M[23]'; line 19:
+        // '24:G[]M[]' / '24:G[]M[24]'; line 20: '25:G[]M[]' / '25:G[]M[25]'; line 21: '26:G[]M[]' / '26:G[]M[26]'; line 23:
+        // '29:G[]M[]' / '29:G[]M[29]'; line 24: '30:G[]M[]' / '30:G[]M[30]'
+        ["B88C234A740A0F61"] = OffsetRecordTruth.DraftCause,
+        // SolidTests.ExtrudeTaper: follows direction 1 [ExtrudeTaper]: the edges and vertices of a draft named (decision
+        // 3895): line 2: '5:G[]M[]' / '5:G[]M[5]'; line 3: '6:G[]M[]' / '6:G[]M[6]'; line 4: '7:G[]M[]' / '7:G[]M[7]'; line
+        // 5: '8:G[]M[]' / '8:G[]M[8]'; line 6: '9:G[]M[]' / '9:G[]M[9]'; line 7: '10:G[]M[]' / '10:G[]M[10]'; line 8:
+        // '11:G[]M[]' / '11:G[]M[11]'; line 9: '12:G[]M[]' / '12:G[]M[12]'; line 11: '15:G[]M[]' / '15:G[]M[15]'; line 12:
+        // '16:G[]M[]' / '16:G[]M[16]'; line 13: '17:G[]M[]' / '17:G[]M[17]'; line 14: '18:G[]M[]' / '18:G[]M[18]'; line 15:
+        // '19:G[]M[]' / '19:G[]M[19]'; line 17: '22:G[]M[]' / '22:G[]M[22]'; line 18: '23:G[]M[]' / '23:G[]M[23]'; line 19:
+        // '24:G[]M[]' / '24:G[]M[24]'; line 20: '25:G[]M[]' / '25:G[]M[25]'; line 21: '26:G[]M[]' / '26:G[]M[26]'; line 23:
+        // '29:G[]M[]' / '29:G[]M[29]'; line 24: '30:G[]M[]' / '30:G[]M[30]'
+        ["C57C76A1D9E34E06"] = OffsetRecordTruth.DraftCause,
+        // SolidTests.ExtrudeTaper: follows direction 2 [ExtrudeTaper]: the edges and vertices of a draft named (decision
+        // 3895): line 2: '5:G[]M[]' / '5:G[]M[5]'; line 3: '6:G[]M[]' / '6:G[]M[6]'; line 4: '7:G[]M[]' / '7:G[]M[7]'; line
+        // 5: '8:G[]M[]' / '8:G[]M[8]'; line 6: '9:G[]M[]' / '9:G[]M[9]'; line 7: '10:G[]M[]' / '10:G[]M[10]'; line 8:
+        // '11:G[]M[]' / '11:G[]M[11]'; line 9: '12:G[]M[]' / '12:G[]M[12]'; line 11: '15:G[]M[]' / '15:G[]M[15]'; line 12:
+        // '16:G[]M[]' / '16:G[]M[16]'; line 13: '17:G[]M[]' / '17:G[]M[17]'; line 14: '18:G[]M[]' / '18:G[]M[18]'; line 15:
+        // '19:G[]M[]' / '19:G[]M[19]'; line 17: '22:G[]M[]' / '22:G[]M[22]'; line 18: '23:G[]M[]' / '23:G[]M[23]'; line 19:
+        // '24:G[]M[]' / '24:G[]M[24]'; line 20: '25:G[]M[]' / '25:G[]M[25]'; line 21: '26:G[]M[]' / '26:G[]M[26]'; line 23:
+        // '29:G[]M[]' / '29:G[]M[29]'; line 24: '30:G[]M[]' / '30:G[]M[30]'
+        ["6B5FAEEDB0FA2E1A"] = OffsetRecordTruth.DraftCause,
+        // SolidTests.ExtrudeTaper: follows direction 3 [ExtrudeTaper]: the edges and vertices of a draft named (decision
+        // 3895): line 2: '5:G[]M[]' / '5:G[]M[5]'; line 3: '6:G[]M[]' / '6:G[]M[6]'; line 4: '7:G[]M[]' / '7:G[]M[7]'; line
+        // 5: '8:G[]M[]' / '8:G[]M[8]'; line 6: '9:G[]M[]' / '9:G[]M[9]'; line 7: '10:G[]M[]' / '10:G[]M[10]'; line 8:
+        // '11:G[]M[]' / '11:G[]M[11]'; line 9: '12:G[]M[]' / '12:G[]M[12]'; line 11: '15:G[]M[]' / '15:G[]M[15]'; line 12:
+        // '16:G[]M[]' / '16:G[]M[16]'; line 13: '17:G[]M[]' / '17:G[]M[17]'; line 14: '18:G[]M[]' / '18:G[]M[18]'; line 15:
+        // '19:G[]M[]' / '19:G[]M[19]'; line 17: '22:G[]M[]' / '22:G[]M[22]'; line 18: '23:G[]M[]' / '23:G[]M[23]'; line 19:
+        // '24:G[]M[]' / '24:G[]M[24]'; line 20: '25:G[]M[]' / '25:G[]M[25]'; line 21: '26:G[]M[]' / '26:G[]M[26]'; line 23:
+        // '29:G[]M[]' / '29:G[]M[29]'; line 24: '30:G[]M[]' / '30:G[]M[30]'
+        ["89E29D21CB10B718"] = OffsetRecordTruth.DraftCause,
+        // SolidTests.ExtrudeTaper: keeps planar sides [ExtrudeTaper]: the edges and vertices of a draft named (decision
+        // 3895): line 2: '5:G[]M[]' / '5:G[]M[5]'; line 3: '6:G[]M[]' / '6:G[]M[6]'; line 4: '7:G[]M[]' / '7:G[]M[7]'; line
+        // 5: '8:G[]M[]' / '8:G[]M[8]'; line 6: '9:G[]M[]' / '9:G[]M[9]'; line 7: '10:G[]M[]' / '10:G[]M[10]'; line 8:
+        // '11:G[]M[]' / '11:G[]M[11]'; line 9: '12:G[]M[]' / '12:G[]M[12]'; line 11: '15:G[]M[]' / '15:G[]M[15]'; line 12:
+        // '16:G[]M[]' / '16:G[]M[16]'; line 13: '17:G[]M[]' / '17:G[]M[17]'; line 14: '18:G[]M[]' / '18:G[]M[18]'; line 15:
+        // '19:G[]M[]' / '19:G[]M[19]'; line 17: '22:G[]M[]' / '22:G[]M[22]'; line 18: '23:G[]M[]' / '23:G[]M[23]'; line 19:
+        // '24:G[]M[]' / '24:G[]M[24]'; line 20: '25:G[]M[]' / '25:G[]M[25]'; line 21: '26:G[]M[]' / '26:G[]M[26]'; line 23:
+        // '29:G[]M[]' / '29:G[]M[29]'; line 24: '30:G[]M[]' / '30:G[]M[30]'
+        ["E1028B7731A55DDB"] = OffsetRecordTruth.DraftCause,
+        // SolidTests.ExtrudeTaper: star [ExtrudeTaper]: the edges and vertices of a draft named (decision 3895): line 2:
+        // '5:G[]M[]' / '5:G[]M[5]'; line 3: '6:G[]M[]' / '6:G[]M[6]'; line 4: '7:G[]M[]' / '7:G[]M[7]'; line 5: '8:G[]M[]' /
+        // '8:G[]M[8]'; line 6: '9:G[]M[]' / '9:G[]M[9]'; line 7: '10:G[]M[]' / '10:G[]M[10]'; line 8: '11:G[]M[]' /
+        // '11:G[]M[11]'; line 9: '12:G[]M[]' / '12:G[]M[12]'; line 11: '15:G[]M[]' / '15:G[]M[15]'; line 12: '16:G[]M[]' /
+        // '16:G[]M[16]'; line 13: '17:G[]M[]' / '17:G[]M[17]'; line 14: '18:G[]M[]' / '18:G[]M[18]'; line 15: '19:G[]M[]' /
+        // '19:G[]M[19]'; line 17: '22:G[]M[]' / '22:G[]M[22]'; line 18: '23:G[]M[]' / '23:G[]M[23]'; line 19: '24:G[]M[]' /
+        // '24:G[]M[24]'; line 20: '25:G[]M[]' / '25:G[]M[25]'; line 21: '26:G[]M[]' / '26:G[]M[26]'; line 23: '29:G[]M[]' /
+        // '29:G[]M[29]'; line 24: '30:G[]M[]' / '30:G[]M[30]'; line 25: '31:G[]M[]' / '31:G[]M[31]'; line 26: '32:G[]M[]' /
+        // '32:G[]M[32]'; line 27: '33:G[]M[]' / '33:G[]M[33]'; line 29: '36:G[]M[]' / '36:G[]M[36]'; line 30: '37:G[]M[]' /
+        // '37:G[]M[37]'; line 31: '38:G[]M[]' / '38:G[]M[38]'; line 32: '39:G[]M[]' / '39:G[]M[39]'; line 33: '40:G[]M[]' /
+        // '40:G[]M[40]'; line 35: '43:G[]M[]' / '43:G[]M[43]'; line 36: '44:G[]M[]' / '44:G[]M[44]'; line 37: '45:G[]M[]' /
+        // '45:G[]M[45]'; line 38: '46:G[]M[]' / '46:G[]M[46]'; line 39: '47:G[]M[]' / '47:G[]M[47]'; line 41: '50:G[]M[]' /
+        // '50:G[]M[50]'; line 42: '51:G[]M[]' / '51:G[]M[51]'; line 43: '52:G[]M[]' / '52:G[]M[52]'; line 44: '53:G[]M[]' /
+        // '53:G[]M[53]'; line 45: '54:G[]M[]' / '54:G[]M[54]'; line 47: '57:G[]M[]' / '57:G[]M[57]'; line 48: '58:G[]M[]' /
+        // '58:G[]M[58]'; line 49: '59:G[]M[]' / '59:G[]M[59]'; line 50: '60:G[]M[]' / '60:G[]M[60]'; line 51: '61:G[]M[]' /
+        // '61:G[]M[61]'; line 53: '64:G[]M[]' / '64:G[]M[64]'; line 54: '65:G[]M[]' / '65:G[]M[65]'; line 55: '66:G[]M[]' /
+        // '66:G[]M[66]'; line 56: '67:G[]M[]' / '67:G[]M[67]'; line 57: '68:G[]M[]' / '68:G[]M[68]'; line 59: '71:G[]M[]' /
+        // '71:G[]M[71]'; line 60: '72:G[]M[]' / '72:G[]M[72]'; line 61: '73:G[]M[]' / '73:G[]M[73]'; line 62: '74:G[]M[]' /
+        // '74:G[]M[74]'; line 63: '75:G[]M[]' / '75:G[]M[75]'; line 65: '78:G[]M[]' / '78:G[]M[78]'; line 66: '79:G[]M[]' /
+        // '79:G[]M[79]'; line 67: '80:G[]M[]' / '80:G[]M[80]'; line 68: '81:G[]M[]' / '81:G[]M[81]'; line 69: '82:G[]M[]' /
+        // '82:G[]M[82]'; line 71: '85:G[]M[]' / '85:G[]M[85]'; line 72: '86:G[]M[]' / '86:G[]M[86]'; line 73: '87:G[]M[]' /
+        // '87:G[]M[87]'; line 74: '88:G[]M[]' / '88:G[]M[88]'; line 75: '89:G[]M[]' / '89:G[]M[89]'; line 77: '92:G[]M[]' /
+        // '92:G[]M[92]'; line 78: '93:G[]M[]' / '93:G[]M[93]'; line 79: '94:G[]M[]' / '94:G[]M[94]'; line 80: '95:G[]M[]' /
+        // '95:G[]M[95]'; line 81: '96:G[]M[]' / '96:G[]M[96]'; line 83: '99:G[]M[]' / '99:G[]M[99]'; line 84: '100:G[]M[]' /
+        // '100:G[]M[100]'; line 85: '101:G[]M[]' / '101:G[]M[101]'; line 86: '102:G[]M[]' / '102:G[]M[102]'; line 87:
+        // '103:G[]M[]' / '103:G[]M[103]'; line 89: '106:G[]M[]' / '106:G[]M[106]'; line 90: '107:G[]M[]' / '107:G[]M[107]';
+        // line 91: '108:G[]M[]' / '108:G[]M[108]'; line 92: '109:G[]M[]' / '109:G[]M[109]'; line 93: '110:G[]M[]' /
+        // '110:G[]M[110]'; line 95: '113:G[]M[]' / '113:G[]M[113]'; line 96: '114:G[]M[]' / '114:G[]M[114]'; line 97:
+        // '115:G[]M[]' / '115:G[]M[115]'; line 98: '116:G[]M[]' / '116:G[]M[116]'; line 99: '117:G[]M[]' / '117:G[]M[117]';
+        // line 101: '120:G[]M[]' / '120:G[]M[120]'; line 102: '121:G[]M[]' / '121:G[]M[121]'; line 103: '122:G[]M[]' /
+        // '122:G[]M[122]'; line 104: '123:G[]M[]' / '123:G[]M[123]'; line 105: '124:G[]M[]' / '124:G[]M[124]'; line 107:
+        // '127:G[]M[]' / '127:G[]M[127]'; line 108: '128:G[]M[]' / '128:G[]M[128]'
+        ["E5D97538874447CE"] = OffsetRecordTruth.DraftCause,
+        // SolidTests.ExtrudeTaper: collapsing cross 10 [ExtrudeTaper]: the edges and vertices of a draft named (decision
+        // 3895): line 2: '5:G[]M[]' / '5:G[]M[5]'; line 3: '6:G[]M[]' / '6:G[]M[6]'; line 4: '7:G[]M[]' / '7:G[]M[7]'; line
+        // 5: '8:G[]M[]' / '8:G[]M[8]'; line 6: '9:G[]M[]' / '9:G[]M[9]'; line 7: '10:G[]M[]' / '10:G[]M[10]'; line 8:
+        // '11:G[]M[]' / '11:G[]M[11]'; line 9: '12:G[]M[]' / '12:G[]M[12]'; line 11: '15:G[]M[]' / '15:G[]M[15]'; line 12:
+        // '16:G[]M[]' / '16:G[]M[16]'; line 13: '17:G[]M[]' / '17:G[]M[17]'; line 14: '18:G[]M[]' / '18:G[]M[18]'; line 15:
+        // '19:G[]M[]' / '19:G[]M[19]'; line 17: '22:G[]M[]' / '22:G[]M[22]'; line 18: '23:G[]M[]' / '23:G[]M[23]'; line 19:
+        // '24:G[]M[]' / '24:G[]M[24]'; line 20: '25:G[]M[]' / '25:G[]M[25]'; line 21: '26:G[]M[]' / '26:G[]M[26]'; line 23:
+        // '29:G[]M[]' / '29:G[]M[29]'; line 24: '30:G[]M[]' / '30:G[]M[30]'; line 25: '31:G[]M[]' / '31:G[]M[31]'; line 26:
+        // '32:G[]M[]' / '32:G[]M[32]'; line 27: '33:G[]M[]' / '33:G[]M[33]'; line 29: '36:G[]M[]' / '36:G[]M[36]'; line 30:
+        // '37:G[]M[]' / '37:G[]M[37]'; line 31: '38:G[]M[]' / '38:G[]M[38]'; line 32: '39:G[]M[]' / '39:G[]M[39]'; line 33:
+        // '40:G[]M[]' / '40:G[]M[40]'; line 35: '43:G[]M[]' / '43:G[]M[43]'; line 36: '44:G[]M[]' / '44:G[]M[44]'; line 37:
+        // '45:G[]M[]' / '45:G[]M[45]'; line 38: '46:G[]M[]' / '46:G[]M[46]'; line 39: '47:G[]M[]' / '47:G[]M[47]'; line 41:
+        // '50:G[]M[]' / '50:G[]M[50]'; line 42: '51:G[]M[]' / '51:G[]M[51]'; line 43: '52:G[]M[]' / '52:G[]M[52]'; line 44:
+        // '53:G[]M[]' / '53:G[]M[53]'; line 45: '54:G[]M[]' / '54:G[]M[54]'; line 47: '57:G[]M[]' / '57:G[]M[57]'; line 48:
+        // '58:G[]M[]' / '58:G[]M[58]'; line 49: '59:G[]M[]' / '59:G[]M[59]'; line 50: '60:G[]M[]' / '60:G[]M[60]'; line 51:
+        // '61:G[]M[]' / '61:G[]M[61]'; line 53: '64:G[]M[]' / '64:G[]M[64]'; line 54: '65:G[]M[]' / '65:G[]M[65]'; line 55:
+        // '66:G[]M[]' / '66:G[]M[66]'; line 56: '67:G[]M[]' / '67:G[]M[67]'; line 57: '68:G[]M[]' / '68:G[]M[68]'; line 59:
+        // '71:G[]M[]' / '71:G[]M[71]'; line 60: '72:G[]M[]' / '72:G[]M[72]'; line 61: '73:G[]M[]' / '73:G[]M[73]'; line 62:
+        // '74:G[]M[]' / '74:G[]M[74]'; line 63: '75:G[]M[]' / '75:G[]M[75]'; line 65: '78:G[]M[]' / '78:G[]M[78]'; line 66:
+        // '79:G[]M[]' / '79:G[]M[79]'; line 67: '80:G[]M[]' / '80:G[]M[80]'; line 68: '81:G[]M[]' / '81:G[]M[81]'; line 69:
+        // '82:G[]M[]' / '82:G[]M[82]'; line 71: '85:G[]M[]' / '85:G[]M[85]'; line 72: '86:G[]M[]' / '86:G[]M[86]'
+        ["7F73470198E7D94F"] = OffsetRecordTruth.DraftCause,
+        // TopologyReferenceTests: extrude_taper [ExtrudeTaper]: the edges and vertices of a draft named (decision 3895):
+        // line 2: '5:G[]M[]' / '5:G[]M[5]'; line 3: '6:G[]M[]' / '6:G[]M[6]'; line 4: '7:G[]M[]' / '7:G[]M[7]'; line 5:
+        // '8:G[]M[]' / '8:G[]M[8]'; line 6: '9:G[]M[]' / '9:G[]M[9]'; line 7: '10:G[]M[]' / '10:G[]M[10]'; line 8:
+        // '11:G[]M[]' / '11:G[]M[11]'; line 9: '12:G[]M[]' / '12:G[]M[12]'; line 11: '15:G[]M[]' / '15:G[]M[15]'; line 12:
+        // '16:G[]M[]' / '16:G[]M[16]'; line 13: '17:G[]M[]' / '17:G[]M[17]'; line 14: '18:G[]M[]' / '18:G[]M[18]'; line 15:
+        // '19:G[]M[]' / '19:G[]M[19]'; line 17: '22:G[]M[]' / '22:G[]M[22]'; line 18: '23:G[]M[]' / '23:G[]M[23]'; line 19:
+        // '24:G[]M[]' / '24:G[]M[24]'; line 20: '25:G[]M[]' / '25:G[]M[25]'; line 21: '26:G[]M[]' / '26:G[]M[26]'; line 23:
+        // '29:G[]M[]' / '29:G[]M[29]'; line 24: '30:G[]M[]' / '30:G[]M[30]'
+        ["C154C7C35AF6297C"] = OffsetRecordTruth.DraftCause,
+        // FilletFailuresTests.PlainMessage: cube [Fillet]: in both results, and called deleted by native alone (decision
+        // 3894): sub-shapes 6 7 8 10 11 12 13 16 17 18 19 20 21 22 23 26 27 30 31
+        ["44D382A711BADBF5"] = StillThereCause,
+        // Shape3DTests: FilletObjectInstanceReturnsTopology box [Fillet]: in both results, and called deleted by native alone
+        // (decision 3894): sub-shapes 6 7 8 12 13 16 17 18 22 23 26 27 30
+        ["60CC07C91E2A0877"] = StillThereCause,
+        // Shape3DTests: FilletObjectInstanceReturnsTopology cylinder [Fillet]: in both results, and called deleted by native
+        // alone (decision 3894): sub-shapes 6 7
+        ["A7349B283B855994"] = StillThereCause,
+        // ShapeTests: MaxFillet's fillet too large [Fillet]: in both results, and called deleted by native alone (decision
+        // 3894): sub-shapes 5 6 7 8 9 10 11 12 15 16 17 18 19 20 21 22 25 29 30
+        ["96A9208E82987B38"] = StillThereCause,
+        // SolidSmokeTests: FilletTheTopEdges [Fillet]: in both results, and called deleted by native alone (decision 3894):
+        // sub-shapes 7 11 12 17 21 22 25 29
+        ["3BEEB7AFD14002A8"] = StillThereCause,
+        // SolidTests.OffsetOrientationTests: OffsetCupCanBeFilleted [Fillet]: in both results, and called deleted by native
+        // alone (decision 3894): sub-shapes 5 6 7 8 9 15 16
+        ["3173753709A12407"] = StillThereCause,
+        // SolidTests.OffsetOrientationTests: OffsetBoxBothWaysAndKinds 2 Arc [Fillet]: in both results, and called deleted by
+        // native alone (decision 3894): sub-shapes 7 11 12 15 16 25 26 29 55 56 57 62 63 67 68 71 72 77 78 82 83 87 88 91 94
+        // 95 96 99 100 101 102 103 106 107 108 109 112 113 118 123
+        ["3F6E4E4218D4C196"] = StillThereCause,
+        // SolidTests.OffsetOrientationTests: OffsetBoxBothWaysAndKinds 2 Intersection [Fillet]: in both results, and called
+        // deleted by native alone (decision 3894): sub-shapes 7 11 12 15 16 25 26 29 47 49 50 54 56 57 60 63
+        ["C573AD834D7228D5"] = StillThereCause,
+        // SolidTests.OffsetOrientationTests: OffsetBoxBothWaysAndKinds -2 Arc [Fillet]: in both results, and called deleted
+        // by native alone (decision 3894): sub-shapes 7 11 12 15 16 25 26 29 47 48 49 54 55 59 60 63
+        ["4C6CE8ED152B107B"] = StillThereCause,
+        // SolidTests.OffsetOrientationTests: OffsetBoxBothWaysAndKinds -2 Intersection [Fillet]: in both results, and called
+        // deleted by native alone (decision 3894): sub-shapes 7 11 12 15 16 25 26 29 47 49 50 54 56 57 60 63
+        ["E027226DD6913BCE"] = StillThereCause,
+        // TopologyReferenceTests: fillet_top [Fillet]: in both results, and called deleted by native alone (decision 3894):
+        // sub-shapes 7 11 12 17 21 22 25 29
+        ["40C3FAE8C981CA11"] = StillThereCause,
+        // InputsUnchangedTests: fillet top [Fillet operation]: in both results, and called deleted by native alone (decision
+        // 3894): sub-shapes 6 7 8 9 10 11 12 13 16 17 18 19 20 23 24 25 27 28 31 32 33 36 38 39 49 50 51
+        ["1ACB5B1B9C374095"] = StillThereCause,
+        // OperationsPartTests: SplitWrappedObject [Fillet operation]: in both results, and called deleted by native alone
+        // (decision 3894): sub-shapes 8 12 13 18 22 23 26 30
+        ["5C6205FD8FA98B9F"] = StillThereCause,
+        // SelectorTests: plate with a hole [Fillet operation]: in both results, and called deleted by native alone (decision
+        // 3894): sub-shapes 8 12 13 16 17 27 28 31 32 36 38 39 44
+        ["BE84A6D91893D9BF"] = StillThereCause,
+        // SelectorTests: bigger plate [Fillet operation]: in both results, and called deleted by native alone (decision
+        // 3894): sub-shapes 8 12 13 16 17 27 28 31 32 36 38 39 44
+        ["D0839C2FD4A485A9"] = StillThereCause,
+        // Shape1DTests.EdgesTopoParent: window [Fillet operation]: in both results, and called deleted by native alone
+        // (decision 3894): sub-shapes 6 7 8 9 10 11 12 13 16 17 18 19 20 23 24 25 26 27 30 31 35 38 40 45 47 52 54 58
+        ["1362AF26BD1A35DC"] = StillThereCause,
+        // Shape1DTests.EdgesTopoParent: perimeter [Fillet operation]: in both results, and called deleted by native alone
+        // (decision 3894): sub-shapes 6 7 8 9 10 11 12 13 16 17 18 19 20 23 24 25 26 27 30 31 32 33 34 35 36 37 39 40 41 44
+        // 45 46 49 50 51 54 57 58 59 71
+        ["CA692D1FB24F62DF"] = StillThereCause,
+        // ShapeMeshTests: TheOrderIsTheShapes [Fillet operation]: in both results, and called deleted by native alone
+        // (decision 3894): sub-shapes 8 12 13 18 22 23 26 30
+        ["D9FD3EE424A7F182"] = StillThereCause,
+        // Shape3DTests.Hollow: box inward [Hollow]: in size the edges and corners a round offset moved named (decision
+        // 3896), kept walls with them: line 2: '5:G[]M[]D' / '5:G[1]M[]'; line 3: '6:G[]M[]D' / '6:G[1]M[]'; line 4:
+        // '7:G[]M[]D' / '7:G[1]M[]'; line 5: '8:G[]M[]D' / '8:G[1]M[]'; line 6: '9:G[]M[]D' / '9:G[1]M[]'; line 7:
+        // '10:G[]M[]D' / '10:G[1]M[]'; line 8: '11:G[]M[]D' / '11:G[1]M[]'; line 9: '12:G[]M[]D' / '12:G[1]M[]'; line 11:
+        // '15:G[]M[]D' / '15:G[1]M[]'; line 12: '16:G[]M[]D' / '16:G[1]M[]'; line 13: '17:G[]M[]D' / '17:G[1]M[]'; line 14:
+        // '18:G[]M[]D' / '18:G[1]M[]'; line 15: '19:G[]M[]D' / '19:G[1]M[]'; line 16: '20:G[]M[]D' / '20:G[1]M[]'; line 17:
+        // '21:G[]M[]D' / '21:G[1]M[]'; line 18: '22:G[]M[]D' / '22:G[1]M[]'; line 20: '25:G[]M[]D' / '25:G[1]M[]'; line 21:
+        // '26:G[]M[]D' / '26:G[1]M[]'; line 23: '29:G[]M[]D' / '29:G[1]M[]'; line 24: '30:G[]M[]D' / '30:G[1]M[]'
+        ["62B30D70224C9141"] = OffsetRecordTruth.Cause,
+        // TopologyReferenceTests: hollow [Hollow]: the edges and corners a round offset moved named (decision 3896), kept
+        // walls with them: line 1: '3:G[44]M[]' / '3:G[44]M[20r]'; line 2: '5:G[]M[]' / '5:G[46r]M[19]'; line 3: '6:G[40]M[]'
+        // / '6:G[40]M[18r]'; line 4: '7:G[]M[]' / '7:G[47r]M[]'; line 5: '8:G[41r]M[]' / '8:G[41r]M[22]'; line 6:
+        // '9:G[42]M[]' / '9:G[42]M[23r]'; line 7: '10:G[]M[]' / '10:G[50]M[24r]'; line 8: '11:G[]M[]' / '11:G[49r]M[]'; line
+        // 9: '12:G[]M[]' / '12:G[48r]M[]'; line 10: '13:G[56r]M[]' / '13:G[56r]M[3]'; line 11: '15:G[]M[]' / '15:G[58]M[5r]';
+        // line 12: '16:G[37r]M[]' / '16:G[37r]M[6]'; line 13: '17:G[]M[]' / '17:G[59]M[]'; line 14: '18:G[36r]M[]' /
+        // '18:G[36r]M[8r]'; line 15: '19:G[38r]M[]' / '19:G[38r]M[9]'; line 16: '20:G[]M[]' / '20:G[53]M[10]'; line 17:
+        // '21:G[]M[]' / '21:G[54]M[]'; line 18: '22:G[]M[]' / '22:G[60]M[]'; line 19: '23:G[61]M[]' / '23:G[61]M[13r]'; line
+        // 20: '25:G[]M[]' / '25:G[63r]M[]'; line 21: '26:G[39]M[]' / '26:G[39]M[17r]'; line 22: '27:G[51r]M[]' /
+        // '27:G[51r]M[27]'; line 23: '29:G[]M[]' / '29:G[55]M[]'; line 24: '30:G[43]M[]' / '30:G[43]M[30]'
+        ["0C2EF49CD4582C8F"] = OffsetRecordTruth.Cause,
+        // SolidTests.OffsetOrientationTests: box -2 Arc [Offset3D]: the edges and corners a round offset moved named
+        // (decision 3896), kept walls with them: line 1: '3:G[44]M[]' / '3:G[44]M[20r]'; line 2: '5:G[]M[]' /
+        // '5:G[46r]M[19]'; line 3: '6:G[40]M[]' / '6:G[40]M[18r]'; line 4: '7:G[]M[]' / '7:G[47r]M[]'; line 5: '8:G[41r]M[]'
+        // / '8:G[41r]M[22]'; line 6: '9:G[42]M[]' / '9:G[42]M[23r]'; line 7: '10:G[]M[]' / '10:G[50]M[24r]'; line 8:
+        // '11:G[]M[]' / '11:G[49r]M[]'; line 9: '12:G[]M[]' / '12:G[48r]M[]'; line 10: '13:G[56r]M[]' / '13:G[56r]M[3]'; line
+        // 11: '15:G[]M[]' / '15:G[58]M[5r]'; line 12: '16:G[37r]M[]' / '16:G[37r]M[6]'; line 13: '17:G[]M[]' / '17:G[59]M[]';
+        // line 14: '18:G[36r]M[]' / '18:G[36r]M[8r]'; line 15: '19:G[38r]M[]' / '19:G[38r]M[9]'; line 16: '20:G[]M[]' /
+        // '20:G[53]M[10]'; line 17: '21:G[]M[]' / '21:G[54]M[]'; line 18: '22:G[]M[]' / '22:G[60]M[]'; line 19: '23:G[61]M[]'
+        // / '23:G[61]M[13r]'; line 20: '25:G[]M[]' / '25:G[63r]M[]'; line 21: '26:G[39]M[]' / '26:G[39]M[17r]'; line 22:
+        // '27:G[51r]M[]' / '27:G[51r]M[27]'; line 23: '29:G[]M[]' / '29:G[55]M[]'; line 24: '30:G[43]M[]' / '30:G[43]M[30]'
+        ["3C62CDD784E9B394"] = OffsetRecordTruth.Cause,
+        // OperationsGenericTests.Offset: OffsetABareSolid [Offset3D]: in size the edges and corners a round offset moved
+        // named (decision 3896), kept walls with them: line 2: '5:G[]M[]D' / '5:G[1]M[]'; line 3: '6:G[]M[]D' / '6:G[1]M[]';
+        // line 4: '7:G[]M[]D' / '7:G[1]M[]'; line 5: '8:G[]M[]D' / '8:G[1]M[]'; line 6: '9:G[]M[]D' / '9:G[1]M[]'; line 7:
+        // '10:G[]M[]D' / '10:G[1]M[]'; line 8: '11:G[]M[]D' / '11:G[1]M[]'; line 9: '12:G[]M[]D' / '12:G[1]M[]'; line 11:
+        // '15:G[]M[]D' / '15:G[1]M[]'; line 12: '16:G[]M[]D' / '16:G[1]M[]'; line 13: '17:G[]M[]D' / '17:G[1]M[]'; line 14:
+        // '18:G[]M[]D' / '18:G[1]M[]'; line 15: '19:G[]M[]D' / '19:G[1]M[]'; line 16: '20:G[]M[]D' / '20:G[1]M[]'; line 17:
+        // '21:G[]M[]D' / '21:G[1]M[]'; line 18: '22:G[]M[]D' / '22:G[1]M[]'; line 20: '25:G[]M[]D' / '25:G[1]M[]'; line 21:
+        // '26:G[]M[]D' / '26:G[1]M[]'; line 23: '29:G[]M[]D' / '29:G[1]M[]'; line 24: '30:G[]M[]D' / '30:G[1]M[]'
+        ["4F5587EDBCA55D77"] = OffsetRecordTruth.Cause,
+        // InputsUnchangedTests: shell [Offset3D]: the edges and corners a round offset moved named (decision 3896), kept
+        // walls with them: line 1: '3:G[44]M[]' / '3:G[44]M[20r]'; line 2: '5:G[]M[]' / '5:G[46r]M[19]'; line 3: '6:G[40]M[]'
+        // / '6:G[40]M[18r]'; line 4: '7:G[]M[]' / '7:G[47r]M[]'; line 5: '8:G[41r]M[]' / '8:G[41r]M[22]'; line 6:
+        // '9:G[42]M[]' / '9:G[42]M[23r]'; line 7: '10:G[]M[]' / '10:G[50]M[24r]'; line 8: '11:G[]M[]' / '11:G[49r]M[]'; line
+        // 9: '12:G[]M[]' / '12:G[48r]M[]'; line 10: '13:G[56r]M[]' / '13:G[56r]M[3]'; line 11: '15:G[]M[]' / '15:G[58]M[5r]';
+        // line 12: '16:G[37r]M[]' / '16:G[37r]M[6]'; line 13: '17:G[]M[]' / '17:G[59]M[]'; line 14: '18:G[36r]M[]' /
+        // '18:G[36r]M[8r]'; line 15: '19:G[38r]M[]' / '19:G[38r]M[9]'; line 16: '20:G[]M[]' / '20:G[53]M[10]'; line 17:
+        // '21:G[]M[]' / '21:G[54]M[]'; line 18: '22:G[]M[]' / '22:G[60]M[]'; line 19: '23:G[61]M[]' / '23:G[61]M[13r]'; line
+        // 20: '25:G[]M[]' / '25:G[63r]M[]'; line 21: '26:G[39]M[]' / '26:G[39]M[17r]'; line 22: '27:G[51r]M[]' /
+        // '27:G[51r]M[27]'; line 23: '29:G[]M[]' / '29:G[55]M[]'; line 24: '30:G[43]M[]' / '30:G[43]M[30]'
+        ["1F2F4B174AC9D570"] = OffsetRecordTruth.Cause,
     };
 
     private sealed class Tally
@@ -380,7 +770,12 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
         }
         else
         {
-            CompareHistories(aTally, aWhat, aN.History, aNText, aP.History, aPText, aMatch);
+            CompareHistories(aTally, aWhat, aN.History, aNText, aP.History, aPText, aMatch,
+                             theCall.Op is P7Op.ThickSolid or P7Op.MakeOffset && aP.Result is Shape { IsDefault: false } aMade
+                                 ? (n, p) => OffsetRecordTruth.Named(n, p, aP.History, aPOps, aMade, theCall.Args.Value)
+                                 : theCall.Op is P7Op.Draft && aP.Result is Shape { IsDefault: false } aDrafted
+                                 ? (n, p) => OffsetRecordTruth.DraftNamed(n, p, aP.History, aPOps, aDrafted) : static (_, _) => null,
+                             theCall.Op is P7Op.ThickSolid or P7Op.MakeOffset);
         }
         ComparePost(theCall, aN, aWhat);
     }
@@ -554,7 +949,7 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
                                                      m => m.Groups[1].Value + "[" + m.Groups[2].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length + "]");
 
     private static void CompareHistories(Tally theTally, string theWhat, string theNHistory, string theNText, string thePHistory, string thePText,
-                                         Match theMatch)
+                                         Match theMatch, Func<string, string, string?> theNamed, bool theHasWalls)
     {
         // in a known item, whether there is a history to compare is the port's answer (decision 2994)
         if (thePHistory.Length == 0 && (Tape.IsPortOnly || theNHistory.Length == 0))
@@ -572,6 +967,10 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
             {
                 theTally.HistoriesBySize++;
             }
+            else if (theNamed(Sized(theNHistory).Replace("[0]", "[]", StringComparison.Ordinal), Sized(thePHistory).Replace("[0]", "[]", StringComparison.Ordinal)) is { } aMoved)
+            {
+                theTally.KeptWalls.Add($"{theWhat}: in size {aMoved}");
+            }
             else
             {
                 theTally.Differences.Add($"{theWhat}: histories differ in size: {DeterminismHarness.FirstDifference(Sized(theNHistory), Sized(thePHistory))}");
@@ -584,9 +983,13 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
             {
                 theTally.HistoriesSame++;
             }
-            else if (BRepOffsetAPIMakeThickSolidOracleTests.KeptWalls(theNHistory, thePHistory) is { } aNamed)
+            else if (theHasWalls && BRepOffsetAPIMakeThickSolidOracleTests.KeptWalls(theNHistory, thePHistory) is { } aNamed)
             {
                 theTally.KeptWalls.Add($"{theWhat}: {aNamed}");
+            }
+            else if (theNamed(theNHistory, thePHistory) is { } aMoved)
+            {
+                theTally.KeptWalls.Add($"{theWhat}: {aMoved}");
             }
             else
             {
@@ -599,9 +1002,13 @@ public sealed partial class Build123dPhase7OracleTests(ITestOutputHelper output)
         {
             theTally.HistoriesCanonical++;
         }
-        else if (BRepOffsetAPIMakeThickSolidOracleTests.KeptWalls(aNKeyed, aPKeyed) is { } aNamed)
+        else if (theHasWalls && BRepOffsetAPIMakeThickSolidOracleTests.KeptWalls(aNKeyed, aPKeyed) is { } aNamed)
         {
             theTally.KeptWalls.Add($"{theWhat}: canonically {aNamed}");
+        }
+        else if (theNamed(aNKeyed, aPKeyed) is { } aMoved)
+        {
+            theTally.KeptWalls.Add($"{theWhat}: canonically {aMoved}");
         }
         else
         {

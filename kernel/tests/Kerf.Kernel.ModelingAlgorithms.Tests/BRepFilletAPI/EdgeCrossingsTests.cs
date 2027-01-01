@@ -140,4 +140,46 @@ public class EdgeCrossingsTests
         Assert.Equal(FilletDiagnostics.SelfIntersecting, found!.Code);
         Assert.Contains("a face it made passes through", found.Message);
     }
+
+    // A ring of a flange holds its holes, its hub and its bore in its box, and none is near a round of it: settled by the boxes of its pieces, with
+    // no face asked of the intersector nor measured, which took 45 ms an edge (decision 4071)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_flanges_round_edges_are_settled_without_asking_a_face(bool chamfer)
+    {
+        Shape flange = new ApiMakeCylinder(40, 8).Shape().Fuse(new ApiMakeCylinder(20, 30).Shape()).Value.Shape.Cut(new ApiMakeCylinder(12, 40).Shape()).Value.Shape;
+        for (int i = 0; i < 6; i++)
+        {
+            Shape bolt = new ApiMakeCylinder(new Frame3D(new Point3D(30 * Math.Cos(i * Math.PI / 3), 30 * Math.Sin(i * Math.PI / 3), -1), Direction3D.UnitZ), 4, 12).Shape();
+            flange = flange.Cut(bolt).Value.Shape;
+        }
+        Edge[] rounds = [.. flange.AllEdges().Where(static e => e.AllVertices().Select(static v => v.Point).Distinct().Count() == 1)];
+        Assert.True(rounds.Length >= 16, $"{rounds.Length} round edges");
+        foreach (Edge edge in rounds)
+        {
+            EdgeCrossings.Counts counts = EdgeCrossings.Counting(() =>
+                Assert.True(chamfer ? flange.Chamfer([edge], 0.5).IsSuccess : flange.Fillet([edge], 0.5).IsSuccess));
+            Assert.Equal(0, counts.FacePairs);
+        }
+    }
+
+    // The box of a surface offset from a spline's is that of all of it however small the piece asked about, as in a shelled vase: halving never tells it
+    // from what is inside that box. It stops at a depth and leaves the two to the intersector, where it went 2,000 calls deep and could end the program
+    [Fact]
+    public void Faces_whose_boxes_never_close_in_are_not_known_apart_and_need_little_stack()
+    {
+        BSplineCurve3D side = BSplineCurve3D.Interpolate([new Point3D(12, 0, 0), new Point3D(22, 0, 20), new Point3D(16, 0, 45), new Point3D(24, 0, 60)]).Value;
+        var turned = new RevolutionSurface(side, new Axis3D(Point3D.Origin, Direction3D.UnitZ));
+        turned.ParameterBounds(out double u0, out double u1, out double v0, out double v1);
+        Face inner = ShapeFactory.FromSurface(new OffsetSurface(turned, 1), (new Interval(u0, u1), new Interval(v0, v1)), boundary: null).Value;
+        Face outer = ShapeFactory.FromSurface(turned, (new Interval(u0, u1), new Interval(v0, v1)), boundary: null).Value;
+        bool may = false;
+        int deep = 0;
+        var small = new Thread(() => deep = EdgeCrossings.Counting(() => may = EdgeCrossings.MayMeet(inner, outer)).TooDeep, 256 * 1024);
+        small.Start();
+        small.Join();
+        Assert.True(may);
+        Assert.Equal(1, deep);
+    }
 }

@@ -1597,6 +1597,7 @@ internal class LeastSquare<MultiLine, ToolLine>
 
     protected void MakeTAA(math_Vector theA, math_Vector myTAB)
     {
+        Kerf.Cancellation.ThrowIfRequested(); // Kerf: a long line's fit is solved at each of its steps over all its points (decision 4096)
         int i, j, k, ci, i2, i21, i22;
         double xx = 0.0, yy = 0.0;
 
@@ -1818,6 +1819,7 @@ internal class LeastSquare<MultiLine, ToolLine>
     /// <summary>Builds the packed normal matrix tA A and the second members tA B2.</summary>
     protected void MakeTAA(math_Vector aa, Matrix myTAB)
     {
+        Kerf.Cancellation.ThrowIfRequested(); // Kerf: a long line's fit is solved at each of its steps over all its points (decision 4096)
         int i, j, k;
         int indexdeb, indexfin, jinit, jfin;
         int iinit, ifin;
@@ -1881,6 +1883,7 @@ internal class LeastSquare<MultiLine, ToolLine>
     /// <summary>Builds the packed normal matrix tA A.</summary>
     protected void MakeTAA(math_Vector aa)
     {
+        Kerf.Cancellation.ThrowIfRequested(); // Kerf: a long line's fit is solved at each of its steps over all its points (decision 4096)
         int i, j, k;
         int indexdeb, indexfin, jinit, jfin;
         int iinit, ifin;

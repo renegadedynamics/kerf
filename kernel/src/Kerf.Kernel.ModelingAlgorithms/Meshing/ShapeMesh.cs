@@ -72,6 +72,14 @@ public sealed record MeshOptions
         init => field = value is null or > 0 ? value : throw new KernelArgumentOutOfRangeException(nameof(value), value, "The deflection must be more than zero.");
     }
 
+    /// <summary>
+    /// Whether a face with loose edges, which the mesher makes only to twice their tolerance, is made again to the deflection
+    /// asked where its mesh strays from that (decision 3949): on for a mesh a user asks for, and off where the engine meshes for a
+    /// purpose of its own and the coarser mesh serves. The warning <see cref="MeshDiagnostics.DeflectionExceeded"/> is given
+    /// either way where the mesh strays.
+    /// </summary>
+    internal bool LooseFacesToAsked { get; init; } = true;
+
     /// <summary>The engine's parameters: OCCT's defaults for what the options leave alone.</summary>
     internal Engine.Meshing.Tools.ToolParameters ToEngine()
     {
@@ -82,6 +90,7 @@ public sealed record MeshOptions
             Relative = IsRelative,
             InParallel = Parallel,
             InternalVerticesMode = IncludeInternalVertices,
+            LooseToAsked = LooseFacesToAsked,
             Budget = new Engine.Meshing.Tools.MeshBudget(MaxTriangles),
         };
         if (MinSize > 0)
@@ -180,6 +189,9 @@ public sealed class ShapeMesh
     public MeshOptions Options { get; }
 
     /// <summary>Every face's nodes, x, y, z each.</summary>
+    /// <remarks>Global coordinates in single precision, about seven digits: a kilometre (1e6 mm) from the origin they are
+    /// rounded by up to 0.03 mm. For a viewer of a part far from the origin, mesh it without its placement
+    /// (<c>shape.Located(new Placement())</c>) and draw the mesh at it; <see cref="PointPositions"/> are in double precision.</remarks>
     public ReadOnlyMemory<float> NodePositions { get; }
 
     /// <summary>The unit normal at each node, x, y, z each, facing out of the face as oriented in the shape.</summary>
@@ -284,8 +296,8 @@ public sealed class ShapeMesh
     internal int UnprovenFaces { get; set; }
 
     /// <summary>
-    /// Kerf (decision 2798): the largest deflection a face's mesh was kept to, by the mesher's measure (the deflection asked,
-    /// or a face's own where its edges' tolerances raise it); infinite where a face's mesh wasn't measured.
+    /// Kerf (decision 2798): the deflection every face's mesh is within, by the mesher's measure: the one asked, or the bound
+    /// on the face furthest past it (decision 3949); infinite where a face's mesh wasn't measured.
     /// </summary>
     internal double KeptDeflection { get; set; }
 

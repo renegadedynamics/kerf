@@ -56,6 +56,7 @@ internal sealed partial class DraftModification : Modification
         _eMap.Clear();
         _vMap.Clear();
         _efMap.Clear();
+        _joints = null;
         _badShape = new Shape();
         _errStat = DraftErrorStatus.NoError;
     }
@@ -206,6 +207,24 @@ internal sealed partial class DraftModification : Modification
         }
 
         return _conneF;
+    }
+
+    //=================================================================================================
+
+    /// <summary>Kerf (decision 3924): the faces added, and the tangent neighbours added with them, each with the surface it is turned onto; read before
+    /// anything is built.</summary>
+    internal List<(Face Face, Surface Surface)> Turned()
+    {
+        var turned = new List<(Face, Surface)>();
+        for (int i = 0; i < _fMap.Count; i++)
+        {
+            Face face = ShapeCasts.Face(_fMap.KeyAt(i));
+            if (_fMap.GetValue(face) is var info && info.NewGeometry() && info.Geometry() is { } surface)
+            {
+                turned.Add((face, surface));
+            }
+        }
+        return turned;
     }
 
     //=================================================================================================

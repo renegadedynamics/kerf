@@ -28,6 +28,19 @@ internal static class TurnedSpheres
     // (decision 1861)
     internal const double Band = 10;
 
+    /// <summary>
+    /// How near, of the sphere's radius, a pole must lie to the other inputs to be turned away from a Boolean no other way of
+    /// making again got right (decision 3909): a section that passes that near a pole turns up to half round it between two of
+    /// its points, and its curve on the sphere can't follow it (issue 247, 0.4% of the radius away).
+    /// </summary>
+    internal const double Nearby = 0.01;
+
+    /// <summary>A reach for every sphere, wherever its poles are: for a Boolean whose seams are moved too (decision 4116).</summary>
+    internal const double Anywhere = double.PositiveInfinity;
+
+    // How far, of the radius, the poles of a sphere turned wherever they were must lie from the other inputs
+    private const double FarPole = 0.2;
+
     // How far, of the sphere's radius, a new pole must lie from the face's own edges and vertices
     private const double ClearOfEdges = 0.05;
 
@@ -47,13 +60,14 @@ internal static class TurnedSpheres
 
     /// <summary>
     /// The arguments and tools with their spheres' poles turned away from the other side, and the history of that, or null if no
-    /// pole lies within the band, or a solid couldn't be remade the same.
+    /// pole lies within the band, or a solid couldn't be remade the same. With a <paramref name="reach"/>, a part of a sphere's
+    /// radius, poles that near are turned too, and null is given if none lies between the band and it.
     /// </summary>
-    internal static (Shape[] Arguments, Shape[] Tools, ShapeHistory History)? Turn(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, double fuzzyValue)
+    internal static (Shape[] Arguments, Shape[] Tools, ShapeHistory History)? Turn(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, double fuzzyValue, double reach = 0)
     {
         try
         {
-            return Turned(arguments, tools, fuzzyValue);
+            return Turned(arguments, tools, fuzzyValue, reach);
         }
         catch (Exception e) when (Refusal.IsFailure(e))
         {
@@ -63,17 +77,17 @@ internal static class TurnedSpheres
     }
 
     /// <summary>
-    /// <see cref="Turn(IReadOnlyList{Shape}, IReadOnlyList{Shape}, double)"/> for an operation, as the seams' turning is: a bug
+    /// <see cref="Turn(IReadOnlyList{Shape}, IReadOnlyList{Shape}, double, double)"/> for an operation, as the seams' turning is: a bug
     /// in the port met in it is said in <paramref name="fault"/>, which the operation fails with (review 4's S1); an engine
     /// failure still leaves the other ways.
     /// </summary>
     internal static (Shape[] Arguments, Shape[] Tools, ShapeHistory History)? Turn(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, double fuzzyValue,
-                                                                                out Diagnostic? fault)
+                                                                                out Diagnostic? fault, double reach = 0)
     {
         fault = null;
         try
         {
-            return Turn(arguments, tools, fuzzyValue);
+            return Turn(arguments, tools, fuzzyValue, reach);
         }
         catch (Exception e) when (FailureDiagnostics.IsBug(e))
         {
@@ -86,12 +100,12 @@ internal static class TurnedSpheres
     [ThreadStatic]
     internal static Action<Face>? s_looking;
 
-    private static (Shape[] Arguments, Shape[] Tools, ShapeHistory History)? Turned(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, double fuzzyValue)
+    private static (Shape[] Arguments, Shape[] Tools, ShapeHistory History)? Turned(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, double fuzzyValue, double reach)
     {
         var reshape = new ReShape();
         var chosen = new List<Direction3D>();
         double tolerance = LargestTolerance(arguments.Concat(tools)) + fuzzyValue;
-        bool any = false;
+        bool any = false, past = false;
         foreach ((IReadOnlyList<Shape> side, IReadOnlyList<Shape> other) in new[] { (arguments, tools), (tools, arguments) })
         {
             var others = new Others(other);
@@ -101,14 +115,14 @@ internal static class TurnedSpheres
                 {
                     Cancellation.ThrowIfRequested();
                     s_looking?.Invoke(face);
-                    if (!reshape.IsRecorded(face) && Turned(face, others, tolerance, reshape, chosen))
+                    if (!reshape.IsRecorded(face) && Turned(face, others, tolerance, reshape, chosen, reach, ref past))
                     {
                         any = true;
                     }
                 }
             }
         }
-        if (!any)
+        if (!any || (reach > 0 && !past))
         {
             return null;
         }
@@ -165,8 +179,11 @@ internal static class TurnedSpheres
     /// within the band, the replacements recorded in <paramref name="reshape"/>; false if it needn't or couldn't be. For a split
     /// whose plane passes through a sphere's poles near its seam (decision 3350).
     /// </summary>
-    internal static bool TurnPoles(Face face, IReadOnlyList<Shape> other, double tolerance, ReShape reshape, List<Direction3D> chosen) =>
-        !reshape.IsRecorded(face) && Turned(face, new Others(other), tolerance, reshape, chosen);
+    internal static bool TurnPoles(Face face, IReadOnlyList<Shape> other, double tolerance, ReShape reshape, List<Direction3D> chosen)
+    {
+        bool past = false;
+        return !reshape.IsRecorded(face) && Turned(face, new Others(other), tolerance, reshape, chosen, 0, ref past);
+    }
 
     // A solid remade: valid, with the same volume, which a face bounded on the wrong side of its edges wouldn't have
     private static bool SameSolid(Shape before, Shape after)
@@ -386,8 +403,9 @@ internal static class TurnedSpheres
         return uses;
     }
 
-    // The face remade on its sphere turned, the replacements recorded in reshape; false if it needn't or couldn't be
-    private static bool Turned(Face face, Others others, double tolerance, ReShape reshape, List<Direction3D> chosen)
+    // The face remade on its sphere turned, the replacements recorded in reshape; false if it needn't or couldn't be. Past is set
+    // where it's turned for a pole further than the band, within the reach
+    private static bool Turned(Face face, Others others, double tolerance, ReShape reshape, List<Direction3D> chosen, double reach, ref bool past)
     {
         if (Tool.Surface(face) is not SphericalSurface sphere || RealEdges(face, out List<Vertex> vertices, out List<Point3D> poles) is not { } uses)
         {
@@ -395,7 +413,7 @@ internal static class TurnedSpheres
         }
 
         // Only a face with a pole on the other inputs, inside the band of their tolerances
-        double band = Band * (tolerance + Tool.Tolerance(face));
+        double narrow = Band * (tolerance + Tool.Tolerance(face)), band = Math.Max(narrow, reach * sphere.Radius);
         double before = double.PositiveInfinity;
         var near = new List<Point3D>();
         foreach (Point3D pole in poles)
@@ -448,7 +466,7 @@ internal static class TurnedSpheres
                     worst = Math.Min(worst, others.Distance(pole));
                 }
             }
-            if (clear && worst > before * Better)
+            if (clear && worst > (double.IsPositiveInfinity(reach) ? Math.Min(before * Better, FarPole * radius) : before * Better))
             {
                 scored.Add((axis, worst, shared));
             }
@@ -469,6 +487,7 @@ internal static class TurnedSpheres
         {
             chosen.Add(axisChosen);
         }
+        past |= !(before <= narrow);
         return true;
     }
 

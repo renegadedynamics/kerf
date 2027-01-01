@@ -46,8 +46,42 @@ internal class NodeInsertionMeshAlgo<RangeSplitter> : DelaunayBaseMeshAlgo
         {
             return;
         }
+        double deflection = dFace.GetDeflection();
         base.Perform(dFace, parameters, range);
+        if (Broke && !_internalAsHoles && HasInternalWire(dFace) && range.More())
+        {
+            // Kerf: the triangulator can't always take the nodes about internal edges that meet at narrow angles. The face is
+            // meshed with none inside their outline, as OCCT does: further from its surface, and said to be, but not lost
+            // (decision 3953)
+            _internalAsHoles = true;
+            try
+            {
+                dFace.SetDeflection(deflection);
+                Perform(dFace, parameters, range);
+            }
+            finally
+            {
+                _internalAsHoles = false;
+            }
+        }
+
         _classifier = null;
+    }
+
+    // Kerf: whether wires of internal edges are taken as holes for the nodes, as OCCT takes them
+    private bool _internalAsHoles;
+
+    private static bool HasInternalWire(FaceModel dFace)
+    {
+        for (int wireIt = 0; wireIt < dFace.WiresNb(); ++wireIt)
+        {
+            if (IsInternal(dFace.GetWire(wireIt)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Initializes the data structure from the model's data.</summary>
@@ -86,7 +120,9 @@ internal class NodeInsertionMeshAlgo<RangeSplitter> : DelaunayBaseMeshAlgo
         for (int wireIt = 0; wireIt < dFace.WiresNb(); ++wireIt)
         {
             NCollection_Sequence<Point2D>? wire = wires[wireIt];
-            if (wire is not null && !wire.IsEmpty())
+            // Kerf: a wire of internal edges only bounds nothing: taken as a hole, the nodes inside its outline were left out
+            // (decision 3953)
+            if (wire is not null && !wire.IsEmpty() && (_internalAsHoles || !IsInternal(dFace.GetWire(wireIt))))
             {
                 _classifier!.RegisterWire(wire,
                                            tolUV,
@@ -126,6 +162,20 @@ internal class NodeInsertionMeshAlgo<RangeSplitter> : DelaunayBaseMeshAlgo
 
     /// <summary>The classifier.</summary>
     protected Classifier GetClassifier() => _classifier!;
+
+    // Kerf: whether every edge of the wire is internal to the face
+    private static bool IsInternal(WireModel dWire)
+    {
+        for (int edge = 0; edge < dWire.EdgesNb(); edge++)
+        {
+            if (dWire.GetEdgeOrientation(edge) != Orientation.Internal)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     // Creates collection of points representing discrete wire (OCCT keeps pointers to the pcurves' points; the
     // points aren't changed while the face is meshed, so their values are kept).

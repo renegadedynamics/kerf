@@ -159,6 +159,11 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
 | `extrude(face, 5)`, `fillet(edges, 1)`, … | `Operations.Extrude(face, 5)`, `Operations.Fillet(edges, 1)`, …; with `using static Kerf.Modeling.Operations;` just `Extrude(face, 5)` |
 | `extrude(…, dir=, both=, taper=, clean=)` | `Extrude(face, amount, new ExtrudeOptions { Direction = …, Both = …, Taper = …, Clean = … })` |
 | `extrude(…, until=Until.NEXT, target=t)` | `Extrude(face, Until.Next, t, options)` |
+| `extrude` of a wire then `offset`, by hand (a Kerf addition) | `Extrude(curves, amount, new ModelExtrudeOptions { Thin = ThinWall.Centered(2) })`; also `SecondAmount`, `SecondTaper`, `StartOffset`, `EndOffset` and `ExtendTarget` |
+| (none: a Kerf addition) | `Revolve(profile, axis, Until.Next, target)`, and `ModelRevolveOptions { SecondAngle, BothDirections }` |
+| (none: a Kerf addition) | `Rib(part, line, direction, thickness)`, `Web(part, lines, direction, thickness)`, `Pipe(path, radius, wall)`, `BoundingBox(shape, margin)`, `Chamfer(part, vertices, distance)` for a solid's corners |
+| `Locations` along `edge.locations(…)` | `CurvePlacements.ByCount(curve, n)` and `BySpacing(curve, d)`, spaced by length, a closed curve's first not repeated |
+| (none: a Kerf addition) | `ModelHoleOptions { DrillPoint, FarSide }` on the `Cut…Hole` operations; `Frame3D.TangentTo(face, point)`, `Frame3D.Between(face, face)` |
 | `sweep(…, multisection=, is_frenet=, transition=, normal=, binormal=, clean=)` | `Sweep(sections, path, new SweepOptions { … })` |
 | `offset(…, openings=, kind=, side=, closed=, min_edge_length=)` | `Offset(obj, amount, new OffsetOptions { Openings = [..], Kind = …, … })`; `Kind.Arc` or `Kind.Intersection`: `Kind.TANGENT` has no counterpart (it gave the mitre's result or nothing in 2D, and 3D offsets refused it; kernel decision 1982) |
 | `thicken(…, normal_override=, both=, clean=)` | `Thicken(faces, amount, new ModelThickenOptions { … })` |
@@ -166,7 +171,9 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
 | `DraftAngleError` | A failed `Result<Part>`, code `modeling.draft-failed`, the face as the diagnostic's shape |
 | A union return (`Part \| Sketch \| Curve \| Compound`) | Typed for a Part, Sketch or Curve given (`Mirror(part)` is a `Part`); `Compound` for a mix, a `Part`, `Sketch` or `Curve` at run time by Python's dimension rule |
 | `chamfer`/`fillet` of edges, of vertices | `Part`, and `ModelShape` (a `Sketch` or `Curve`) |
+| (none: a Kerf addition) | `Chamfer(…, options: new ChamferOptions { NarrowFaces = NarrowFaceChamfer.Continue })`: a chamfer past the end of a face too narrow for it, as if the face went on; refused by default (the kernel's `docs/api/fillets.md`) |
 | (none: a Kerf addition) | `Chamfer(…, options: new ChamferOptions { TightCorners = TightCorners.Collapse })`: a chamfer past corners tighter than its length, collapsing them to points (the kernel's `docs/chamfer-corners.md`) |
+| (none: a Kerf addition) | `Fillet(…, options: new ModelFilletOptions { TightCorners = TightCorners.Collapse })`: a fillet past corners tighter than its radius, using them up (the kernel's `docs/fillet-corners.md`) |
 | (none: a Kerf addition) | `Chamfer(…, options: new ChamferOptions { WorkLimitScale = 4 })`: how much more work than its counted budget Kerf's own construction may do where OCCT's chamfer fails (1 by default; time is bounded with `Cancellation.Within` instead; the guide's section 5) |
 | (none: build123d has no equivalent; a Kerf addition) | `FindRegions(curves, frame)`: a face for every bounded region of curves in one plane, crossing, overlapping or with tails, as Fusion's profiles, in a stable order; a `Result<Sketch>` warning of curves that enclose nothing (the guide's section 3) |
 | (none: build123d has no constraint solver; a Kerf addition) | `Kerf.Sketching`, a package of its own over Kerf.Modeling: `new ConstrainedSketch(frame)`, its points, lines, circles and arcs drawn roughly with ids, constraints and driving or driven dimensions, then `Solve()`, a `Result<SketchSolution>` whose `Edges()` `FillOutline` and `FindRegions` take (the guide's section 10) |

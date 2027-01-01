@@ -19,6 +19,9 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 /// </summary>
 public class FilletThroughRound2Tests
 {
+    // Told to go on past a face too narrow for it, which a chamfer is refused for otherwise (decision 3822)
+    private static readonly ChamferOptions GoOn = new() { NarrowFaces = NarrowFaceChamfer.Continue };
+
     private static Shape Box(double x, double y, double z, double l, double w, double h) =>
         Solid.Box(new Point3D(x, y, z), new Point3D(x + l, y + w, z + h)).Value.Shape;
 
@@ -95,7 +98,7 @@ public class FilletThroughRound2Tests
     {
         // The triangle of legs 3, less the corner of legs 1 past the fin's far side
         Shape fin = Fin();
-        Result<ShapeWithHistory<Shape>> made = fin.Chamfer(AlongY(fin, 21, 30), 3);
+        Result<ShapeWithHistory<Shape>> made = fin.Chamfer(AlongY(fin, 21, 30), 3, GoOn);
         Assert.Equal(24600 - 30 * (4.5 - 0.5), Built(made), 1e-6);
         Assert.True(Warns(made, FilletDiagnostics.PastFaceEnd));
     }
@@ -320,7 +323,7 @@ public class FilletThroughRound2Tests
         Shape fin = Box(0, 0, 0, 40, 2, 10);
         Edge edge = AlongX(fin, 2, 10)[0];
         Face top = fin.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)) && f.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9));
-        var made = fin.Chamfer([EdgeChamfer.Distances(edge, onTop, onSide, top)]);
+        var made = fin.Chamfer([EdgeChamfer.Distances(edge, onTop, onSide, top)], GoOn);
         Assert.Equal(volume, Built(made), 1e-6);
         Diagnostic warned = Assert.Single(made.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
         Assert.True(warned.TryGetValue(DiagnosticValue.Limit, out _));
@@ -401,10 +404,10 @@ public class FilletThroughRound2Tests
         Shape fin = Box(0, 0, 0, 40, 2, 10);
         Edge edge = AlongX(fin, 2, 10)[0];
         Face top = fin.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)) && f.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9));
-        var lengths = fin.Chamfer([EdgeChamfer.Distances(edge, 3, 10.5, top)]);
+        var lengths = fin.Chamfer([EdgeChamfer.Distances(edge, 3, 10.5, top)], GoOn);
         Assert.False(lengths.IsSuccess);
         Assert.Equal(Severity.Error, lengths.Error!.Severity);
-        var angled = fin.Chamfer([EdgeChamfer.DistanceAngle(edge, 3, Angle.FromDegrees(80), top)]);
+        var angled = fin.Chamfer([EdgeChamfer.DistanceAngle(edge, 3, Angle.FromDegrees(80), top)], GoOn);
         Assert.False(angled.IsSuccess);
         Assert.Equal(Severity.Error, angled.Error!.Severity);
     }
@@ -423,7 +426,7 @@ public class FilletThroughRound2Tests
         Shape plain = Box(0, 0, 0, 40, 2, 10);
         Shape fin = plain.Fillet(AlongX(plain, 2, 10), 1).Value.Shape;
         Edge[] edge = AlongX(fin, 0, 10);
-        RefusedOrPastFaceEnd(chamfer ? fin.Chamfer(edge, size) : fin.Fillet(edge, size));
+        RefusedOrPastFaceEnd(chamfer ? fin.Chamfer(edge, size, GoOn) : fin.Fillet(edge, size));
     }
 
     // Review 3's S1: a blind hole r 3 about (-3, 0) from the bottom of the cube, breaking out through x = -5, h deep. Shallower than
@@ -524,7 +527,9 @@ public class FilletThroughRound2Tests
         Shape cube = Fuse(Shelved(out _), Box(x, -4.8, -5.5, 1, 1, 0.6));
         var made = cube.Fillet(AlongX(cube, -5, -5), 2.5);
         Assert.False(made.IsSuccess);
-        Assert.Equal(FilletDiagnostics.OffRound, made.Error!.Code);
+        // The boss named (decision 4048), the algorithm's own failure after it
+        Assert.Equal(FilletDiagnostics.ReachesFeature, made.Error!.Code);
+        Assert.Contains(made.Diagnostics, static d => d.Code == FilletDiagnostics.OffRound);
         var chamfered = cube.Chamfer(AlongX(cube, -5, -5), 2.5);
         Assert.False(chamfered.IsSuccess);
     }
@@ -562,7 +567,7 @@ public class FilletThroughRound2Tests
     {
         Shape fin = ArcFin();
         Edge edge = AlongX(fin, 0, 10)[0];
-        var made = round ? fin.Fillet([edge], size) : fin.Chamfer([edge], size);
+        var made = round ? fin.Fillet([edge], size) : fin.Chamfer([edge], size, GoOn);
         double removed = Sum(x => round ? RoundOver(size, Math.Min(size, ArcWidth(x))) : ChamferSection(size, ArcWidth(x)), 0, 40);
         Assert.Equal(fin.IntegrateVolume().Value - removed, Built(made), 1e-5);
         Diagnostic warned = Assert.Single(made.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
@@ -581,7 +586,7 @@ public class FilletThroughRound2Tests
         Shape fin = TaperedFin();
         Edge edge = AlongX(fin, 0, 10)[0];
         Face top = fin.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)) && f.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9));
-        var made = fin.Chamfer([EdgeChamfer.Distances(edge, 3, 1, top)]);
+        var made = fin.Chamfer([EdgeChamfer.Distances(edge, 3, 1, top)], GoOn);
         double removed = Sum(x => { double w = 2.5 - x / 40; return w - w * w / 6; }, 0, 40);
         Assert.Equal(fin.IntegrateVolume().Value - removed, Built(made), 1e-6);
         Assert.Single(made.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
@@ -595,8 +600,8 @@ public class FilletThroughRound2Tests
         Shape plain = TaperedFin();
         Shape hole = CylinderZ(10, 1.2, 5, 0.4, 6);
         Shape holed = Cut(plain, hole);
-        var made = holed.Chamfer(AlongX(holed, 0, 10), 2);
-        double want = Cut(plain.Chamfer(AlongX(plain, 0, 10), 2).Value.Shape, hole).IntegrateVolume().Value;
+        var made = holed.Chamfer(AlongX(holed, 0, 10), 2, GoOn);
+        double want = Cut(plain.Chamfer(AlongX(plain, 0, 10), 2, GoOn).Value.Shape, hole).IntegrateVolume().Value;
         Assert.Equal(want, Built(made), 1e-6);
         Assert.Single(made.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
     }
@@ -610,7 +615,7 @@ public class FilletThroughRound2Tests
         Point3D[] side = [new(0, -1, 7), new(40, -1, 9), new(40, -1, 10), new(0, -1, 10)];
         Shape elevation = Face.FromWire(Wire.Polygon(side, closed: true).Value, planarOnly: true).Value.Extrude(new Vector3D(0, 5, 0)).Value.Shape;
         Shape fin = plan.Intersect(elevation).Value.Shape;
-        var made = fin.Chamfer(AlongX(fin, 0, 10), 2.5);
+        var made = fin.Chamfer(AlongX(fin, 0, 10), 2.5, GoOn);
         Assert.False(made.IsSuccess && !made.Diagnostics.Any(d => d.Severity == Severity.Warning));
     }
 

@@ -32,9 +32,27 @@ internal partial class FilletBuilderBase
     //           path is used; 3D curve and 2 pcurves are approximated.
     //=======================================================================
 
-    public bool PerformTwoCornerbyInter(int index)
+    // Whether the last PerformTwoCornerbyInter failed though the two rounds, or chamfers, do meet in a mitre there (Kerf, decision 3840)
+    private protected bool _miterFailed;
+
+    // Whether a mitre was made that OCCT's own searches don't find, so that this build would have failed (Kerf, decision 3846)
+    private bool _miterMended;
+
+    // Whether OCCT would have joined the contacts (Kerf, decision 3845)
+    private bool _mayJoin;
+
+    public bool PerformTwoCornerbyInter(int index) =>
+        PerformTwoCornerbyInter(index, false)
+        || (_miterFailed && _mayJoin
+            && (PerformTwoCornerbyInter(index, true) || (_miterFailed && PerformTwoCornerbyInter(index, false, forced: true))));
+
+    // inOneCurve: the rounds meet in one curve though their contacts on the pivot are more than OCCT's 10 tolerances apart; forced: the
+    // short curve between them is asked for in every way though it is only a few tolerances long
+    private bool PerformTwoCornerbyInter(int index, bool inOneCurve, bool forced = false)
     {
         _done = false;
+        _miterFailed = false;
+        _mayJoin = false;
         Vertex vtx = _vDataMap.FindKey(index);
         DsDataStructure dStr = _ds.ChangeDS();
 
@@ -150,7 +168,22 @@ internal partial class FilletBuilderBase
         }
         Point3D psp1 = hpivot.Value(parCP1);
         Point3D psp2 = hpivot.Value(parCP2);
-        double sameparam = (psp1.DistanceTo(psp2) < 10.0 * _tolapp3d) ? 1.0 : 0.0; // OCCT: a bool in a double
+        // Kerf (decision 3845): contacts are joined at once only where that is next to nothing beside the blends themselves: within
+        // 0.002 of the narrower one's width. OCCT joins them within 10 tolerances whatever the size, 1e-3 for a chamfer of 0.006; that
+        // is done here where the mitre with its gap can't be made
+        double gap = psp1.DistanceTo(psp2);
+        double joined = 0.002 * Min(fd1.Vertex(isfirst1, 1).Point().DistanceTo(fd1.Vertex(isfirst1, 2).Point()),
+                                    fd2.Vertex(isfirst2, 1).Point().DistanceTo(fd2.Vertex(isfirst2, 2).Point()));
+        double sameparam = (inOneCurve || gap < Min(10.0 * _tolapp3d, joined)) ? 1.0 : 0.0; // OCCT: a bool in a double
+        _mayJoin = !inOneCurve && gap < 10.0 * _tolapp3d;
+        bool mended = inOneCurve && gap >= 10.0 * _tolapp3d;
+        // The searches below lay a chamfer's corner only to its tolerance. Where that is coarse beside the chamfer, 1e-4 for one of
+        // 0.006, the corner is left to unit 15U4, which cuts it from the chamfers' own surfaces
+        bool mends = this is not ChBuilder || _tolapp3d <= 3.0 * joined;
+        // Kerf (decision 3844): contacts nearer each other than their own tolerance are one point as far as they are known. Where
+        // the two curves of a mitre with a gap can't be laid between them, the rounds meet in one curve, as OCCT has them do
+        // within 10 tolerances; its search refuses ends further off than half a hundredth of its length
+        bool onePoint = mends && !inOneCurve && gap < Min(Max(cp1.Tolerance(), cp2.Tolerance()), joined);
 
         Face ff1 = ShapeCasts.Face(dStr.Shape(fd1.Index(iFaArc1)));
         Face ff2 = ShapeCasts.Face(dStr.Shape(fd2.Index(iFaArc2)));
@@ -174,6 +207,10 @@ internal partial class FilletBuilderBase
             return _done;
         }
 
+        // The contact lines cross on the common face and end on the one upright edge, so the rounds meet in a mitre there: from
+        // here on a failure is of finding it, not of there being none (Kerf, decision 3840)
+        _miterFailed = true;
+
         SurfaceAdaptor? hs1 = null, hs2 = null;
         hs1 = ChFi3d_BoundSurf(dStr, fd1, iFaCo1, iFaArc1);
         hs2 = ChFi3d_BoundSurf(dStr, fd2, iFaCo2, iFaArc2);
@@ -182,6 +219,18 @@ internal partial class FilletBuilderBase
 
         Curve2D? pGc1 = null, pGc2 = null;
         Curve3D? gc = null;
+
+        bool parcrois = false;
+        Explorer expl = new();
+        for (expl.Init(pivot.Oriented(Forward), ShapeKind.Vertex); expl.More(); expl.Next())
+        {
+            if (expl.Current().IsSame(vtx))
+            {
+                parcrois = (expl.Current().Orientation == Forward);
+                break;
+            }
+        }
+        bool secondFurther = (parcrois && parCP2 > parCP1) || (!parcrois && parCP2 < parCP1);
 
         if (sameparam != 0.0)
         {
@@ -239,6 +288,12 @@ internal partial class FilletBuilderBase
             ref CommonPoint cparc1 = ref fd1.ChangeVertex(isfirst1, iFaArc1);
             ref CommonPoint cparc2 = ref fd2.ChangeVertex(isfirst2, iFaArc2);
             double tolparc = Max(cparc1.Tolerance(), cparc2.Tolerance());
+            if (secondFurther && gap >= joined)
+            {
+                // The contact further from the corner is the one left on the part; the other is cut away with it. OCCT keeps the
+                // first round's or chamfer's, whichever that is (Kerf, decision 3845)
+                cparc1 = cparc2;
+            }
             int iCurv = dStr.AddCurve(new DsCurve(gc, tolreached));
             // Corner1
             corner1.SetParameters(isfirst1, wFirst, wLast);
@@ -298,16 +353,6 @@ internal partial class FilletBuilderBase
             // on the opposing face with the surface of the big,
             // and finally intersect the big with the face at end
             // between this point and the point on arc.
-            bool parcrois = false;
-            Explorer expl = new();
-            for (expl.Init(pivot.Oriented(Forward), ShapeKind.Vertex); expl.More(); expl.Next())
-            {
-                if (expl.Current().IsSame(vtx))
-                {
-                    parcrois = (expl.Current().Orientation == Forward);
-                    break;
-                }
-            }
             Stripe? bigCD = null, smaCD = null;
             SurfData? bigFD = null, smaFD = null;
             SurfaceAdaptor? bigHS = null, smaHS = null;
@@ -315,7 +360,7 @@ internal partial class FilletBuilderBase
             bool isfirstBig = false, isfirstSma = false;
             double uIntPCBig = 0.0, uIntPCSma = 0.0;
 
-            if ((parcrois && parCP2 > parCP1) || (!parcrois && parCP2 < parCP1))
+            if (secondFurther)
             {
                 uIntPCBig = uIntPC2;
                 uIntPCSma = uIntPC1;
@@ -397,9 +442,21 @@ internal partial class FilletBuilderBase
                 Reduce(uIntPCSma, uIntPCBig, smaHS, bigHS);
                 Reduce(uIntPCSma, uIntPCBig, hctg);
             }
-            if (!ChFi3d_IntCS(bigHS, hctg, ref uVi, ref wi))
+            // Kerf (decision 3841): a long contact line can enter the big round and leave it again between two of the points it is
+            // sampled at, and then no crossing is found. So it is asked for again on ever shorter stretches at the corner.
+            bool met = ChFi3d_IntCS(bigHS, hctg, ref uVi, ref wi);
+            double firstSma = hctg.FirstParameter(), lastSma = hctg.LastParameter(), reach = lastSma - firstSma;
+            for (int shorter = 0; mends && !met && shorter < 5; shorter++)
             {
-                _done = false;
+                mended = true;
+                reach /= 4.0;
+                bid.Load(ctg, Max(firstSma, wi - reach), Min(lastSma, wi + reach));
+                met = ChFi3d_IntCS(bigHS, hctg, ref uVi, ref wi);
+            }
+            if (!met)
+            {
+                // The contact line can stop short of the pivot by as much as its end's tolerance, and the crossing lie past it
+                _done = onePoint && PerformTwoCornerbyInter(index, true);
                 return _done;
             }
             parfin[3] = uVi.X;
@@ -416,28 +473,132 @@ internal partial class FilletBuilderBase
                 _done = false;
                 return _done;
             }
+            // Kerf (decision 3839): both curves are found before anything is written, so that where one can't be, the corner
+            // made another way starts from the data as it was; OCCT writes the first curve and its points, then looks for the
+            // second, and leaves them behind where there is none.
+            Curve3D gcSma = gc;
+            Curve2D pcSma = pGc1, pcBig = pGc2;
+            double tolSma = tolreached, wiSma = wi;
+
+            // Intersection of the big with the face at end :
+            // -------------------------------------------
+
+            // Pardeb (parameters of PMil)
+            // The intersection curve surface is tried again, now with representation
+            // pcurve on face of the curve to be sure.
+            Face f = ShapeCasts.Face(dStr.Shape(smaFD.Index(iFaArcSma)));
+            FaceSurfaceAdaptor? hf = new FaceSurfaceAdaptor(f);
+            double fsma = isfirstSma ? wiSma : fiArcSma.FirstParameter();
+            double lsma = isfirstSma ? fiArcSma.LastParameter() : wiSma;
+            double deltSma = 0.05 * (lsma - fsma);
+            Curve2D? pcpc = smaFD.Interference(iFaArcSma).PCurveOnFace();
+            fsma = Max(pcpc.FirstParameter, wi - deltSma);
+            lsma = Min(pcpc.LastParameter, wi + deltSma);
+            if (mends && pcpc.IsPeriodic && (wi < pcpc.FirstParameter || wi > pcpc.LastParameter))
+            {
+                // A contact line that is a whole circle in the face goes on past where its parameter starts again; OCCT cuts it
+                // there, and the crossing is lost where it lies just beyond (Kerf, decision 3842)
+                mended = true;
+                fsma = wi - deltSma;
+                lsma = wi + deltSma;
+            }
+            if (lsma < fsma)
+            {
+                _done = false;
+                return _done;
+            }
+            met = ChFi3d_IntCS(bigHS, new CurveOnSurface(new CurveAdaptor2D(pcpc, fsma, lsma), hf), ref uVi, ref wi);
+            for (int shorter = 0; mends && !met && shorter < 5; shorter++)
+            {
+                mended = true;
+                deltSma /= 4.0; // as above (Kerf, decision 3841)
+                CurveAdaptor2D c2df = new(pcpc, Max(fsma, wi - deltSma), Min(lsma, wi + deltSma));
+                met = ChFi3d_IntCS(bigHS, new CurveOnSurface(c2df, hf), ref uVi, ref wi);
+            }
+            if (!met)
+            {
+                _done = false;
+                return _done;
+            }
+            pardeb[3] = uVi.X;
+            pardeb[4] = uVi.Y;
+            uVi = smaFD.Interference(iFaArcSma).PCurveOnFace().Value(wi);
+            pardeb[1] = uVi.X;
+            pardeb[2] = uVi.Y;
+            Point2D ppff1 = uVi;
+
+            // Parfin (parameters of the point cpend)
+            double ptg = bigFD.Interference(iFaArcBig).Parameter(isfirstBig);
+            uVi = bigFD.Interference(iFaArcBig).PCurveOnSurf().Value(ptg);
+            parfin[3] = uVi.X;
+            parfin[4] = uVi.Y;
+            ref CommonPoint cpend = ref bigFD.ChangeVertex(isfirstBig, iFaArcBig);
+            Edge etest = cpend.Arc();
+            if (Tool.IsClosed(etest, f))
+            {
+                etest.Reverse();
+            }
+            EdgeCurve2DAdaptor arc = new(etest, f);
+            uVi = arc.Value(cpend.ParameterOnArc());
+            parfin[1] = uVi.X;
+            parfin[2] = uVi.Y;
+            Point2D ppff2 = uVi;
+
+            // Intersection.
+            double uu1 = 0.0, uu2 = 0.0, vv1 = 0.0, vv2 = 0.0;
+            ChFi3d_Boite(ppff1, ppff2, out uu1, out uu2, out vv1, out vv2);
+            // for the case when two chamfers are on two edges OnSame,
+            // it is necessary to extend the surface carrying F, or at least
+            // not to limit it.
+            ChFi3d_BoundFac(hf, uu1, uu2, vv1, vv2, true);
+
+            // Kerf (decision 3839): the curve is as long as the gap between the two rounds' contacts on the pivot. Where that
+            // is 10 to about 30 tolerances OCCT finds no curve in a window as small, or finds it and refuses it, since it runs
+            // on past the ends, and its walk can't lay 30 points on one so short. So it is asked for again cut at the ends, in
+            // windows three times as wide each time. Where the contacts may be joined that is tried
+            // before a curve of fewer tolerances is forced.
+            bool found = ChFi3d_ComputeCurves(hf, bigHS, pardeb, parfin, ref gc, ref pGc1, ref pGc2, _tolapp3d, _tol2d, out tolreached);
+            if (!found && onePoint && PerformTwoCornerbyInter(index, true))
+            {
+                return _done;
+            }
+            for (int widened = 0; mends && (forced || !_mayJoin) && !found && widened <= 5; widened++)
+            {
+                mended = true;
+                if (widened > 0)
+                {
+                    ChFi3d_BoundFac(hf, hf.FirstUParameter(), hf.LastUParameter(), hf.FirstVParameter(), hf.LastVParameter(), true);
+                }
+                found = ChFi3d_ComputeCurves(hf, bigHS, pardeb, parfin, ref gc, ref pGc1, ref pGc2, _tolapp3d, _tol2d, out tolreached, false);
+            }
+            if (!found)
+            {
+                _done = false;
+                return _done;
+            }
+
             // SmaCD is updated, for it this is all.
-            double wFirst = gc.FirstParameter;
-            double wLast = gc.LastParameter;
+            double wFirst = gcSma.FirstParameter;
+            double wLast = gcSma.LastParameter;
             int ipointCo = 0, ipointMil = 0, ipointArc = 0;
             ref CommonPoint psmaco = ref smaFD.ChangeVertex(isfirstSma, iFaCoSma);
             ref CommonPoint pbigco = ref bigFD.ChangeVertex(isfirstBig, iFaCoBig);
             double tolpco = Max(psmaco.Tolerance(), pbigco.Tolerance());
             ref CommonPoint psmamil = ref smaFD.ChangeVertex(isfirstSma, iFaArcSma);
             double tolpmil = psmamil.Tolerance();
-            int iCurv = dStr.AddCurve(new DsCurve(gc, tolreached));
+            int iCurv = dStr.AddCurve(new DsCurve(gcSma, tolSma));
 
             smaCD.SetParameters(isfirstSma, wFirst, wLast);
             smaCD.SetCurve(iCurv, isfirstSma);
-            smaCD.ChangePCurve(isfirstSma) = pGc1;
+            smaCD.ChangePCurve(isfirstSma) = pcSma;
             psmaco.Reset();
             psmaco.SetPoint(pFaCo);
-            psmaco.SetTolerance(Max(tolpco, tolreached));
+            psmaco.SetTolerance(Max(tolpco, tolSma));
             smaFD.ChangeInterference(iFaCoSma).SetParameter(uIntPCSma, isfirstSma);
             psmamil.Reset();
             psmamil.SetPoint(pMil);
-            psmamil.SetTolerance(Max(tolpmil, tolreached));
-            smaFD.ChangeInterference(iFaArcSma).SetParameter(wi, isfirstSma);
+            psmamil.SetTolerance(Max(tolpmil, tolSma));
+            smaFD.ChangeInterference(iFaArcSma).SetParameter(wiSma, isfirstSma);
             ipointCo = ChFi3d_IndexPointInDS(psmaco, dStr);
             smaCD.SetIndexPoint(ipointCo, isfirstSma, iFaCoSma);
             ipointMil = ChFi3d_IndexPointInDS(psmamil, dStr);
@@ -477,7 +638,7 @@ internal partial class FilletBuilderBase
 
             DsSurfaceCurveInterference? interfc = null;
             int iSurf = bigFD.Surf();
-            interfc = ChFi3d_FilCurveInDS(iCurv, iSurf, pGc2, tracurv);
+            interfc = ChFi3d_FilCurveInDS(iCurv, iSurf, pcBig, tracurv);
             dStr.ChangeSurfaceInterferences(iSurf).Append(interfc);
 
             // The tolerances of points are updated (beginning).
@@ -490,74 +651,7 @@ internal partial class FilletBuilderBase
             {
                 ChFi3d_EnlargeBox(dStr, smaCD, smaFD, ref bmil, ref bco, isfirstSma);
             }
-            ChFi3d_EnlargeBox(bigHS, pGc2, wFirst, wLast, ref bco, ref bmil);
-
-            // Intersection of the big with the face at end :
-            // -------------------------------------------
-
-            // Pardeb (parameters of PMil)
-            // The intersection curve surface is tried again, now with representation
-            // pcurve on face of the curve to be sure.
-            Face f = ShapeCasts.Face(dStr.Shape(smaFD.Index(iFaArcSma)));
-            FaceSurfaceAdaptor? hf = new FaceSurfaceAdaptor(f);
-            double fsma = fiArcSma.FirstParameter();
-            double lsma = fiArcSma.LastParameter();
-            double deltSma = 0.05 * (lsma - fsma);
-            Curve2D? pcpc = smaFD.Interference(iFaArcSma).PCurveOnFace();
-            fsma = Max(pcpc.FirstParameter, wi - deltSma);
-            lsma = Min(pcpc.LastParameter, wi + deltSma);
-            if (lsma < fsma)
-            {
-                _done = false;
-                return _done;
-            }
-            CurveAdaptor2D? c2df = 
-                new CurveAdaptor2D(smaFD.Interference(iFaArcSma).PCurveOnFace(), fsma, lsma);
-            CurveOnSurface consf = new(c2df, hf);
-            CurveOnSurface? hconsf = consf; // OCCT copies consf into a handle; consf is not used again
-
-            if (!ChFi3d_IntCS(bigHS, hconsf, ref uVi, ref wi))
-            {
-                _done = false;
-                return _done;
-            }
-            pardeb[3] = uVi.X;
-            pardeb[4] = uVi.Y;
-            uVi = smaFD.Interference(iFaArcSma).PCurveOnFace().Value(wi);
-            pardeb[1] = uVi.X;
-            pardeb[2] = uVi.Y;
-            Point2D ppff1 = uVi;
-
-            // Parfin (parameters of the point cpend)
-            double ptg = bigFD.Interference(iFaArcBig).Parameter(isfirstBig);
-            uVi = bigFD.Interference(iFaArcBig).PCurveOnSurf().Value(ptg);
-            parfin[3] = uVi.X;
-            parfin[4] = uVi.Y;
-            ref CommonPoint cpend = ref bigFD.ChangeVertex(isfirstBig, iFaArcBig);
-            Edge etest = cpend.Arc();
-            if (Tool.IsClosed(etest, f))
-            {
-                etest.Reverse();
-            }
-            EdgeCurve2DAdaptor arc = new(etest, f);
-            uVi = arc.Value(cpend.ParameterOnArc());
-            parfin[1] = uVi.X;
-            parfin[2] = uVi.Y;
-            Point2D ppff2 = uVi;
-
-            // Intersection.
-            double uu1 = 0.0, uu2 = 0.0, vv1 = 0.0, vv2 = 0.0;
-            ChFi3d_Boite(ppff1, ppff2, out uu1, out uu2, out vv1, out vv2);
-            // for the case when two chamfers are on two edges OnSame,
-            // it is necessary to extend the surface carrying F, or at least
-            // not to limit it.
-            ChFi3d_BoundFac(hf, uu1, uu2, vv1, vv2, true);
-
-            if (!ChFi3d_ComputeCurves(hf, bigHS, pardeb, parfin, ref gc, ref pGc1, ref pGc2, _tolapp3d, _tol2d, out tolreached))
-            {
-                _done = false;
-                return _done;
-            }
+            ChFi3d_EnlargeBox(bigHS, pcBig, wFirst, wLast, ref bco, ref bmil);
 
             // End of update of the BigCD and the DS.
             wFirst = gc.FirstParameter;
@@ -620,6 +714,8 @@ internal partial class FilletBuilderBase
             ChFi3d_SetPointTolerance(dStr, bmil, smaCD.IndexPoint(isfirstSma, iFaArcSma));
             ChFi3d_SetPointTolerance(dStr, barc, bigCD.IndexPoint(isfirstBig, iFaArcBig));
         }
+        _miterFailed = false;
+        _miterMended |= mended;
         _done = true;
 
         return _done;

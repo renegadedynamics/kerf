@@ -31,7 +31,7 @@ namespace Kerf.Booleans;
 /// isn't valid, so nothing is moved for any body of the operation: one such body anywhere in it (a filleted pin) stops the
 /// turning of every body in it (decision 3350's known limit). Each image in the history is its own shape's (decision 3354).
 /// </remarks>
-internal static class TurnedSeams
+internal static partial class TurnedSeams
 {
 
     // How near, in the tolerances of the seam, the other face and the fuzzy value, a seam must come to another face, where it
@@ -272,6 +272,8 @@ internal static class TurnedSeams
     }
 
     // The input's faces on a surface periodic that way, each once, forward
+    internal static bool HasSeams(Shape input) => HasPeriodicFace(input);
+
     private static bool HasPeriodicFace(Shape input)
     {
         for (var faces = new Explorer(input, ShapeKind.Face); faces.More(); faces.Next())
@@ -370,7 +372,7 @@ internal static class TurnedSeams
 
     // The other side's faces, for how near a seam runs along one: a plane (or a surface flat within its tolerance) by its
     // plane, unbounded; any other by projecting on its surface, inside the face
-    private sealed class Others
+    private sealed partial class Others
     {
         private readonly List<(Face Face, BoundingBox Box, bool IsPlane, Point3D Origin, Vector3D Normal, double Tolerance)> _faces = [];
         private readonly IntersectionContext _context = new();
@@ -699,7 +701,7 @@ internal static class TurnedSeams
 
     // The face remade with its seam along the iso-line chosen, the replacements recorded; false if it needn't or couldn't be
     private static bool Remade(Shape input, Face face, bool inU, double period, List<Edge> seams, Others others, ReShape reshape,
-                               List<(Shape Old, Shape New)> images)
+                               List<(Shape Old, Shape New)> images, int way = AwayFromFaces)
     {
         if (Tool.Surface(face, out Placement location) is not { } surface || Tool.Surface(face) is not { } placed)
         {
@@ -816,6 +818,16 @@ internal static class TurnedSeams
             tried.Add(period * (k + 0.5) / Grid);
         }
         double clear = ClearOfMarks * period;
+        if (way != AwayFromFaces)
+        {
+            // Asked for by a Boolean made again: wherever the old seam was, the other side's boundary at any angle to it kept
+            // away from (decision 4116)
+            double away = Farthest(Enumerable.Range(0, Grid).Select(k => period * (k + Uneven) / Grid)
+                                        .Where(w => !order.Any(m => Math.Min(Math.Abs(m - w), period - Math.Abs(m - w)) < clear)), period, way,
+                                   w => others.Distance(Sampled(inU ? placed.UIsoCurve(seamAt + w) : placed.VIsoCurve(seamAt + w), acrossLow, acrossHigh)));
+            return !double.IsNaN(away)
+                   && Rebuilt(input, face, inU, period, seamAt + away, seams, uses, edgesOf, surface, location, placed, tolerance, reshape, images, keepShared: true);
+        }
         double best = -1, chosen = double.NaN;
         foreach (double offset in tried)
         {
@@ -841,7 +853,7 @@ internal static class TurnedSeams
 
     private static bool Rebuilt(Shape input, Face face, bool inU, double period, double c, List<Edge> seams, List<Edge> uses,
                                 List<(Edge Edge, bool Closed, bool Degenerate, Edge Use)> edgesOf, Surface surface, Placement location, Surface placed,
-                                double tolerance, ReShape reshape, List<(Shape Old, Shape New)> images)
+                                double tolerance, ReShape reshape, List<(Shape Old, Shape New)> images, bool keepShared = false)
     {
         // The surface with its parameters starting at the new seam: turned about its axis, or a B-spline's origin moved there,
         // the new seam at cn in its parameters. Its parameters past its own first period trip the intersections of some
@@ -943,7 +955,8 @@ internal static class TurnedSeams
             }
 
             Exploration.Vertices(edge, out Vertex start, out Vertex end);
-            if (at.Count == 1 && start.IsSame(end) && Wraps(edge, last - first))
+            // A vertex another face's seam ends at stays, the edge in two there (decision 4116)
+            if (at.Count == 1 && start.IsSame(end) && Wraps(edge, last - first) && !(keepShared && UsedElsewhere(input, start, edge, seams)))
             {
                 // A closed edge the seam crosses once, its curves periodic: one edge again, from the new seam round to it, and its
                 // old vertex, where the old seam met it, gone with the seam (a vertex a few tolerances from the other side, left

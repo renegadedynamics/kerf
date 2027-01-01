@@ -173,7 +173,7 @@ public class TagTests
     }
 
     public static TheoryData<string> LaterShapes =>
-        ["Cut", "Join", "Fillet", "Extrude", "Mirrored", "OperationsMirror", "Scaled", "TranslatedGeometry", "Clean", "Assembly"];
+        ["Cut", "Join", "Fillet", "Extrude", "Mirrored", "OperationsMirror", "Scaled", "TranslatedGeometry", "Clean"];
 
     private static ModelShape Later(Part tagged, Sketch sketch, string how) => how switch
     {
@@ -185,27 +185,50 @@ public class TagTests
         "OperationsMirror" => Mirror(tagged, Frame3D.YZ),
         "Scaled" => tagged.Scaled(2),
         "TranslatedGeometry" => tagged.Translated(new Vector3D(1, 0, 0), transformGeometry: true),
-        "Clean" => Unclean().WithTag("T", Top(Unclean())).Clean(),
-        _ => new Assembly([tagged, new Box(1, 1, 1)]),
+        _ => Unclean().WithTag("T", Unclean().Faces().GroupBy(Axis3D.ZAxis).Last()).Clean(),
     };
 
     [Theory]
     [MemberData(nameof(LaterShapes))]
-    public void A_shape_an_operation_builds_from_a_tagged_one_refuses_its_tags_as_not_carried(string how)
+    public void A_shape_an_operation_builds_from_a_tagged_one_has_its_tags_where_the_operation_put_them(string how)
     {
         var cube = Cube();
         var tagged = cube.WithTag("T", Top(cube));
         var rectangle = new Rectangle(4, 4);
         var sketch = rectangle.WithTag("T", rectangle.Edges()[0]);
         var later = Later(tagged, sketch, how);
-        var error = Error(later.Tagged("T"));
-        Assert.Equal(ModelingDiagnostics.TagNotCarried, error.Code);
-        Assert.Equal("T", error.Ids[0]);
-        Assert.Equal(ModelingDiagnostics.TagNotCarried, Error(new Selector(ShapeKind.Face, [new Selector.Tagged("T")]).Apply(later)).Code);
-        Assert.Equal(ModelingDiagnostics.TagNotCarried, Assert.Throws<ModelingException>(() => later.Faces().Tagged("T")).Diagnostics[0].Code);
-        // A tag nothing carried is simply not found
+        // The box's top; and the side drawn out of the rectangle's edge, at y -2
+        var face = later.TaggedFace("T").Value;
+        var center = face.Center();
+        var expected = how switch
+        {
+            "Cut" => 10.0,
+            "Join" => 10,
+            "Fillet" => 10,
+            "Extrude" => 2.5,
+            "Mirrored" => -10,
+            "Scaled" => 20,
+            _ => 10,
+        };
+        Assert.Equal(expected - (how == "Extrude" ? 0 : how == "Mirrored" ? -5 : how == "Scaled" ? 10 : 5), center.Z, 9);
+        Assert.Equal(["T"], later.Tags.AsEnumerable());
+        Assert.Contains(later.Faces(), f => f.IsSame(face));
+        Assert.Equal([face], new Selector(ShapeKind.Face, [new Selector.Tagged("T")]).Apply(later).Value.Select(f => (Face)f), ShapeComparer<Face>.Same);
+        Assert.Empty(later.Warnings.Where(w => w.Code == ModelingDiagnostics.TagLost || w.Code == ModelingDiagnostics.TagUnknown));
         Assert.Equal(ModelingDiagnostics.TagNotFound, Error(later.Tagged("Other")).Code);
-        Assert.Empty(later.Tags);
+    }
+
+    [Fact]
+    public void An_assembly_of_tagged_parts_says_it_cannot_tell_and_each_part_still_can()
+    {
+        var cube = Cube();
+        var assembly = new Assembly([cube.WithTag("T", Top(cube)), new Box(1, 1, 1)]);
+        var error = Error(assembly.Tagged("T"));
+        Assert.Equal(ModelingDiagnostics.TagUnknown, error.Code);
+        Assert.Equal("T", error.Ids[0]);
+        Assert.Equal(ModelingDiagnostics.TagUnknown, Error(new Selector(ShapeKind.Face, [new Selector.Tagged("T")]).Apply(assembly)).Code);
+        Assert.Equal(ModelingDiagnostics.TagUnknown, Assert.Throws<ModelingException>(() => assembly.Faces().Tagged("T")).Diagnostics[0].Code);
+        Assert.True(assembly.Children[0].TaggedFace("T").IsSuccess);
     }
 
     // Two boxes side by side fused without unifying: their tops are two faces in one plane, which a clean merges. Made once,
@@ -216,31 +239,51 @@ public class TagTests
     private static Part Unclean() => UncleanPart;
 
     [Fact]
-    public void A_clean_that_changes_nothing_gives_back_the_object_tags_and_all_and_one_that_changes_it_refuses_them()
+    public void A_clean_that_changes_nothing_gives_back_the_object_tags_and_all_and_one_that_changes_it_carries_them()
     {
-        // The rule (decision 3402): a step's result carries tags only where its shape is a tagged input's, placed or not;
-        // as carrying them through the step's record would give, and the same every time
         var cube = Cube();
         var tagged = cube.WithTag("T", Top(cube));
         var unchanged = tagged.Clean();
         Assert.True(Top(unchanged).IsSame(unchanged.TaggedFace("T").Value));
         Assert.Equal(2, Unclean().Faces().GroupBy(Axis3D.ZAxis).Last().Count);
-        var cleaned = Unclean().WithTag("J", Top(Unclean())).Clean();
-        Assert.Single(cleaned.Faces().GroupBy(Axis3D.ZAxis).Last());
-        Assert.Equal(ModelingDiagnostics.TagNotCarried, Error(cleaned.Tagged("J")).Code);
+        var tops = Unclean().Faces().GroupBy(Axis3D.ZAxis).Last();
+        var cleaned = Unclean().WithTag("J", tops).Clean();
+        Assert.True(Assert.Single(cleaned.Faces().GroupBy(Axis3D.ZAxis).Last()).IsSame(cleaned.TaggedFace("J").Value));
+        // One of the two tagged: they stay two, and nothing else does; merging them is asked for (decision 3970)
+        var one = Unclean().WithTag("J", tops[0]);
+        var kept = one.Clean();
+        Assert.Equal(7, kept.Faces().Count);
+        Assert.Equal(100, kept.TaggedFace("J").Value.Area, 6);
+        var merged = one.Clean(mergeTagged: true);
+        Assert.Equal(6, merged.Faces().Count);
+        Assert.Equal(200, merged.TaggedFace("J").Value.Area, 6);
+        // Different tags on each: both on the merged one
+        var both = one.WithTag("K", tops[1]).Clean(mergeTagged: true);
+        Assert.Equal<string>(["J", "K"], both.TagsOf(both.TaggedFace("J").Value));
+        // The edge between them, tagged, stays; merged away, it is lost, with a warning
+        var between = Unclean().Edges().Single(e => tops.All(t => ((Face)t).Edges().Any(x => x.IsSame(e))));
+        var edged = Unclean().WithTag("E", between);
+        Assert.True(edged.Clean().TaggedEdge("E").IsSuccess);
+        var gone = edged.Clean(mergeTagged: true);
+        Assert.Contains("The clean-up left nothing of the edge", Error(gone.Tagged("E")).Message, StringComparison.Ordinal);
+        Assert.Equal<string>(["E"], Assert.Single(gone.Warnings, w => w.Code == ModelingDiagnostics.TagLost).Ids);
     }
 
     [Fact]
-    public void A_later_shape_tagged_again_answers_from_its_own_tag_which_shadows_the_one_not_carried()
+    public void A_later_shape_tagged_again_has_the_tag_on_both_and_one_unknown_is_settled_by_it()
     {
         var cube = Cube();
         var tagged = cube.WithTag("T", Top(cube));
         var cut = tagged - new Box(2, 2, 20);
-        var retagged = cut.WithTag("T", Top(cut));
-        Assert.True(Top(cut).IsSame(retagged.TaggedFace("T").Value));
-        // Its own tag answers; another of the tagged object's is still not carried
-        var two = tagged.WithTag("U", Top(tagged)) - new Box(2, 2, 20);
-        Assert.Equal(ModelingDiagnostics.TagNotCarried, Error(two.WithTag("T", Top(two)).Tagged("U")).Code);
+        var bottom = cut.Faces().GroupBy(Axis3D.ZAxis).First()[0];
+        Assert.Equal(2, cut.WithTag("T", bottom).Tagged("T").Value.Count);
+        // A split says nothing of what it made (its record is milestone 2's), until the tag is put on again
+        var split = Split(tagged.WithTag("U", Top(tagged)), Frame3D.YZ, Keep.Top).Value;
+        Assert.Equal(ModelingDiagnostics.TagUnknown, Error(split.Tagged("T")).Code);
+        var again = split.WithTag("T", Top(split));
+        Assert.True(Top(split).IsSame(again.TaggedFace("T").Value));
+        Assert.Equal(ModelingDiagnostics.TagUnknown, Error(again.Tagged("U")).Code);
+        Assert.Equal(ModelingDiagnostics.TagNotFound, Error(again.WithoutTag("U").Tagged("U")).Code);
     }
 
     // ---- Tagged and the selector ----
@@ -308,10 +351,10 @@ public class TagTests
         Assert.Equal("Faces().Tagged(\"lid\")", found[0].ToString());
         Assert.Equal([top], found[0].Apply(tagged).Value.Select(f => (Face)f), ShapeComparer<Face>.Same);
         Assert.DoesNotContain(found.Skip(1), s => s.Steps.Any(st => st is Selector.Tagged));
-        // On the kernel shape, or a later shape, no tag is offered
+        // On the kernel shape no tag is offered; on a later one the tag that came with it is
         Assert.DoesNotContain(Selector.For(tagged.Shape, top), s => s.Steps.Any(st => st is Selector.Tagged));
         var later = tagged - new Box(1, 1, 1);
-        Assert.DoesNotContain(Selector.For(later, Top(later)), s => s.Steps.Any(st => st is Selector.Tagged));
+        Assert.Equal("Faces().Tagged(\"lid\")", Selector.For(later, Top(later))[0].ToString());
     }
 
     [Fact]

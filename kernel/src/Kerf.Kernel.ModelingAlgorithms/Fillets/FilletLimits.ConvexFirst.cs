@@ -45,7 +45,7 @@ internal static partial class FilletLimits
     /// taken if there is one; if there's none, ChFi3d's stands as before.</summary>
     public static EngineOutcome? InsteadOfAlgorithm(Shape shape, EdgeFillet[] specs, FilletOptions options, MakeFillet fillet, Func<Shape> result)
     {
-        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.EndRadius is not null)
+        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.Varies)
             || !specs.Any(static s => s.Edge.AllVertices().Length == 2 && new EdgeCurveAdaptor(s.Edge).GetType() == CurveKind.Circle))
         {
             return null;
@@ -265,7 +265,7 @@ internal static partial class FilletLimits
             }
             tools.Add(tool);
         }
-        if (Boolean(new EngineCut(), shape, tools, out History? rounded, simplify: true) is not { } first || first.AllSolids().Length != 1
+        if (Boolean(new EngineCut(), shape, tools, out History? rounded, simplify: true, keepSplits: true) is not { } first || first.AllSolids().Length != 1
             || Validity.Problem(first.AllSolids()[0], "The fillet") is not null)
         {
             return null;
@@ -367,7 +367,7 @@ internal static partial class FilletLimits
         }
 
         // The history: the first step's, then ChFi3d's; each arc generated the rim's faces as they are now
-        history.Merge(outcome.History);
+        history.Merge(outcome.History, keepsMakers: true);
         var tori = new List<Shape>();
         foreach (Face torus in made)
         {
@@ -549,7 +549,7 @@ internal static partial class FilletLimits
     }
 
     // Whether an edge between two faces is concave: the second face's surface turns towards the first's outward side
-    private static bool IsConcave(Neighbours neighbours, Edge edge)
+    internal static bool IsConcave(Neighbours neighbours, Edge edge)
     {
         IReadOnlyList<Face> faces = neighbours.Faces(edge);
         if (faces.Count != 2)

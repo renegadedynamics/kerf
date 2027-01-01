@@ -162,12 +162,43 @@ internal static class LooseFaces
         return on;
     }
 
+    // What faces that aren't frozen need, kept for as long as a caller on this thread says they won't change
+    [ThreadStatic]
+    private static Dictionary<TShape, Slots>? t_held;
+
+    /// <summary>
+    /// Until disposed, on this thread, what a face that isn't frozen needs is kept from one call of <see cref="IsOn(in Face, in Point3D, double)"/>
+    /// to the next, as a frozen face's always is: for a caller that asks many points of the faces of a shape just made and changes
+    /// none of them meanwhile (the answers are the same; only the work of reading each face again is saved). Nested, the outermost holds.
+    /// </summary>
+    internal static IDisposable? Holding()
+    {
+        if (t_held is not null)
+        {
+            return null;
+        }
+        t_held = new Dictionary<TShape, Slots>(ReferenceEqualityComparer.Instance);
+        return new Held();
+    }
+
+    private sealed class Held : IDisposable
+    {
+        public void Dispose() => t_held = null;
+    }
+
     private static Probe Rent(in Face face, out Slots? slots, out bool keep)
     {
         slots = null;
-        if (face.TShape() is { IsFrozen: true } tShape && WorkingOverlay.Current is null)
+        if (face.TShape() is { } tShape && WorkingOverlay.Current is null && (tShape.IsFrozen || t_held is not null))
         {
-            slots = Kept.GetValue(tShape, static _ => new Slots());
+            if (tShape.IsFrozen)
+            {
+                slots = Kept.GetValue(tShape, static _ => new Slots());
+            }
+            else if (!t_held!.TryGetValue(tShape, out slots))
+            {
+                t_held.Add(tShape, slots = new Slots());
+            }
             if (slots.Take(face) is { } kept)
             {
                 keep = true;

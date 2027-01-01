@@ -36,6 +36,29 @@ internal sealed class HInter
     internal Dictionary<(double U1, double V1, double U2, double V2), ThePolyhedronOfHInter>? Polyhedra { get; set; }
 
     /// <summary>
+    /// Kerf (decision 4108): polyhedra of this surface already built for lines, by cells and parameter range, to reuse for the
+    /// next line, as <see cref="Polyhedra"/>. A range cut to the line (a surface without an end) is seldom asked for again:
+    /// the caller sets this only for a surface with ends.
+    /// </summary>
+    internal Dictionary<(int NbU, int NbV, double U1, double V1, double U2, double V2), ThePolyhedronOfHInter>? LinePolyhedra { get; set; }
+
+    protected override ThePolyhedronOfHInter LinePolyhedronFor(in SurfaceAdaptorBase surface, int nbsu, int nbsv, double u1, double v1, double u2, double v2)
+    {
+        if (LinePolyhedra is null)
+        {
+            return base.LinePolyhedronFor(surface, nbsu, nbsv, u1, v1, u2, v2);
+        }
+
+        if (!LinePolyhedra.TryGetValue((nbsu, nbsv, u1, v1, u2, v2), out ThePolyhedronOfHInter? polyhedron))
+        {
+            polyhedron = base.LinePolyhedronFor(surface, nbsu, nbsv, u1, v1, u2, v2);
+            LinePolyhedra.Add((nbsu, nbsv, u1, v1, u2, v2), polyhedron);
+        }
+
+        return polyhedron;
+    }
+
+    /// <summary>
     /// Kerf: a proof, given the surface's range (u0, u1, v0, v1), that the curve is further from the surface over it than any
     /// point the intersection accepts; a range it proves is passed over (unit 15AS). None: every range is computed.
     /// </summary>

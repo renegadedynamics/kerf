@@ -13,6 +13,7 @@ using Kerf.Engine.Healing.Upgrade;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
+using Kerf.Geometry;
 using Kerf.Topology;
 using Kerf.Engine;
 
@@ -28,7 +29,8 @@ public static class HealingOperations
     // The sub-shapes BRepCheck still finds invalid in a fixed shape, or null if it is valid
     private static Diagnostic? NotFixedError(Shape result)
     {
-        var analyzer = new Analyzer(result);
+        Validity.DrawnShape drawn = Validity.Drawn(result);
+        var analyzer = new Analyzer(drawn.Shape);
         if (analyzer.IsValid())
         {
             return null;
@@ -50,7 +52,7 @@ public static class HealingOperations
 
             if (bad)
             {
-                invalid.Add(sub);
+                invalid.Add(drawn.Back(sub));
             }
         }
 
@@ -67,19 +69,22 @@ public static class HealingOperations
         public ValidationReport Validate(ValidationOptions? options = null)
         {
             options ??= ValidationOptions.Default;
+            // Checked without its own placement (decision 3834), the sub-shapes named being those of the shape given
+            Validity.DrawnShape drawn = Validity.Drawn(NotNull(shape.AsShape()));
+            using var inUse = drawn.Frame?.Use();
             // A check that finds nothing wrong anywhere has nothing to report, so it may skip the faces a whole check found so
             // before; one that finds something and skipped faces is made again in full for its report (unit 13K)
             Analyzer? remembering = null;
             if (options.CheckGeometry && !options.Exact)
             {
-                remembering = Analyzer.Remembering(NotNull(shape.AsShape()), options.Parallel);
+                remembering = Analyzer.Remembering(drawn.Shape, options.Parallel);
                 if (remembering.IsClean)
                 {
                     return new ValidationReport { IsValid = true, Problems = [] };
                 }
             }
 
-            Analyzer analyzer = remembering is { SkippedFaces: 0 } ? remembering : new Analyzer(NotNull(shape.AsShape()), options.CheckGeometry, options.Parallel, options.Exact);
+            Analyzer analyzer = remembering is { SkippedFaces: 0 } ? remembering : new Analyzer(drawn.Shape, options.CheckGeometry, options.Parallel, options.Exact);
             var problems = ImmutableArray.CreateBuilder<ShapeProblem>();
             var seen = new HashSet<ShapeProblem>();
             foreach ((Shape sub, ResultCheck? check) in analyzer.Results())
@@ -89,10 +94,11 @@ public static class HealingOperations
                     continue;
                 }
 
-                AddProblems(problems, seen, sub, new Shape(), check.Status(), check);
+                Shape named = drawn.Back(sub);
+                AddProblems(problems, seen, named, new Shape(), check.Status(), check, moved: drawn.WithoutOwn);
                 for (check.InitContextIterator(); check.MoreShapeInContext(); check.NextShapeInContext())
                 {
-                    AddProblems(problems, seen, sub, check.ContextualShape(), check.StatusOnShape(), check);
+                    AddProblems(problems, seen, named, drawn.Back(check.ContextualShape()), check.StatusOnShape(), check, moved: drawn.WithoutOwn);
                 }
             }
 
@@ -152,7 +158,30 @@ public static class HealingOperations
             Shape input = NotNull(shape.AsShape());
             options ??= SimplifyOptions.Default;
             Shape? moved = null;
+            bool isPartial = false;
             Result<ShapeWithHistory<Shape>> unified = EngineOperation.Run<Shape>(_ =>
+            {
+                // Only tidying: merging that moved the shape's boundary or spoilt a face, which it can where the curves on the
+                // surface are fitted or the surface is closed, is left out where it did (decision 4103), and a unification that
+                // still moved it fails, carrying what it made (decision 2823)
+                (UnifySameDomain unify, bool isKept, isPartial) = Kerf.Booleans.Unified.Unify(input, Unifier, () => Validity.LargestTolerance(input) + options.LinearTolerance);
+                if (!isKept)
+                {
+                    moved = unify.Shape();
+                }
+                return new EngineOutcome(true, () => unify.Shape(), unify.History());
+            }, Diagnostic.Error(HealingDiagnostics.SimplifyFailed, "The shape's faces and edges couldn't be unified."), checkedAs: options.CheckResult ? "The unified shape" : null);
+            if (moved is not null && unified.TryGetValue(out ShapeWithHistory<Shape>? built))
+            {
+                return Result<ShapeWithHistory<Shape>>.Invalid(built, Diagnostic.Error(HealingDiagnostics.SimplifyFailed,
+                    "Unifying the shape's faces would have moved its boundary, its volume or area changed, or made it invalid."), unified.Diagnostics);
+            }
+            return isPartial && unified.TryGetValue(out ShapeWithHistory<Shape>? partial)
+                ? Result<ShapeWithHistory<Shape>>.Success(partial, [.. unified.Diagnostics, Diagnostic.Warning(HealingDiagnostics.SimplifyFailed,
+                    "Some of the shape's faces were left unmerged: merging them would have moved its boundary or made it invalid. The rest are merged.")])
+                : unified;
+
+            UnifySameDomain Unifier()
             {
                 var unify = new UnifySameDomain(input, options.MergeEdges, options.MergeFaces, options.ConcatBSplines);
                 unify.AllowInternalEdges(options.AllowInternalEdges);
@@ -170,19 +199,8 @@ public static class HealingOperations
                 {
                     unify.SetAngularTolerance(options.AngularTolerance.Radians);
                 }
-
-                unify.Build();
-                // Only tidying: a unification that moved the shape's boundary, which merging faces can where their curves on the
-                // surface are fitted, fails, carrying what it made (decision 2823)
-                if (!Kerf.Booleans.Unified.Kept(input, unify.Shape(), () => Validity.LargestTolerance(input) + options.LinearTolerance))
-                {
-                    moved = unify.Shape();
-                }
-                return new EngineOutcome(true, () => unify.Shape(), unify.History());
-            }, Diagnostic.Error(HealingDiagnostics.SimplifyFailed, "The shape's faces and edges couldn't be unified."), checkedAs: options.CheckResult ? "The unified shape" : null);
-            return moved is not null && unified.TryGetValue(out ShapeWithHistory<Shape>? built)
-                ? Result<ShapeWithHistory<Shape>>.Invalid(built, Diagnostic.Error(HealingDiagnostics.SimplifyFailed, "Unifying the shape's faces would have moved its boundary: its volume or area changed."), unified.Diagnostics)
-                : unified;
+                return unify;
+            }
         }
 
         /// <summary>
@@ -382,6 +400,42 @@ public static class HealingOperations
         }
 
         /// <summary>
+        /// The shape with its edges marked smooth where the two faces beside them run on into each other within an angle, as
+        /// sweeps, ruled lofts and STEP files already mark theirs (OCCT's <c>BRepLib::EncodeRegularity</c>, and by the faces' normals where
+        /// it misses one, as on a tapered loft's corners). Drafts and fillets go
+        /// on over such an edge, and drawings give it as <c>LineKind.Smooth</c>, or <c>Seam</c>
+        /// between two pieces of one surface. An edge already marked is left as it is, and none
+        /// loses its mark. Smooth all along it is proved, not sampled, between planes, cylinders, cones, spheres, and B-spline
+        /// and Bezier faces whose edge runs along a line of their parameters, as a loft's do; an edge beside any other surface,
+        /// or where the proof fails, is left unmarked. The shape isn't changed: the result shares every sub-shape that didn't change, and its history maps
+        /// each one that did (and the faces and solids above it) to what stands for it now.
+        /// </summary>
+        /// <param name="tolerance">The most the two faces' normals may differ anywhere along the edge, its ends
+        /// included: <see cref="Tolerances.Angular"/> (1e-12 radians), an extrusion's own, where null.</param>
+        /// <returns>The shape marked; the shape itself (with an empty history) where nothing needed marking.</returns>
+        /// <exception cref="ArgumentException">The shape is null.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> isn't more than zero and under a right angle.</exception>
+        public Result<ShapeWithHistory<Shape>> MarkSmoothEdges(Angle? tolerance = null)
+        {
+            Shape input = NotNull(shape.AsShape());
+            double within = tolerance?.Radians ?? Tolerances.AngularRadians;
+            if (!(within > 0 && within < Math.PI / 2))
+            {
+                throw new KernelArgumentOutOfRangeException(nameof(tolerance), within, "The angle isn't more than zero and under a right angle.");
+            }
+
+            return EngineOperation.Run<Shape>(_ =>
+            {
+                using WorkingOverlay overlay = WorkingOverlay.Begin(input);
+                SmoothEdges.Mark(input, within);
+                Shape result = overlay.Finish(input);
+                History history = overlay.History();
+                result.TShape()!.FreezeGraph();
+                return new EngineOutcome(true, () => result, history);
+            }, Diagnostic.Error(HealingDiagnostics.FixFailed, "The shape's smooth edges couldn't be marked."));
+        }
+
+        /// <summary>
         /// The free boundaries of a shell or of faces: the wires of edges that only one face has, connected where they
         /// share a vertex, or (with a <paramref name="tolerance"/> more than zero) the boundaries sewing the faces
         /// within it would leave (OCCT's <c>ShapeAnalysis_FreeBounds</c>). Closed wires first, then open ones.
@@ -465,7 +519,7 @@ public static class HealingOperations
         options ??= SewOptions.Default;
         return EngineOperation.Run<Shape>(range =>
         {
-            var sewing = new Sewing(options.Tolerance, true, true, true, options.NonManifold);
+            var sewing = new Sewing(options.Tolerance, true, true, true, options.NonManifold) { RefitEdges = options.RefitEdges };
             if (options.MinTolerance is { } min)
             {
                 sewing.SetMinTolerance(min);
@@ -554,7 +608,7 @@ public static class HealingOperations
     }
 
     private static void AddProblems(ImmutableArray<ShapeProblem>.Builder problems, HashSet<ShapeProblem> seen, Shape shape, Shape context,
-                                    NCollection_List<StatusCheck> statuses, ResultCheck check)
+                                    NCollection_List<StatusCheck> statuses, ResultCheck check, bool moved)
     {
         foreach (StatusCheck status in statuses)
         {
@@ -565,7 +619,7 @@ public static class HealingOperations
 
             // A point the solid check couldn't decide: its own code and the point (decision 2942)
             (DiagnosticCode code, string message) = status == StatusCheck.UndecidedPoint && check is SolidCheck { Undecided: { } undecided }
-                ? (undecided.Code, undecided.Message)
+                ? (undecided.Code, moved ? undecided.Message + " (The point is given without the shape's own placement, as the shape is checked.)" : undecided.Message)
                 : Describe(status);
             var problem = new ShapeProblem(shape, context, code, message);
             if (seen.Add(problem))

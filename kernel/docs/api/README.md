@@ -527,7 +527,8 @@ records with `Default`, `Result`s for expected failures, `ArgumentException` for
   `Dimension`, `DistanceOptions`, `DistanceResult`, `DistanceSolution`, `ClosestFeatureKind`, `LineHit`; and
   `Kerf.Geometry.OrientedBox` (Foundation).
 - **`Kerf.Healing`**: `HealingOperations` (`Validate`, `Fix`, `Sew`, `Simplify`, `MakeSolid`, `FixWireframe`,
-  `ConvertToBSpline`, `ConnectEdges`, `OpenBoundaries`), `ValidationOptions`, `ValidationReport`, `ShapeProblem`,
+  `ConvertToBSpline`, `ConnectEdges`, `OpenBoundaries`), `ResultChecks` (`CheckResult` → `GeneralCheck`s,
+  each with its `CheckOutcome`), `ValidationOptions`, `ValidationReport`, `ShapeProblem`,
   `FixOptions`, `SewOptions`, `SimplifyOptions`, `BSplineConversionOptions`.
 - **`Kerf.Meshing`**: `Mesher.Mesh` → `ShapeMesh` (`Positions`, `Normals`, `Triangles`, `EdgePositions`, `Faces`,
   `Edges`), `FaceMesh` (per-face ranges, `Kind`, `ToNodeArray()` in double precision, `ToSurfaceParameterArray()`),

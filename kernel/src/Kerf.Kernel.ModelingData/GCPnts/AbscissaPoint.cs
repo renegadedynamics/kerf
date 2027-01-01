@@ -448,6 +448,7 @@ internal sealed class AbscissaPoint
     // theTol is null for no tolerance (OCCT's const double*).
     private static double LengthCore(CurveAdaptorBase c, double u1, double u2, double? tol, bool relative = false)
     {
+        Kerf.Cancellation.ThrowIfRequested(); // Kerf: a Boolean measures its edges' pieces again and again, each a good many evaluations (decision 4096)
         double ratio = 1.0;
         AbscissaType type = ComputeType(c, ref ratio);
         switch (type)
@@ -471,6 +472,7 @@ internal sealed class AbscissaPoint
                 double l = 0.0;
                 for (int index = 1; index <= nbIntervals; ++index)
                 {
+                    Kerf.Cancellation.ThrowIfRequested();
                     if (ti[index] > uu2)
                     {
                         break;
@@ -845,6 +847,7 @@ internal sealed class AbscissaPoint
                 double l = 0.0;
                 for (int index = 1; index <= nbIntervals; ++index)
                 {
+                    Kerf.Cancellation.ThrowIfRequested();
                     if (ti[index] > uu2)
                     {
                         break;

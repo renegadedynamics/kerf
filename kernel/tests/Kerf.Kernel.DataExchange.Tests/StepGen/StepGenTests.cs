@@ -8,8 +8,27 @@ namespace Kerf.Kernel.DataExchange.Tests.StepGen;
 /// tools/stepgen (units 8C1 and 8C2): the generator is deterministic. Its output was the committed STEP entity classes
 /// until unit 10E renamed them.
 /// </summary>
-public sealed class StepGenTests
+public sealed class StepGenTests(StepGenTests.Generated generated) : IClassFixture<StepGenTests.Generated>
 {
+    /// <summary>The generator's output, made once for the two tests that read it (decision 4126), and deleted after them.</summary>
+    public sealed class Generated : IDisposable
+    {
+        private readonly string myRoot = Directory.CreateTempSubdirectory("stepgen-").FullName;
+        private string? myFirst;
+
+        /// <summary>A run of the generator into a folder of its own, all its packages.</summary>
+        public string Run(string theOcct, string theName)
+        {
+            string anOut = Path.Combine(myRoot, theName);
+            Assert.Equal(0, global::StepGen.Generator.Run(["--occt", theOcct, "--out", anOut], TextWriter.Null, TextWriter.Null));
+            return anOut;
+        }
+
+        public string First(string theOcct) => myFirst ??= Run(theOcct, "a");
+
+        public void Dispose() => Directory.Delete(myRoot, true);
+    }
+
     private static string Metadata(string theKey) =>
         typeof(StepGenTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == theKey).Value.InThisCheckout()!;
 
@@ -32,8 +51,6 @@ public sealed class StepGenTests
         throw new InvalidOperationException("not inside the repository");
     }
 
-    private static readonly string[] Packages = global::StepGen.Generator.AllPackages;
-
     // Unit 10E renamed the committed classes and the clean-up their locals, while the generator still writes OCCT's names, so
     // its output can't equal the committed source. It should still have the same shape: the same tokens, with every name
     // taken as one, and the file's public or internal, a call with no arguments and a property left aside. The files that
@@ -48,49 +65,39 @@ public sealed class StepGenTests
             return; // OCCT's source isn't fetched (tools/get-occt.ps1)
         }
 
-        string anOut = Directory.CreateTempSubdirectory("stepgen-shape-").FullName;
-        try
+        string anOut = generated.First(anOcct);
+        string aRoot = RepoRoot();
+        var aNames = new Dictionary<string, string>();
+        foreach (string aLine in File.ReadLines(Path.Combine(aRoot, "src", "Kerf.Kernel.Foundation", "Standard", "OcctTypeNames.g.cs")))
         {
-            var aLog = new StringWriter();
-            Assert.Equal(0, global::StepGen.Generator.Run(["--occt", anOcct, "--out", anOut], aLog, aLog));
-
-            string aRoot = RepoRoot();
-            var aNames = new Dictionary<string, string>();
-            foreach (string aLine in File.ReadLines(Path.Combine(aRoot, "src", "Kerf.Kernel.Foundation", "Standard", "OcctTypeNames.g.cs")))
+            string[] aParts = aLine.Trim().Split(' ');
+            if (aParts.Length == 2 && aParts[0].Contains('.'))
             {
-                string[] aParts = aLine.Trim().Split(' ');
-                if (aParts.Length == 2 && aParts[0].Contains('.'))
-                {
-                    aNames[aParts[1]] = aParts[0][(aParts[0].LastIndexOf('.') + 1)..];
-                }
+                aNames[aParts[1]] = aParts[0][(aParts[0].LastIndexOf('.') + 1)..];
             }
-
-            var aDiffering = new List<string>();
-            foreach (string aFile in Directory.EnumerateFiles(anOut, "*.cs", SearchOption.AllDirectories))
-            {
-                string aPackage = Path.GetFileName(Path.GetDirectoryName(aFile))!;
-                string aBase = Path.GetFileNameWithoutExtension(aFile);
-                string aCommitted = Path.Combine(aRoot, "src", "Kerf.Kernel.DataExchange", aPackage, aNames.GetValueOrDefault(aBase, aBase) + ".cs");
-                if (!File.Exists(aCommitted) || Shape(File.ReadAllText(aFile)) != Shape(File.ReadAllText(aCommitted)))
-                {
-                    aDiffering.Add(aBase);
-                }
-            }
-
-            aDiffering.Sort(StringComparer.Ordinal);
-            string aListFile = Path.Combine(aRoot, "tests", "Kerf.Kernel.DataExchange.Tests", "StepGen", "hand-edited.txt");
-            if (Environment.GetEnvironmentVariable("KERF_STEPGEN_LIST") == "1")
-            {
-                File.WriteAllLines(aListFile, aDiffering);
-            }
-
-            string[] anExpected = File.ReadAllLines(aListFile);
-            Assert.Equal(anExpected, aDiffering);
         }
-        finally
+
+        var aDiffering = new List<string>();
+        foreach (string aFile in Directory.EnumerateFiles(anOut, "*.cs", SearchOption.AllDirectories))
         {
-            Directory.Delete(anOut, true);
+            string aPackage = Path.GetFileName(Path.GetDirectoryName(aFile))!;
+            string aBase = Path.GetFileNameWithoutExtension(aFile);
+            string aCommitted = Path.Combine(aRoot, "src", "Kerf.Kernel.DataExchange", aPackage, aNames.GetValueOrDefault(aBase, aBase) + ".cs");
+            if (!File.Exists(aCommitted) || Shape(File.ReadAllText(aFile)) != Shape(File.ReadAllText(aCommitted)))
+            {
+                aDiffering.Add(aBase);
+            }
         }
+
+        aDiffering.Sort(StringComparer.Ordinal);
+        string aListFile = Path.Combine(aRoot, "tests", "Kerf.Kernel.DataExchange.Tests", "StepGen", "hand-edited.txt");
+        if (Environment.GetEnvironmentVariable("KERF_STEPGEN_LIST") == "1")
+        {
+            File.WriteAllLines(aListFile, aDiffering);
+        }
+
+        string[] anExpected = File.ReadAllLines(aListFile);
+        Assert.Equal(anExpected, aDiffering);
     }
 
     private static readonly System.Text.RegularExpressions.Regex s_token =
@@ -131,32 +138,14 @@ public sealed class StepGenTests
             return;
         }
 
-        string aTemp = Path.Combine(Path.GetTempPath(), "stepgen-" + Guid.NewGuid().ToString("N"));
-        try
+        string a = generated.First(anOcct), b = generated.Run(anOcct, "b");
+        var aFiles = Directory.GetFiles(a, "*.cs", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(a, f)).Order(StringComparer.Ordinal).ToList();
+        var bFiles = Directory.GetFiles(b, "*.cs", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(b, f)).Order(StringComparer.Ordinal).ToList();
+        Assert.Equal(aFiles, bFiles);
+        Assert.True(aFiles.Count > 1600);
+        foreach (string f in aFiles)
         {
-            string a = Path.Combine(aTemp, "a"), b = Path.Combine(aTemp, "b");
-            foreach (string aDir in new[] { a, b })
-            {
-                int aStatus = global::StepGen.Generator.Run(["--occt", anOcct, "--out", aDir, "--packages", string.Join(",", Packages)],
-                                                            TextWriter.Null, TextWriter.Null);
-                Assert.Equal(0, aStatus);
-            }
-
-            var aFiles = Directory.GetFiles(a, "*.cs", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(a, f)).Order(StringComparer.Ordinal).ToList();
-            var bFiles = Directory.GetFiles(b, "*.cs", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(b, f)).Order(StringComparer.Ordinal).ToList();
-            Assert.Equal(aFiles, bFiles);
-            Assert.True(aFiles.Count > 1600);
-            foreach (string f in aFiles)
-            {
-                Assert.True(File.ReadAllBytes(Path.Combine(a, f)).AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(b, f))), f);
-            }
-        }
-        finally
-        {
-            if (Directory.Exists(aTemp))
-            {
-                Directory.Delete(aTemp, true);
-            }
+            Assert.True(File.ReadAllBytes(Path.Combine(a, f)).AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(b, f))), f);
         }
     }
 }

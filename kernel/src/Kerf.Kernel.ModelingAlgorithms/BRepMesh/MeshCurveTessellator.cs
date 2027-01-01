@@ -83,7 +83,11 @@ internal class MeshCurveTessellator : CurveTessellator
         }
 
         double preciseAngDef = 0.5 * _dEdge.GetAngularDeflection();
-        double preciseLinDef = 0.5 * _dEdge.GetDeflection();
+        // Kerf: the deflection asked, not raised by the vertices' distance from the curve's ends: a coarser polyline doesn't
+        // bring the vertices nearer, and strays from the curve all along it (decision 3949)
+        double asked = _dEdge.AskedDeflection;
+        bool raised = _parameters.LooseToAsked && asked > 0 && _dEdge.GetDeflection() > asked;
+        double preciseLinDef = 0.5 * (raised ? asked : _dEdge.GetDeflection());
         if (_edge.Orientation == Internal)
         {
             preciseLinDef *= 0.5;
@@ -153,6 +157,41 @@ internal class MeshCurveTessellator : CurveTessellator
         _parameters.Budget?.Check(_discretTool.PointCount);
         AddInternalVertices();
         SplitByDeflection2d();
+        if (raised)
+        {
+            FindLooseEnds(asked);
+        }
+    }
+
+    // Kerf: the curve's ends whose vertices are further from them than the deflection asked, each with that distance squared.
+    // The edge's first and last points are its vertices, so a point nearer the curve's end than the vertex is could lie
+    // behind the vertex and turn the polyline back: those are left out
+    private readonly List<(Point3D End, double SquareGap)> _looseEnds = [];
+
+    private void FindLooseEnds(double asked)
+    {
+        Exploration.Vertices(_edge, out Vertex first, out Vertex last);
+        foreach ((Vertex vertex, int index) in ((Vertex, int)[])[(first, 1), (last, _discretTool.PointCount)])
+        {
+            if (vertex.IsDefault || _discretTool.PointCount < 2)
+            {
+                continue;
+            }
+
+            Point3D end = _discretTool.Value(index), point = Tool.Pnt(vertex);
+            // An edge reversed has its first vertex at its curve's last end
+            Point3D other = _discretTool.Value(index == 1 ? _discretTool.PointCount : 1);
+            if (point.DistanceSquaredTo(other) < point.DistanceSquaredTo(end))
+            {
+                end = other;
+            }
+
+            double gap = point.DistanceSquaredTo(end);
+            if (gap > asked * asked)
+            {
+                _looseEnds.Add((end, gap));
+            }
+        }
     }
 
     /// <inheritdoc/>
@@ -168,7 +207,7 @@ internal class MeshCurveTessellator : CurveTessellator
             {
                 PCurveModel pCurve = _dEdge.GetPCurve(pCurveIt);
                 Face face = pCurve.GetFace().GetFace();
-                Surface surface = Tool.Surface(face, out Placement _)!;
+                Surface surface = Tool.Surface(face, out Placement placement)!;
                 if (surface.IsInstance(typeof(PlaneSurface)))
                 {
                     continue;
@@ -187,7 +226,7 @@ internal class MeshCurveTessellator : CurveTessellator
 
                 for (int i = 1; i < nodesNb; ++i)
                 {
-                    SplitSegment(surface, curve2d, paramArray[i], paramArray[i + 1], 1);
+                    SplitSegment(surface, placement.Transform, curve2d, paramArray[i], paramArray[i + 1], 1);
                 }
             }
         }
@@ -239,6 +278,13 @@ internal class MeshCurveTessellator : CurveTessellator
     {
         point = _discretTool.Value(index);
         parameter = _discretTool.Parameter(index);
+        foreach ((Point3D end, double squareGap) in _looseEnds)
+        {
+            if (point.DistanceSquaredTo(end) < squareGap)
+            {
+                return false;
+            }
+        }
 
         if (!_curve.IsCurveOnSurface)
         {
@@ -275,6 +321,7 @@ internal class MeshCurveTessellator : CurveTessellator
     }
 
     private void SplitSegment(Surface surf,
+                              in Transform3D placement,
                               Curve2D curve2d,
                               double first,
                               double last,
@@ -340,8 +387,10 @@ internal class MeshCurveTessellator : CurveTessellator
         // Kerf: the edge is SameParameter, so the surface at its pcurve is where the edge is, to its tolerance. A surface
         // damaged to 1e300 beside an edge that isn't is nowhere near it, and splitting can't close the gap: each segment
         // went 10 levels down, 44,000 points on an edge of a loft, which its other face then had to mesh for minutes. The
-        // face is marked, to be refused when it's meshed, and the edge keeps the points it has (decision 2060)
-        if (midP3dFromSurf.DistanceSquaredTo(midP3d) > _squareReach)
+        // face is marked, to be refused when it's meshed, and the edge keeps the points it has (decision 2060). The surface is
+        // read in the face's own frame, so its point goes through the face's placement first: without it every curved face
+        // placed further off than the reach was refused, a part of 30 mm from about 100 m (decision 3831)
+        if (midP3dFromSurf.Transformed(placement).DistanceSquaredTo(midP3d) > _squareReach)
         {
             _splitFace!.MarkEdgesOffSurface();
             return;
@@ -354,7 +403,7 @@ internal class MeshCurveTessellator : CurveTessellator
             Cancellation.ThrowIfRequested();
         }
 
-        SplitSegment(surf, curve2d, first, midpar, nbIter + 1);
-        SplitSegment(surf, curve2d, midpar, last, nbIter + 1);
+        SplitSegment(surf, placement, curve2d, first, midpar, nbIter + 1);
+        SplitSegment(surf, placement, curve2d, midpar, last, nbIter + 1);
     }
 }

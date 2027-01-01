@@ -152,7 +152,10 @@ internal class BuilderAlgo : Algo
     /// <param name="unifyEdges">Controls the edges unification.</param>
     /// <param name="unifyFaces">Controls the faces unification.</param>
     /// <param name="angularTol">Angular criteria for tangency of edges and faces (Precision::Angular() by default).</param>
-    public void SimplifyResult(bool unifyEdges, bool unifyFaces, double angularTol)
+    public void SimplifyResult(bool unifyEdges, bool unifyFaces, double angularTol) => SimplifyResult(unifyEdges, unifyFaces, angularTol, null);
+
+    // kept: edges of the result to leave between their faces, and vertices to leave between their edges (Kerf, decision 4077)
+    internal void SimplifyResult(bool unifyEdges, bool unifyFaces, double angularTol, HashSet<Shape>? kept)
     {
         if (HasErrors)
         {
@@ -164,15 +167,9 @@ internal class BuilderAlgo : Algo
             return;
         }
 
-        // Simplification tool
-        UnifySameDomain unifier = new(_shape, unifyEdges, unifyFaces, true);
-        // Pass options
-        unifier.SetLinearTolerance(_options._fuzzyValue);
-        unifier.SetAngularTolerance(angularTol);
-        unifier.SetSafeInputMode(_nonDestructive);
-        unifier.AllowInternalEdges(false);
-        // Perform simplification
-        unifier.Build();
+        // Simplification tool. Kerf (decision 4103): the faces whose merging moves the result's boundary or spoils a face are left
+        // as they are, and whether the rest kept it is told
+        (UnifySameDomain unifier, KeptBySimplifying, IsPartlySimplified) = Kerf.Booleans.Unified.Unify(_shape, Unifier, InputsTolerance);
         // Overwrite result with simplified shape
         _shape = unifier.InternalShape();
         // Keep simplification history
@@ -182,6 +179,38 @@ internal class BuilderAlgo : Algo
             // Merge simplification history into result history
             _history!.Merge(_simplifierHistory!);
         }
+
+        UnifySameDomain Unifier()
+        {
+            UnifySameDomain unifier = new(_shape, unifyEdges, unifyFaces, true);
+            // Pass options
+            unifier.SetLinearTolerance(_options._fuzzyValue);
+            unifier.SetAngularTolerance(angularTol);
+            unifier.SetSafeInputMode(_nonDestructive);
+            unifier.AllowInternalEdges(false);
+            if (kept is not null)
+            {
+                unifier.KeepShapes(kept);
+            }
+            return unifier;
+        }
+    }
+
+    /// <summary>Whether the last <see cref="SimplifyResult(bool, bool)"/> left the result's boundary as it was.</summary>
+    internal bool KeptBySimplifying { get; private set; } = true;
+
+    /// <summary>Whether it left some faces unmerged, as merging them would have moved the boundary or spoilt a face.</summary>
+    internal bool IsPartlySimplified { get; private set; }
+
+    // The largest tolerance of the arguments and tools, at least the kernel's confusion, and the fuzzy value
+    private double InputsTolerance()
+    {
+        double largest = Kerf.Geometry.Tolerances.Linear;
+        foreach (Shape shape in Arguments().Concat(this is BooleanOperation boolean ? boolean.Tools() : []))
+        {
+            largest = Math.Max(largest, Validity.LargestTolerance(shape));
+        }
+        return largest + _options._fuzzyValue;
     }
 
     /// <summary>The algorithm's own list behind <c>Modified</c>: the splits of <paramref name="s"/> in the result.</summary>

@@ -70,118 +70,6 @@ public class ThreadCutTests
         });
     }
 
-    /// <summary>
-    /// The review's near touches (kernel decision 2944): the screw, its core and its bore moved along the axis by a few
-    /// tolerances, so the wall's double corner is near the blank's top instead of on it, at M5 through 10 mm (either hand), M6
-    /// blind 6 mm left-hand and M10 through 12.75 mm; each as the whole cut and as the screw alone. The seven the review
-    /// named run always; all 112 with KERF_THREAD_SWEEP=1, as they took most of the suite's time.
-    /// </summary>
-    public static TheoryData<int, double, bool> NearTouches()
-    {
-        if (Environment.GetEnvironmentVariable("KERF_THREAD_SWEEP") != "1")
-        {
-            return new()
-            {
-                { 2, -1e-6, false }, { 2, -5e-7, false }, { 2, 1e-6, true },
-                { 0, 1e-6, false }, { 0, -2e-6, true },
-                { 1, -2e-6, true },
-                { 3, -1e-6, false },
-            };
-        }
-
-        var data = new TheoryData<int, double, bool>();
-        for (int which = 0; which < 4; which++)
-        {
-            foreach (double shift in new[] { 3e-7, -3e-7, 5e-7, -5e-7, 1e-6, -1e-6, 1.5e-6, -1.5e-6, 2e-6, -2e-6, 3e-6, -3e-6, 5e-6, -5e-6 })
-            {
-                foreach (bool screwAlone in new[] { false, true })
-                {
-                    data.Add(which, shift, screwAlone);
-                }
-            }
-        }
-
-        return data;
-    }
-
-    // Before decision 2944 these gave, on Kerf's integration and on the branch of decision 2943 alike, valid results of the
-    // wrong volume with no diagnostic: the blank whole, or with only the core cut, the screw's faces kept as a shell of their
-    // own. Each is now right, or fails with a code; never a success that's wrong
-    [Theory]
-    [MemberData(nameof(NearTouches))]
-    public void A_sleeve_whose_corner_is_near_the_blanks_top_is_cut_right_or_fails_with_a_code(int which, double shift, bool screwAlone) =>
-        Assert.Null(NearTouch(which, shift, screwAlone));
-
-    // What's wrong with a near touch's cut: null if it's right or fails with a code
-    private static string? NearTouch(int which, double shift, bool screwAlone)
-    {
-        ThreadSleeve sleeve = which switch
-        {
-            0 => new(5, 0.8, 0, 10, Through: true, LeftHanded: false),
-            1 => new(5, 0.8, 0, 10, Through: true, LeftHanded: true),
-            2 => new(6, 1, 0, 6, Through: false, LeftHanded: true),
-            _ => new(10, 1.5, 0, 12.75, Through: true, LeftHanded: false),
-        };
-        sleeve = sleeve with { Shift = shift };
-        List<Shape> tools = sleeve.Tools();
-        double expected = sleeve.BlankVolume - (screwAlone ? sleeve.ScrewRemoved() : sleeve.Removed());
-        return RightOrLoud(sleeve.Blank().Subtract(screwAlone ? tools.Take(1) : tools), expected, sleeve.BlankVolume,
-                           $"{sleeve}{(screwAlone ? ", the screw alone" : "")}");
-    }
-
-    /// <summary>
-    /// Request 44's own box, and the M5 through 10 mm box the review used beside it, with the screw, its core and the cone
-    /// moved a hair along the axis (the review of kernel decision 2944).
-    /// </summary>
-    public static TheoryData<int, double> BoxesMoved()
-    {
-        var data = new TheoryData<int, double>();
-        foreach (int which in new[] { 0, 1, 2 })
-        {
-            foreach (double shift in new[] { 1e-6, -1e-6, 2e-6, -2e-6, 5e-6 })
-            {
-                data.Add(which, shift);
-            }
-        }
-
-        return data;
-    }
-
-    // These cut, valid and with no diagnostic, to two solids: the right one and a column of the blank inside the screw's inner
-    // wall, 11.10 of it, which the core should have taken (3158.163 for 3147.060; with the cone, 3156.524 for 3146.655).
-    // The column's faces are the box's top and bottom and the screw's inner wall, all the result's own and so on its
-    // boundary, and the check passed points there as agreeing though they were deep inside the core. They're now right or
-    // fail with a code
-    [Theory]
-    [MemberData(nameof(BoxesMoved))]
-    public void Request_44s_box_with_its_tools_moved_a_hair_is_cut_right_or_fails_with_a_code(int which, double shift)
-    {
-        ThreadSleeve sleeve = which switch
-        {
-            0 => new(3, 0.5, 0.2, 8, Through: true, LeftHanded: false) { InBox = true },
-            1 => new(3, 0.5, 0.2, 8, Through: true, LeftHanded: false) { InBox = true, Cone = (0.83, 2.225, 1.39, -0.89) },
-            _ => new(5, 0.8, 0, 10, Through: true, LeftHanded: false) { InBox = true },
-        };
-        sleeve = sleeve with { Shift = shift };
-        Assert.Null(RightOrLoud(sleeve.Blank().Subtract(sleeve.Tools()), sleeve.BlankVolume - sleeve.Removed(), sleeve.BlankVolume, sleeve.ToString()));
-    }
-
-    // Null if the cut is valid and of the volume expected, or fails with a code; what's wrong otherwise
-    private static string? RightOrLoud(Result<Part> made, double expected, double size, string what)
-    {
-        if (!made.TryGetValue(out Part? cut))
-        {
-            return made.Error is { } error && !string.IsNullOrEmpty(error.Code.Value) ? null : $"{what}: failed with no code";
-        }
-
-        if (!cut.IsValid)
-        {
-            return $"{what}: invalid";
-        }
-
-        return Math.Abs(cut.Volume - expected) <= 1e-6 * size ? null : $"{what}: {cut.Volume} against {expected}, with no code";
-    }
-
     // The review's three-start M10 through 12 mm, left-hand: on Kerf's integration and on decision 2943's branch it removed
     // nothing, the blank whole (1246.4 for 464.7), valid and a success. Its raw result's vertex grows to 10.9 and its builders
     // leave faces out (kernel decision 2944, occt-issues.md); it now fails with a code, and would pass here if made right. Only
@@ -314,5 +202,121 @@ public class ThreadCutTests
         Assert.True(cut.IsValid, sleeve.ToString());
         double expected = sleeve.BlankVolume - sleeve.Removed();
         Assert.True(Math.Abs(cut.Volume - expected) <= 1e-6 * sleeve.BlankVolume, $"{sleeve}: {cut.Volume} against {expected}");
+    }
+}
+
+/// <summary>The threads whose tools are a hair off touching the blank, apart from <see cref="ThreadCutTests"/> so that the two run side by side (decision 4126).</summary>
+public class ThreadNearTouchTests
+{
+    /// <summary>
+    /// The review's near touches (kernel decision 2944): the screw, its core and its bore moved along the axis by a few
+    /// tolerances, so the wall's double corner is near the blank's top instead of on it, at M5 through 10 mm (either hand), M6
+    /// blind 6 mm left-hand and M10 through 12.75 mm; each as the whole cut and as the screw alone. The seven the review
+    /// named run always; all 112 with KERF_THREAD_SWEEP=1, as they took most of the suite's time.
+    /// </summary>
+    public static TheoryData<int, double, bool> NearTouches()
+    {
+        if (Environment.GetEnvironmentVariable("KERF_THREAD_SWEEP") != "1")
+        {
+            return new()
+            {
+                { 2, -1e-6, false }, { 2, -5e-7, false }, { 2, 1e-6, true },
+                { 0, 1e-6, false }, { 0, -2e-6, true },
+                { 1, -2e-6, true },
+                { 3, -1e-6, false },
+            };
+        }
+
+        var data = new TheoryData<int, double, bool>();
+        for (int which = 0; which < 4; which++)
+        {
+            foreach (double shift in new[] { 3e-7, -3e-7, 5e-7, -5e-7, 1e-6, -1e-6, 1.5e-6, -1.5e-6, 2e-6, -2e-6, 3e-6, -3e-6, 5e-6, -5e-6 })
+            {
+                foreach (bool screwAlone in new[] { false, true })
+                {
+                    data.Add(which, shift, screwAlone);
+                }
+            }
+        }
+
+        return data;
+    }
+
+    // Before decision 2944 these gave, on Kerf's integration and on the branch of decision 2943 alike, valid results of the
+    // wrong volume with no diagnostic: the blank whole, or with only the core cut, the screw's faces kept as a shell of their
+    // own. Each is now right, or fails with a code; never a success that's wrong
+    [Theory]
+    [MemberData(nameof(NearTouches))]
+    public void A_sleeve_whose_corner_is_near_the_blanks_top_is_cut_right_or_fails_with_a_code(int which, double shift, bool screwAlone) =>
+        Assert.Null(NearTouch(which, shift, screwAlone));
+
+    // What's wrong with a near touch's cut: null if it's right or fails with a code
+    private static string? NearTouch(int which, double shift, bool screwAlone)
+    {
+        ThreadSleeve sleeve = which switch
+        {
+            0 => new(5, 0.8, 0, 10, Through: true, LeftHanded: false),
+            1 => new(5, 0.8, 0, 10, Through: true, LeftHanded: true),
+            2 => new(6, 1, 0, 6, Through: false, LeftHanded: true),
+            _ => new(10, 1.5, 0, 12.75, Through: true, LeftHanded: false),
+        };
+        sleeve = sleeve with { Shift = shift };
+        List<Shape> tools = sleeve.Tools();
+        double expected = sleeve.BlankVolume - (screwAlone ? sleeve.ScrewRemoved() : sleeve.Removed());
+        return RightOrLoud(sleeve.Blank().Subtract(screwAlone ? tools.Take(1) : tools), expected, sleeve.BlankVolume,
+                           $"{sleeve}{(screwAlone ? ", the screw alone" : "")}");
+    }
+
+    /// <summary>
+    /// Request 44's own box, and the M5 through 10 mm box the review used beside it, with the screw, its core and the cone
+    /// moved a hair along the axis (the review of kernel decision 2944).
+    /// </summary>
+    public static TheoryData<int, double> BoxesMoved()
+    {
+        var data = new TheoryData<int, double>();
+        foreach (int which in new[] { 0, 1, 2 })
+        {
+            foreach (double shift in new[] { 1e-6, -1e-6, 2e-6, -2e-6, 5e-6 })
+            {
+                data.Add(which, shift);
+            }
+        }
+
+        return data;
+    }
+
+    // These cut, valid and with no diagnostic, to two solids: the right one and a column of the blank inside the screw's inner
+    // wall, 11.10 of it, which the core should have taken (3158.163 for 3147.060; with the cone, 3156.524 for 3146.655).
+    // The column's faces are the box's top and bottom and the screw's inner wall, all the result's own and so on its
+    // boundary, and the check passed points there as agreeing though they were deep inside the core. They're now right or
+    // fail with a code
+    [Theory]
+    [MemberData(nameof(BoxesMoved))]
+    public void Request_44s_box_with_its_tools_moved_a_hair_is_cut_right_or_fails_with_a_code(int which, double shift)
+    {
+        ThreadSleeve sleeve = which switch
+        {
+            0 => new(3, 0.5, 0.2, 8, Through: true, LeftHanded: false) { InBox = true },
+            1 => new(3, 0.5, 0.2, 8, Through: true, LeftHanded: false) { InBox = true, Cone = (0.83, 2.225, 1.39, -0.89) },
+            _ => new(5, 0.8, 0, 10, Through: true, LeftHanded: false) { InBox = true },
+        };
+        sleeve = sleeve with { Shift = shift };
+        Assert.Null(RightOrLoud(sleeve.Blank().Subtract(sleeve.Tools()), sleeve.BlankVolume - sleeve.Removed(), sleeve.BlankVolume, sleeve.ToString()));
+    }
+
+    // Null if the cut is valid and of the volume expected, or fails with a code; what's wrong otherwise
+    private static string? RightOrLoud(Result<Part> made, double expected, double size, string what)
+    {
+        if (!made.TryGetValue(out Part? cut))
+        {
+            return made.Error is { } error && !string.IsNullOrEmpty(error.Code.Value) ? null : $"{what}: failed with no code";
+        }
+
+        if (!cut.IsValid)
+        {
+            return $"{what}: invalid";
+        }
+
+        return Math.Abs(cut.Volume - expected) <= 1e-6 * size ? null : $"{what}: {cut.Volume} against {expected}, with no code";
     }
 }

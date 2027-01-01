@@ -115,7 +115,7 @@ public class Circle : BaseSketchObject
     /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="radius"/> isn't above 0 and finite.</exception>
     public Circle(double radius, Angle? sweepAngle = null, Alignment? align = null)
-        : base(() => Checked(radius) ?? Failures.Building(() => "circle", () => BuildShape(radius, (sweepAngle?.Degrees ?? 360.0))), Angle.FromDegrees(0), align ?? Centered)
+        : base(() => Built(radius, sweepAngle).Plainly("a whole circle", sweepAngle is null, radius), Angle.FromDegrees(0), align ?? Centered)
     {
         (Radius, SweepAngle, Align) = (radius, sweepAngle ?? Angle.FromDegrees(360.0), TwoAxes(align ?? Centered));
     }
@@ -125,6 +125,12 @@ public class Circle : BaseSketchObject
     private static Face? Checked(double radius) =>
         radius > 0 && double.IsFinite(radius) ? null
             : throw new LayerArgumentOutOfRangeException(nameof(radius), radius, $"A circle's radius must be above 0 and finite; it was {radius}.");
+
+    private static Face Built(double radius, Angle? sweepAngle)
+    {
+        var sweep = sweepAngle is { } given ? SweptAngle.Degrees(given, nameof(sweepAngle), "A circle's sector") : 360.0;
+        return Checked(radius) ?? Failures.Building(() => "circle", () => BuildShape(radius, sweep));
+    }
 
     private static Face BuildShape(double radius, double arcSize) =>
         arcSize == 360.0 ? FaceExtensions.MakeFromWires(ShapeBuilders.CircleWire(radius), null, null) : RevolvedFace(ShapeBuilders.LineEdge(new Point3D(radius, 0, 0), new Point3D(0, 0, 0)), Angle.FromDegrees(arcSize), Axis3D.ZAxis);
@@ -166,7 +172,7 @@ public class Ellipse : BaseSketchObject
 
     /// <summary>An ellipse, rotated by <paramref name="rotation"/>.</summary>
     public Ellipse(double xRadius, double yRadius, Angle rotation = default, Alignment? align = null)
-        : base(() => Failures.Building(() => "ellipse", () => FaceExtensions.MakeFromWires(EllipseWire(xRadius, yRadius), null, null)), rotation, align ?? Centered)
+        : base(() => Failures.Building(() => "ellipse", () => FaceExtensions.MakeFromWires(EllipseWire(xRadius, yRadius), null, null)).Plainly("an ellipse", xRadius, yRadius), rotation, align ?? Centered)
     {
         (XRadius, YRadius, Align) = (xRadius, yRadius, TwoAxes(align ?? Centered));
     }
@@ -215,7 +221,9 @@ public class Polygon : BaseSketchObject
     public Polygon(params Point3D[] points) : this((IEnumerable<Point3D>)points) { }
 
     private Polygon(List<Point3D> pts, Angle rotation, Alignment? align)
-        : base(() => Failures.Building(() => "polygon", () => FaceExtensions.MakeFromWires(ShapeBuilders.PolygonWire(pts), null, null)), rotation,
+        : base(() => Failures.Building(() => "polygon", () => Reasons.Said(ModelingDiagnostics.ConstructionFailed,
+                   // Three points or fewer can make a face of no width that the kernel takes; more are looked into once it fails
+                   () => pts.Count <= 3 && Reasons.NoPolygon(pts) is { } why ? throw new LayerArgumentException(why) : FaceExtensions.MakeFromWires(ShapeBuilders.PolygonWire(pts), null, null), () => Reasons.NoPolygon(pts))), rotation,
                align ?? new Alignment(Kerf.Modeling.Align.None, Kerf.Modeling.Align.None))
     {
         (_points, Align) = (pts, TwoAxes(align ?? new Alignment(Kerf.Modeling.Align.None, Kerf.Modeling.Align.None)));
@@ -248,7 +256,7 @@ public class Rectangle : BaseSketchObject
 
     /// <summary>A rectangle, rotated by <paramref name="rotation"/>.</summary>
     public Rectangle(double width, double height, Angle rotation = default, Alignment? align = null)
-        : base(() => Failures.Building(() => "rectangle", () => BuildShape(width, height)), rotation, align ?? Centered)
+        : base(() => Failures.Building(() => "rectangle", () => BuildShape(width, height)).Plainly("a rectangle", width, height), rotation, align ?? Centered)
     {
         (Width, Height, Align) = (width, height, TwoAxes(align ?? Centered));
     }
@@ -284,10 +292,13 @@ public class RectangleRounded : BaseSketchObject
     public static Result<RectangleRounded> Make(double width, double height, double radius, Angle rotation = default, Alignment? align = null) =>
         Failures.Try(() => new RectangleRounded(width, height, radius, rotation, align));
 
-    /// <summary>A rounded rectangle; a radius of 0 gives a plain rectangle.</summary>
+    /// <summary>
+    /// A rounded rectangle; a radius of 0 gives a plain rectangle, and one of half the smaller side round ends (of a square,
+    /// a circle).
+    /// </summary>
     /// <exception cref="ArgumentException">The radius is negative.</exception>
     /// <exception cref="ModelingException">
-    /// <see cref="ModelingDiagnostics.NoSolution"/>: the width or height is no more than twice the radius; or the rectangle
+    /// <see cref="ModelingDiagnostics.NoSolution"/>: the width or height is less than twice the radius; or the rectangle
     /// couldn't be made (<see cref="Make"/> gives the same as a result).
     /// </exception>
     public RectangleRounded(double width, double height, double radius, Angle rotation = default, Alignment? align = null)
@@ -302,12 +313,31 @@ public class RectangleRounded : BaseSketchObject
             throw new LayerArgumentException($"The radius must not be negative, not {Formatting.Number(radius)}.", nameof(radius));
         return Failures.Building(() => "rounded rectangle", () =>
         {
-            if (width <= 2 * radius || height <= 2 * radius)
-                throw Failures.Expected(ModelingDiagnostics.NoSolution, "width and height must be > 2*radius");
             var face = ShapeBuilders.RectangleFace(width, height);
+            // Half the smaller side, to rounding, is the limit and makes a slot, or of a square a circle (decision 3758)
+            var most = Math.Min(width, height) / 2;
+            if (!(radius <= most + Tolerances.Linear / 2))
+                throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                    $"A rectangle {Formatting.Number(width)} by {Formatting.Number(height)} can't have corners of radius {Formatting.Number(radius)}: give at most {Formatting.Number(most)}, half its smaller side.");
+            if (radius > 0 && radius >= most - Tolerances.Linear / 2)
+                return RoundEnded(width, height);
             // A radius of 0 is the rectangle, which the 2D fillet refuses (decision 1999)
             return radius == 0 ? face : face.Fillet2DOrThrow(radius, face.Vertices());
         });
+    }
+
+    // Rounded by half its smaller side: a circle, or two lines with half circles between
+    private static Face RoundEnded(double width, double height)
+    {
+        var r = Math.Min(width, height) / 2;
+        if (Math.Abs(width - height) <= Tolerances.Linear)
+            return FaceExtensions.MakeFromWires(ShapeBuilders.CircleWire(r), null, null);
+        // Made along X, anticlockwise from the lower left; a taller one is turned a quarter
+        var half = Math.Max(width, height) / 2 - r;
+        Point3D P(double x, double y) => width > height ? new Point3D(x, y, 0) : new Point3D(-y, x, 0);
+        return FaceExtensions.MakeFromWires(WireExtensions.MakeWireOrEmpty([
+            ShapeBuilders.LineEdge(P(-half, -r), P(half, -r)), ShapeBuilders.ThreePointArcEdge(P(half, -r), P(half + r, 0), P(half, r)),
+            ShapeBuilders.LineEdge(P(half, r), P(-half, r)), ShapeBuilders.ThreePointArcEdge(P(-half, r), P(-half - r, 0), P(-half, -r))]), null, null);
     }
 
     /// <summary>The size along X.</summary>
@@ -360,6 +390,7 @@ public class RegularPolygon : BaseSketchObject
 
     private static Face Build(double radius, int sideCount, bool majorRadius, double rotation, Alignment align)
     {
+        Checks.Size(radius, "A regular polygon's radius");
         var rad = majorRadius ? radius : radius / Math.Cos(Math.PI / sideCount);
         var pts = Enumerable.Range(0, sideCount + 1)
             .Select(i => new Point3D(rad * Math.Cos(i * 2 * Math.PI / sideCount + rotation * Constants.DegToRad),
@@ -383,6 +414,16 @@ public class RegularPolygon : BaseSketchObject
     public Alignment Align { get; }
 }
 
+internal static class Slots
+{
+    /// <summary>Refuses a slot of no width across (its <c>height</c>), before anything is built.</summary>
+    internal static void Width(double height)
+    {
+        if (!(height > 0) || !double.IsFinite(height))
+            throw new LayerArgumentOutOfRangeException(nameof(height), height, $"A slot needs a width: its height, the size across it, must be above 0 and finite; it was {Formatting.Number(height)}.");
+    }
+}
+
 /// <summary>A slot along a centre line (any edge or wire: an arc, a line, a spline, …) of a height (its width across).</summary>
 public class SlotCurve : BaseSketchObject
 {
@@ -396,14 +437,38 @@ public class SlotCurve : BaseSketchObject
     public static Result<SlotCurve> Make(IShape1D curve, double height, Angle rotation = default) =>
         Failures.Try(() => new SlotCurve(curve, height, rotation));
 
-    /// <summary>A slot round a curve.</summary>
+    /// <summary>
+    /// A slot round a curve: all within half of <paramref name="height"/> of it. Round a closed curve it is a ring, with the
+    /// middle left open where the slot is too narrow to reach across it.
+    /// </summary>
     public SlotCurve(IShape1D curve, double height, Angle rotation = default)
-        : base(() => Failures.Building(() => "slot", () => FaceExtensions.MakeFromWires((Wire)TopoUtil.AsWire(curve).Offset2D(height / 2).AsShape(), null, null)), rotation, null)
+        : base(() => { Slots.Width(height); return Failures.Building(() => "slot", () => BuildShape(curve, height)); }, rotation, null)
     {
         (_curve, Height) = (curve, height);
     }
 
     private readonly IShape1D _curve;
+
+    private static Face BuildShape(IShape1D curve, double height)
+    {
+        var line = TopoUtil.AsWire(curve);
+        var outer = TopoUtil.AsWire(line.Offset2D(height / 2));
+        return FaceExtensions.MakeFromWires(outer, line.IsClosed ? Middle(line, height) : null, null);
+    }
+
+    // What a slot round a closed curve leaves open in the middle (decision 3755): the curve offset inwards, in several
+    // pieces where the slot meets itself across a waist, and none where it reaches all the way across
+    private static List<Wire> Middle(Wire line, double height)
+    {
+        try
+        {
+            return [TopoUtil.AsWire(line.Offset2D(-height / 2))];
+        }
+        catch (Exception e) when (OneD.PiecesOf(e) is not null)
+        {
+            return OneD.PiecesOf(e)!;
+        }
+    }
 
     /// <summary>The centre line, where it is: moved with the slot by its turn and every move, locate and mirror since
     /// (decision 3120).</summary>
@@ -432,7 +497,7 @@ public class SlotCenterPoint : BaseSketchObject
     /// (<see cref="Make"/> gives the same as a result).
     /// </exception>
     public SlotCenterPoint(Point3D center, Point3D point, double height, Angle rotation = default)
-        : base(() => Failures.Building(() => "slot", () => BuildShape(center, point, height)), rotation, null)
+        : base(() => { Slots.Width(height); return Failures.Building(() => "slot", () => BuildShape(center, point, height)); }, rotation, null)
     {
         (_slotCenter, _point, Height) = (center, point, height);
     }
@@ -442,9 +507,9 @@ public class SlotCenterPoint : BaseSketchObject
     private static Face BuildShape(Point3D center, Point3D point, double height)
     {
         var halfLine = point - center;
-        if (halfLine.Magnitude <= 0)
+        if (!(halfLine.Magnitude > Constants.Tolerance))
             throw Failures.Expected(ModelingDiagnostics.NoSolution,
-                $"Distance between center and point must be greater than 0 Got: distance = {Formatting.Number(halfLine.Magnitude)} (computed)");
+                $"The slot's center and the center of its end arc are {Formatting.Number(halfLine.Magnitude)} apart, too short to make its straight sides: more than {Formatting.Number(Constants.Tolerance)} is needed (a Circle is a slot of no length).");
         var wires = OneD.EdgesToWires(((IEnumerable<Edge>)[ShapeBuilders.LineEdge(point, center), ShapeBuilders.LineEdge(center, center - halfLine)]).Select(e => (IShape1D)e).SelectMany(w => w.Edges()), 1e-9);
         return FaceExtensions.MakeFromWires((Wire)wires[0].Offset2D(height / 2), null, null);
     }
@@ -483,8 +548,9 @@ public class SlotCenterToCenter : BaseSketchObject
 
     private static Face BuildShape(double separation, double height)
     {
-        if (separation < 0)
+        if (!(separation >= 0))
             throw new LayerArgumentException($"The centre separation must be positive, not {Formatting.Number(separation)}.");
+        Slots.Width(height);
         return Failures.Building(() => "slot", () => Build(separation, height));
     }
 
@@ -527,19 +593,23 @@ public class SlotOverall : BaseSketchObject
     /// (<see cref="Make"/> gives the same as a result).
     /// </exception>
     public SlotOverall(double width, double height, Angle rotation = default, Alignment? align = null)
-        : base(() => Failures.Building(() => "slot", () => BuildShape(width, height)), rotation, align ?? Centered)
+        : base(() => { Slots.Width(height); return Failures.Building(() => "slot", () => BuildShape(width, height)); }, rotation, align ?? Centered)
     {
         (Width, Height) = (width, height);
     }
 
     private static Face BuildShape(double width, double height)
     {
-        if (width < height)
+        // As wide as it is high, to rounding, it is a circle
+        if (Math.Abs(width - height) <= Math.Min(Checks.Hair * height, 2 * Constants.Tolerance))
+            return new Circle(width / 2).SingleFace();
+        if (!(width >= height))
             throw Failures.Expected(ModelingDiagnostics.NoSolution, $"Slot requires that width > height. Got: width={Formatting.Number(width)}, height={Formatting.Number(height)}");
-        if (width > height)
-            return FaceExtensions.MakeFromWires((Wire)WireExtensions.MakeWireOrEmpty([ShapeBuilders.LineEdge(new Point3D(-width / 2 + height / 2, 0, 0), new Point3D(0, 0, 0)),
-                                            ShapeBuilders.LineEdge(new Point3D(0, 0, 0), new Point3D(width / 2 - height / 2, 0, 0))]).Offset2D(height / 2), null, null);
-        return new Circle(width / 2).SingleFace();
+        if ((width - height) / 2 <= Constants.Tolerance)
+            throw Failures.Expected(ModelingDiagnostics.ConstructionFailed,
+                $"A slot {Formatting.Number(width)} by {Formatting.Number(height)} is too short to make its straight sides, {Formatting.Number(width - height)} long: more than {Formatting.Number(2 * Constants.Tolerance)}, or a width equal to the height for a circle.");
+        return FaceExtensions.MakeFromWires((Wire)WireExtensions.MakeWireOrEmpty([ShapeBuilders.LineEdge(new Point3D(-width / 2 + height / 2, 0, 0), new Point3D(0, 0, 0)),
+                                        ShapeBuilders.LineEdge(new Point3D(0, 0, 0), new Point3D(width / 2 - height / 2, 0, 0))]).Offset2D(height / 2), null, null);
     }
 
     /// <summary>The overall width.</summary>
@@ -566,8 +636,16 @@ public class Superellipse : BaseSketchObject
                                             Alignment? align = null) =>
         Failures.Try(() => new Superellipse(width, height, exponent, pointCount, rotation, align));
 
-    /// <summary>A superellipse; above order 2 each quadrant is a spline through <paramref name="pointCount"/> points.</summary>
-    /// <exception cref="ArgumentException">The order isn't positive.</exception>
+    /// <summary>
+    /// A superellipse: a rhombus of order 1, an ellipse of order 2, nearer a rectangle the higher the order. Of any other
+    /// order each quadrant is a spline through <paramref name="pointCount"/> points of it, or through as many more as keep
+    /// it near.
+    /// </summary>
+    /// <remarks>
+    /// The spline through the points asked for is kept while it strays no more than 1% of its half sides; past that (order 5
+    /// or so, with the usual 16 points) points are added where it strays, until it is within 0.001%.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The order isn't positive and finite, or there are fewer than 2 points.</exception>
     public Superellipse(double width, double height, double exponent = 4, int pointCount = 16, Angle rotation = default, Alignment? align = null)
         : base(() => BuildShape(width, height, exponent, pointCount), rotation, align ?? Centered)
     {
@@ -576,13 +654,17 @@ public class Superellipse : BaseSketchObject
 
     private static Face BuildShape(double width, double height, double order, int pointCount)
     {
-        if (order <= 0)
-            throw new LayerArgumentException("Order must be greater than zero.");
+        if (!(order > 0) || !double.IsFinite(order))
+            throw new LayerArgumentException($"A superellipse's exponent (its order) must be above 0 and finite; it was {Formatting.Number(order)}.");
+        if (pointCount < 2)
+            throw new LayerArgumentOutOfRangeException(nameof(pointCount), pointCount, $"A superellipse's quadrant needs at least 2 points, its ends; it was given {pointCount}.");
         return Failures.Building(() => "superellipse", () => Build(width, height, order, pointCount));
     }
 
     private static Face Build(double width, double height, double order, int pointCount)
     {
+        Checks.Size(width, "A superellipse's width");
+        Checks.Size(height, "A superellipse's height");
         Edge topRight;
         if (order == 1)
             topRight = ShapeBuilders.LineEdge(new Point3D(width / 2, 0, 0), new Point3D(0, height / 2, 0));
@@ -600,10 +682,85 @@ public class Superellipse : BaseSketchObject
                 points.Add(new Point3D(x, y, 0));
             }
             points.Add(new Point3D(0.0, height / 2, 0));
-            topRight = ShapeBuilders.SplineEdge(points);
+            var spline = ShapeBuilders.SplineCurve(points);
+            topRight = Strays(spline, width / 2, height / 2, order, Kept, out _) <= Kept
+                ? EdgeExtensions.FromCurve(spline)
+                : Refined(width / 2, height / 2, order, pointCount);
         }
         var topLeft = topRight.Mirrored(Frame3D.YZ).Reversed();
         return FaceExtensions.MakeFromWires(WireExtensions.MakeWireOrEmpty([topRight, topLeft, topLeft.Mirrored(Frame3D.XZ).Reversed(), topRight.Mirrored(Frame3D.XZ).Reversed()]), null, null);
+    }
+
+    // How far a quadrant's spline may stray, as a part of the half sides: as asked for, and with points added
+    private const double Kept = 1e-2, Wanted = 1e-5;
+
+    // The quadrant through more points than asked for (decision 3757). They were spread by the ellipse's angle, which leaves
+    // a high order few at its corner: at order 100 the spline cut it off, 7.4 out on 20 x 10. They go in where it strays,
+    // halving the angle from the middle between two, and its ends lie along the sides, as the curve's do. It is made of half
+    // sides 1 and stretched, which a B-spline's poles take exactly: fitted 100 x 1 it ran back along its long side
+    private static Edge Refined(double a, double b, double order, int pointCount)
+    {
+        pointCount = Math.Max(pointCount, 3);
+        var angles = Enumerable.Range(0, pointCount).Select(i => i * Math.PI / 2 / (pointCount - 1)).ToList();
+        Point3D At(double angle)
+        {
+            var k = On(Math.Cos(angle), Math.Sin(angle), order);
+            return new Point3D(angle >= Math.PI / 2 ? 0 : k * Math.Cos(angle), angle <= 0 ? 0 : k * Math.Sin(angle), 0);
+        }
+        // Below order 1 the sides are hollow, and meet the axes along them
+        Vector3D?[] ends = order > 1 ? [new Vector3D(0, 1, 0), new Vector3D(-1, 0, 0)] : [new Vector3D(-1, 0, 0), new Vector3D(0, 1, 0)];
+        while (true)
+        {
+            var points = angles.ConvertAll(At);
+            var spline = ShapeBuilders.SplineCurve(points, ends);
+            var strays = Strays(spline, 1, 1, order, Wanted, out var astray);
+            // Each knot is one of the points
+            var split = astray.Where(i => i < points.Count - 1 && points[i].DistanceTo(points[i + 1]) > 5e-6).ToHashSet();
+            if (split.Count == 0 || angles.Count > 5000)
+                return strays <= Kept
+                    ? EdgeExtensions.FromCurve(new BSplineCurve3D([.. spline.ControlPoints.Select(p => new Point3D(a * p.X, b * p.Y, 0))],
+                                                                  [.. spline.Knots], [.. spline.Multiplicities], spline.Degree))
+                    : throw Failures.Expected(ModelingDiagnostics.SplineFailed,
+                        $"A superellipse of order {Formatting.Number(order)}, {Formatting.Number(2 * a)} by {Formatting.Number(2 * b)}, can't be followed by a spline: the nearest strays by {Formatting.Number(strays * 100)}% of its half sides. Give an order nearer 2, or a RectangleRounded.");
+            var more = new List<double>(angles.Count + split.Count);
+            for (int i = 0; i < angles.Count; i++)
+            {
+                more.Add(angles[i]);
+                if (split.Contains(i))
+                    more.Add((angles[i] + angles[i + 1]) / 2);
+            }
+            angles = more;
+        }
+    }
+
+    // How far (x, y), of the curve of half sides 1, is to be stretched from the middle to lie on it: (xⁿ + yⁿ) to the -1/n,
+    // the larger taken out so that a high power doesn't come to nothing
+    private static double On(double x, double y, double order)
+    {
+        var (large, less) = (Math.Max(Math.Abs(x), Math.Abs(y)), Math.Min(Math.Abs(x), Math.Abs(y)));
+        return 1 / (large * Math.Pow(1 + Math.Pow(less / large, order), 1 / order));
+    }
+
+    // The furthest a quadrant's spline lies from the curve, and the spans between its knots in which that is past the limit:
+    // measured with the half sides 1, from the middle, as is how far it runs back, for x only falls along it and y only rises
+    private static double Strays(BSplineCurve3D spline, double a, double b, double order, double limit, out HashSet<int> astray)
+    {
+        astray = [];
+        double most = 0, lastX = 1, lastY = 0;
+        const int steps = 8;
+        var knots = spline.Knots;
+        for (int k = 0; k < knots.Count - 1; k++)
+            for (int i = 1; i <= steps; i++)
+            {
+                var p = spline.Evaluate(knots[k] + (knots[k + 1] - knots[k]) * i / steps);
+                var (x, y) = (p.X / a, p.Y / b);
+                var off = Math.Max(Math.Abs(1 - On(x, y, order)) * Math.Sqrt(x * x + y * y), Math.Max(x - lastX, lastY - y));
+                (lastX, lastY) = (Math.Min(lastX, x), Math.Max(lastY, y));
+                most = Math.Max(most, off);
+                if (off > limit)
+                    astray.Add(k);
+            }
+        return most;
     }
 
     /// <summary>The width.</summary>
@@ -655,6 +812,11 @@ public class Trapezoid : BaseSketchObject
 
     private static Face BuildShape(double width, double height, double left, double right)
     {
+        Checks.Size(width, "A trapezoid's width");
+        Checks.Size(height, "A trapezoid's height");
+        // The tangent has a period of half a turn, so an angle past that made the trapezoid of another
+        if (!(left > 0 && left < 180 && right > 0 && right < 180))
+            throw Failures.Expected(ModelingDiagnostics.NoSolution, $"A trapezoid's bottom angles, inside it, must be between 0° and 180°; they were {Formatting.Number(left)}° and {Formatting.Number(right)}°.");
         var reductionLeft = left == 90 ? 0 : height / Math.Tan(left * Constants.DegToRad);
         var reductionRight = right == 90 ? 0 : height / Math.Tan(right * Constants.DegToRad);
         double topLeft = width / 2, topRight = width / 2, botLeft = width / 2, botRight = width / 2;

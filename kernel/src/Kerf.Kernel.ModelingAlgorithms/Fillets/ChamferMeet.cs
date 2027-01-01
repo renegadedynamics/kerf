@@ -233,17 +233,18 @@ internal static partial class ChamferMeet
         {
             return null;
         }
-
         // The budget is a cancellation joined to the token in force, so that the engine's checks deep inside a step stop
         // there once it is spent, and a caller's own cancellation still stops it, as itself
         CancellationToken caller = Cancellation.Current;
         using var budget = new Budget(Limit(options));
         using var joined = CancellationTokenSource.CreateLinkedTokenSource(caller, budget.Token);
         Budget? outer = BudgetInForce.Value;
+        Action<int>? counted = EdgeEdge.Counted.Value;
         BudgetInForce.Value = budget;
+        EdgeEdge.Counted.Value = pairs => budget.Searched((pairs - 1_024L) * StepsAPair);
         try
         {
-            using (Cancellation.UseJoined(joined.Token))
+            using (Cancellation.UseJoined(joined.Token, TrialInForce.Value is { } trial ? work => trial.Took(work, budget) : null))
             {
                 EngineOutcome? built = Attempts(shape, chamfer, specs, referenceFaces, share, ref unproved, options.Tolerance);
                 if (built is not null)
@@ -260,6 +261,7 @@ internal static partial class ChamferMeet
         }
         finally
         {
+            EdgeEdge.Counted.Value = counted;
             BudgetInForce.Value = outer;
             s_budgetTrace?.Invoke(budget);
         }
@@ -270,12 +272,52 @@ internal static partial class ChamferMeet
     /// stripe, a corner, a face of the fuse, a line of the volume's integral) and each of the fuse's progress reports is
     /// one. Counted, not timed, so a chamfer builds or is refused alike on every machine, however busy. The suites' 120
     /// constructions take at most 6,027 (about 10 s), so this is some sixteen times that. It bounds the construction's own
-    /// loops; one engine call inside a step (a fuse, ChFi3d's stripes) isn't divided by it, and only a cancellation stops it.
+    /// loops; one engine call inside a step (a fuse, ChFi3d's stripes) isn't divided by it, and only a cancellation stops it, but
+    /// for the fuse's search for where two edges meet (<see cref="StepsAPair"/>).
     /// </summary>
     internal const long MostSteps = 100_000;
 
+    // The steps that a pair of pieces of two edges is worth, past the first 1,024 the fuse looks at of those edges (decision 3830): two edges
+    // side by side at their tolerance were cut into pieces for minutes in one step. One search worth more than the whole limit, at 7,424 pairs,
+    // spends the budget; the most met in 519 chamfers that were built and in the suites' chamfers is 2,148. The searches aren't added up, as a
+    // part with the same corner many times has each of its searches as many times
+    internal const int StepsAPair = 16;
+
     // The steps a construction under these options may take: the budget times the options' scale
     internal static long Limit(ChamferOptions options) => (long)Math.Min(long.MaxValue / 2.0, Math.Ceiling(MostSteps * options.WorkLimitScale));
+
+    /// <summary>
+    /// A trial of the most that fits (<see cref="FilletOperations"/>): what every construction of Kerf's own in it may take together. The steps don't say what one fuse takes, and
+    /// an edge that lies along a face can keep it for minutes. So the work inside it is counted: one for each check for a cancellation, which the engine's long loops make, and
+    /// twenty for each start point of a curve against a surface. Every check comes from what is worked on, none from the time, so the total is the same
+    /// on any machine and any number of threads.
+    /// </summary>
+    internal sealed class Trial
+    {
+        private long _work;
+
+        /// <summary>Work done, on any thread; past <see cref="MostTrialWork"/> the construction's budget is spent.</summary>
+        public void Took(int work, Budget budget)
+        {
+            TrialWorkForTests.Value?.Invoke(work);
+            if (Interlocked.Add(ref _work, work) > MostTrialWork)
+            {
+                budget.Spend();
+            }
+        }
+    }
+
+    // It keeps every size told on the parts tried, as they were made: the dearest, a basin with lofted walls chamfered all round its rim, takes 294,700 (see Trial). Trays with thin
+    // walls need 2, plates with one to four holes beside the edge 49,000 to 136,000. Trays whose fuse goes on for minutes take over a million at once, for their start points, and
+    // theirs is said as a bound. The count depends on how the part is turned and on the order of its edges: that basin takes 197,000 to 427,000 over eight turns. So the same size of
+    // a costly part can be told as the most or as a bound, both true. A check added to one of the engine's loops adds to these: a test fails before the basin's size turns into a bound
+    internal const long MostTrialWork = 370_000;
+
+    /// <summary>For tests: called with the work counted in a trial started from this flow, on the thread that does it.</summary>
+    internal static readonly AsyncLocal<Action<int>?> TrialWorkForTests = new();
+
+    /// <summary>The trial this flow is in; null outside one.</summary>
+    internal static readonly AsyncLocal<Trial?> TrialInForce = new();
 
     // The budget of the construction running on this flow, which its looks count (Look)
     private static readonly AsyncLocal<Budget?> BudgetInForce = new();
@@ -357,19 +399,44 @@ internal static partial class ChamferMeet
 
         public CancellationToken Token => _source.Token;
 
-        /// <summary>Whether it was spent: more steps taken than its limit.</summary>
+        /// <summary>Whether it was spent: more steps taken than its limit, or one search worth more.</summary>
         public bool Spent => _source.IsCancellationRequested;
 
         /// <summary>One more step; past the limit, the token is cancelled.</summary>
         public void Step()
         {
-            if (Interlocked.Increment(ref _steps) > limit && !_source.IsCancellationRequested)
+            if (Interlocked.Increment(ref _steps) > limit)
+            {
+                Spend();
+            }
+        }
+
+        /// <summary>Spent, whatever its steps.</summary>
+        public void Spend()
+        {
+            if (!_source.IsCancellationRequested)
             {
                 _source.Cancel();
             }
         }
 
         public void Dispose() => _source.Dispose();
+
+        // What the search for where two edges meet that spent it was worth by then, in steps
+        private long _search;
+
+        /// <summary>The steps taken, or what one search was worth where that spent it.</summary>
+        public long Reported => Math.Max(Steps, Interlocked.Read(ref _search));
+
+        /// <summary>One search for where two edges meet is worth <paramref name="steps"/> so far; more than the limit spends it.</summary>
+        public void Searched(long steps)
+        {
+            if (steps > limit)
+            {
+                Interlocked.CompareExchange(ref _search, steps, 0);
+                Spend();
+            }
+        }
     }
 
     // The progress given to a step that reports as it goes (the fuse): each report is a step of the budget, so the step's
@@ -449,6 +516,7 @@ internal static partial class ChamferMeet
         ChBuilder builder = nearer.InternalBuilder();
         builder._guideTolerance = guide;
         builder._guidePerLength = perLength;
+        builder._stopsAtWalls = chamfer.InternalBuilder()._stopsAtWalls;
         for (int i = 0; i < specs.Length; i++)
         {
             EdgeChamfer spec = specs[i];
@@ -962,8 +1030,27 @@ internal static partial class ChamferMeet
                     history.AddGenerated(edge, kept[piece]);
                 }
             }
+            foreach (Edge edge in band.Edges)
+            {
+                history.Remove(edge);
+            }
         }
-        history.Merge(unified);
+        // Each other edge and vertex to its pieces on the faces kept, where the fuse knows them; what it doesn't is left unsaid
+        // (decision 3894)
+        var present = new HashSet<Shape>(ShapeHasher.Instance);
+        Exploration.MapShapes(shell, present);
+        foreach (Shape s in shape.AllEdges().Select(static e => (Shape)e).Concat(shape.AllVertices().Select(static v => (Shape)v)))
+        {
+            if (present.Contains(s) || history.IsRemoved(s))
+            {
+                continue;
+            }
+            foreach (Shape piece in Images(made, Fused(s)).Where(p => !p.IsSame(s) && present.Contains(p)))
+            {
+                history.AddModified(s, piece);
+            }
+        }
+        history.Merge(unified, keepsMakers: true);
         return new EngineOutcome(true, () => built, history);
     }
 

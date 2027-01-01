@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using System.Runtime.InteropServices;
 using Kerf.Engine.Classification;
 using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Meshing;
@@ -423,6 +424,10 @@ internal static partial class PairNearest
     // parameters made of it isn't kept: the search over both leaves such a pair unsettled, at its distance
     private static bool IsSideUndecided(Element a, Element b) => a.IsSideUndecided || b.IsSideUndecided;
 
+    /// <summary>The points whose side of a trimmed face's boundary was worked out on this thread, for the tests (decision 4106).</summary>
+    [ThreadStatic]
+    internal static int s_sidesClassified;
+
     // One of the pair: an edge's curve or a face's surface over its parameters, the bounds on its derivatives, and for an
     // offset face the surface it is offset from, searched in its place (each offset point is within |d| of its basis point)
     private sealed class Element
@@ -442,7 +447,9 @@ internal static partial class PairNearest
         private FaceExplorer? _explorer;
         private bool? _natural;
         private bool _secondDerivatives = true;
-        private readonly List<(double U, double V, Containment State)> _classified = [];
+        // The points classified, or put by (Defer), their states then not worked out: the first Remembered of them
+        private readonly List<(double U, double V, Containment? State)> _classified = [];
+        private const int Remembered = 64;
 
         /// <summary>Whether a point's side of the face's boundary couldn't be told (decision 3474).</summary>
         public bool IsSideUndecided;
@@ -782,14 +789,70 @@ internal static partial class PairNearest
                 return Containment.In;
             }
 
-            foreach (var (ku, kv, known) in _classified)
+            // Nothing more to remember, and the side of a face that is its parameters' box is cheaper worked out than found
+            if (RemembersAll && IsNatural)
             {
-                if (ku == u && kv == v)
+                return Classified(u, v);
+            }
+
+            ReadOnlySpan<(double U, double V, Containment? State)> known = CollectionsMarshal.AsSpan(_classified);
+            for (int i = 0; i < known.Length; i++)
+            {
+                ref readonly var at = ref known[i];
+                if (at.U == u && at.V == v)
                 {
-                    return known;
+                    return StateAt(i);
                 }
             }
 
+            Containment state = Classified(u, v);
+            if (_classified.Count < Remembered)
+            {
+                _classified.Add((u, v, state));
+            }
+
+            return state;
+        }
+
+        // Decision 4106: puts a point by for KnownOut and Side, which read the points classified before, without working
+        // out its state, which they do only where the point is in the box they are asked about
+        public void Defer(double u, double v)
+        {
+            if (RemembersAll)
+            {
+                return;
+            }
+
+            foreach (ref readonly var at in CollectionsMarshal.AsSpan(_classified))
+            {
+                if (at.U == u && at.V == v)
+                {
+                    return;
+                }
+            }
+
+            // On a face that is its parameters' box the side is a few comparisons, fewer than asking later
+            _classified.Add((u, v, IsNatural ? Classified(u, v) : (Containment?)null));
+        }
+
+        // Whether no point classified from here on is kept for KnownOut and Side
+        public bool RemembersAll => !IsFace || _classified.Count >= Remembered;
+
+        private Containment StateAt(int i)
+        {
+            var (u, v, known) = _classified[i];
+            if (known is { } state)
+            {
+                return state;
+            }
+
+            state = Classified(u, v);
+            _classified[i] = (u, v, state);
+            return state;
+        }
+
+        private Containment Classified(double u, double v)
+        {
             Containment state;
             _natural ??= Natural();
             if (_natural.Value)
@@ -802,14 +865,10 @@ internal static partial class PairNearest
             else
             {
                 _explorer ??= FootSide.Explorer(Face);
+                s_sidesClassified++;
                 _classifier.Perform(_explorer, new Point2D(u, v), _faceTolerance);
                 state = _classifier.State();
                 IsSideUndecided |= _classifier.IsUndecided;
-            }
-
-            if (_classified.Count < 64)
-            {
-                _classified.Add((u, v, state));
             }
 
             return state;
@@ -824,9 +883,11 @@ internal static partial class PairNearest
                 return Containment.In;
             }
 
-            foreach (var (u, v, state) in _classified)
+            ReadOnlySpan<(double U, double V, Containment? State)> known = CollectionsMarshal.AsSpan(_classified);
+            for (int i = 0; i < known.Length; i++)
             {
-                if (u >= u0 && u <= u1 && v >= v0 && v <= v1 && state is Containment.In or Containment.Out)
+                ref readonly var at = ref known[i];
+                if (at.U >= u0 && at.U <= u1 && at.V >= v0 && at.V <= v1 && StateAt(i) is var state and (Containment.In or Containment.Out))
                 {
                     return state;
                 }
@@ -904,9 +965,12 @@ internal static partial class PairNearest
 
         public bool KnownOut(double u0, double u1, double v0, double v1)
         {
-            foreach (var (u, v, state) in _classified)
+            // Asked for every pair of boxes: a point known to be in or on is passed over first
+            ReadOnlySpan<(double U, double V, Containment? State)> known = CollectionsMarshal.AsSpan(_classified);
+            for (int i = 0; i < known.Length; i++)
             {
-                if (state == Containment.Out && u >= u0 && u <= u1 && v >= v0 && v <= v1)
+                ref readonly var at = ref known[i];
+                if (at.State is null or Containment.Out && at.U >= u0 && at.U <= u1 && at.V >= v0 && at.V <= v1 && StateAt(i) == Containment.Out)
                 {
                     return true;
                 }

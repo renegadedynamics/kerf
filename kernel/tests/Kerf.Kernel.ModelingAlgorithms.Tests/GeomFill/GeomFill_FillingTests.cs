@@ -662,6 +662,35 @@ public class GeomFill_FillingTests
         Assert.Contains("Distance max", aW.ToString(), StringComparison.Ordinal);
     }
 
+    // A part blended twice, with and without a feature, fills the same corners twice (decision 4056)
+    [Fact]
+    public void ConstrainedFilling_made_again_bit_for_bit_is_measured_once_while_remembered()
+    {
+        (int Work, (double, double, bool)? Strays) Fill(double theTolerance)
+        {
+            int aBefore = ConstrainedFilling.s_seededProofs + ConstrainedFilling.s_globalFeet;
+            BSplineSurface S = Patch();
+            Boundary[] B = [.. Enumerable.Range(0, 4).Select(k => FillRecordings.MakeBound(S, k, 1, theTolerance, 1e-2))];
+            ConstrainedFilling F = new(8, 10);
+            F.Init(B[2], B[0], B[3], B[1], false);
+            return (ConstrainedFilling.s_seededProofs + ConstrainedFilling.s_globalFeet - aBefore, F.Strays);
+        }
+
+        var (aWork, aStrays) = Fill(1e-4);
+        Assert.True(aWork > 0);
+        using (ConstrainedFilling.Remember())
+        {
+            Assert.Equal((aWork, aStrays), Fill(1e-4));
+            using (ConstrainedFilling.Remember())
+            {
+                Assert.Equal((0, aStrays), Fill(1e-4));
+            }
+            Assert.Equal((0, aStrays), Fill(1e-4)); // the inner scope ended nothing
+            Assert.True(Fill(2e-4).Work > 0); // another tolerance is another question
+        }
+        Assert.Equal((aWork, aStrays), Fill(1e-4));
+    }
+
     [Fact]
     public void ConstrainedFilling_three_sides_and_SetDomain()
     {

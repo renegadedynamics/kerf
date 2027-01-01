@@ -6,7 +6,6 @@ using Kerf.Engine.Meshing.Tools;
 using Kerf.Engine.Topology;
 using Kerf.Geometry;
 using Kerf.Topology;
-using EngineCommon = Kerf.Engine.Booleans.Api.Common;
 
 namespace Kerf.Fillets;
 
@@ -111,9 +110,16 @@ internal static partial class FilletLimits
                 }
                 singles.Add(single.AllSolids()[0]);
             }
-            if (Boolean(new EngineCommon(), singles[0], singles.Skip(1), out _) is not { } common || common.AllSolids().Length != 1)
+
+            // One after another: several tools in one Boolean count as what any of them holds, not what all do (decision 3942)
+            Shape common = singles[0];
+            foreach (Shape single in singles.Skip(1))
             {
-                return null;
+                if (!Kerf.Booleans.BooleanOperations.Intersect([common], [single], AsItIs).TryGetValue(out ShapeWithHistory<Shape>? both) || both.Shape.AllSolids().Length != 1)
+                {
+                    return null;
+                }
+                common = both.Shape;
             }
             double expected = Integral.Volume(common);
             return Differs(actual, expected) ? Wrong(actual, expected) : null;
@@ -136,6 +142,19 @@ internal static partial class FilletLimits
     /// of ChFi3d's where its corner of two angles is wrong; null where it isn't a convex polyhedron's, or isn't proved.</summary>
     public static EngineOutcome? ConvexChamferInstead(Shape shape, Edge[] edges, double length) =>
         Safely(() => ConvexChamfer(shape, edges, length, meeting: true));
+
+    /// <summary>The vertices that two of the edges or more share.</summary>
+    public static Vertex[] Shared(IReadOnlyList<Edge> edges) =>
+        [.. edges.SelectMany(static e => e.AllVertices().DistinctBy(static v => (Shape)v, ShapeHasher.Instance)).GroupBy(static v => (Shape)v, ShapeHasher.Instance)
+                 .Where(static g => g.Count() > 1).Select(static g => g.First())];
+
+    /// <summary>Whether the faces of these straight edges between planes meet at different angles; false where that isn't known.</summary>
+    public static bool MeetAtDifferentAngles(Shape shape, IReadOnlyList<Edge> edges)
+    {
+        var neighbours = new Neighbours(shape);
+        double[] angles = [.. edges.Select(e => ReadAngle(neighbours, e)?.Angle ?? double.NaN)];
+        return angles.Length > 1 && angles.All(double.IsFinite) && angles.Max() - angles.Min() > 1e-9;
+    }
 
     // A straight edge between two planes, as Read has it but without the faces' widths, which this doesn't ask: only the angle, and
     // each side's inward direction and tolerance

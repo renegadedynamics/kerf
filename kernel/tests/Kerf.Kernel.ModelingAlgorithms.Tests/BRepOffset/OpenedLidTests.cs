@@ -147,50 +147,67 @@ public class OpenedLidTests
         Assert.True(inWall > 10 && inVoid > 50, $"{inWall} {inVoid}");
     }
 
-    // With mitred corners the engine leaves the pad's cavity out and its opening covered whole: refused, naming the opening
+    // With mitred corners the engine leaves the pad's cavity out and its opening covered whole, which was refused; the wall is made
+    // another way (decision 3885), its volume by hand
     [Fact]
-    public void An_opening_covered_whole_is_refused()
+    public void An_opening_the_engine_covers_whole_is_opened()
     {
         Solid part = Pad();
-        Face side = At(part, 0, -3, 7.5);
-        Result<ShapeWithHistory<Shape>> made = part.AsShape().ThickSolid([side], -0.4, Mitred);
-        Assert.False(made.IsSuccess);
-        Assert.Equal(OffsetDiagnostics.Failed, made.Error!.Code);
-        Assert.Contains("came out covered whole", made.Error.Message, StringComparison.Ordinal);
-        Assert.True(made.Error.Shapes.Single().IsSame(side));
+        Shape wall = Checked(part, [At(part, 0, -3, 7.5)], -0.4, Mitred);
+        Assert.Equal(3440 - 19.2 * 15.2 * 9.2 - 7.2 * 5.6 * 5, wall.IntegrateVolumeOrThrow(), 1e-6);
+        AssertOpen(wall, new(0, -3, 7.5), new(3.5, -3, 5.1), new(-3.5, -3, 9.5));
         // Its top opens as it did
         Checked(part, [At(part, 0, 0, 10)], -0.4, Mitred);
     }
 
-    // Two pads on a plate, the second level with the first (or 1 off it), so its face's surface passes within the wall of the
-    // opening though the face is far from it. The engine leaves the first pad's cavity, or both pads' walls, out
-    [Theory]
-    [InlineData(5, 12, 12, 0.4, JoinKind.Arc)]
-    [InlineData(5, 12, 12, -0.4, JoinKind.Intersection)]
-    [InlineData(4, 13, 15, -1, JoinKind.Intersection)]
-    public void A_far_face_in_line_with_the_opening_does_not_excuse_a_shut_one(double y0, double y1, double z1, double distance, JoinKind join)
+    // Two pads on a plate, the second level with the first, so its face's surface passes within the wall of the opening though the
+    // face is far from it. Outwards the engine leaves the walls out
+    [Fact]
+    public void A_far_face_in_line_with_the_opening_does_not_excuse_a_shut_one()
     {
-        Solid part = One(Box(0, 0, 0, 30, 18, 6).Fuse(Box(3, 5, 5, 11, 12, 12)).Value.Shape.Fuse(Box(16, y0, 5, 25, y1, z1)).Value.Shape);
+        Solid part = One(Pads(5, 12, 12));
         Face side = At(part, 7, 5, 9);
-        Result<ShapeWithHistory<Shape>> made = part.AsShape().ThickSolid([side], distance, Arc with { Join = join });
+        Result<ShapeWithHistory<Shape>> made = part.AsShape().ThickSolid([side], 0.4, Arc);
         Assert.False(made.IsSuccess);
+        Assert.Equal(OffsetDiagnostics.Failed, made.Error!.Code);
         Assert.Contains("came out covered whole", made.Error!.Message, StringComparison.Ordinal);
         Assert.True(made.Error.Shapes.Single().IsSame(side));
     }
 
+    // Inwards and mitred it leaves the first pad's cavity out, and the wall is made another way (decision 3885)
+    [Theory]
+    [InlineData(5, 12, 12, 0.4)]
+    [InlineData(4, 13, 15, 1)]
+    public void A_pad_with_another_in_line_with_its_open_side_is_opened(double y0, double y1, double z1, double t)
+    {
+        Solid part = One(Pads(y0, y1, z1));
+        Shape wall = Checked(part, [At(part, 7, 5, 9)], -t, Mitred);
+        Assert.Equal(PadsWall(y0, y1, z1, t), wall.IntegrateVolumeOrThrow(), 1e-6);
+        AssertOpen(wall, new Point3D(7, 5, 9));
+    }
+
     // The same pads with a sharp fin (17 degrees) on the plate's far end, whose mitre reaches 18 but has no part in the opening
     [Fact]
-    public void A_sharp_edge_elsewhere_does_not_excuse_a_shut_opening()
+    public void A_sharp_edge_elsewhere_does_not_keep_an_opening_shut()
     {
+        const double t = 0.4;
         Wire outline = new MakePolygon(new Point3D(29, 8, 1.35), new Point3D(29, 8, 4.65), new Point3D(40, 8, 3), true).Wire();
         Shape fin = new MakeFace(outline, true).Face().Extrude(new Vector3D(0, 2, 0)).Value.Shape;
-        Solid part = One(Box(0, 0, 0, 30, 18, 6).Fuse(Box(3, 5, 5, 11, 12, 12)).Value.Shape.Fuse(Box(16, 5, 5, 25, 12, 12)).Value.Shape.Fuse(fin).Value.Shape);
-        Face side = At(part, 7, 5, 9);
-        Result<ShapeWithHistory<Shape>> made = part.AsShape().ThickSolid([side], -0.4, Mitred);
-        Assert.False(made.IsSuccess);
-        Assert.Contains("came out covered whole", made.Error!.Message, StringComparison.Ordinal);
-        Assert.True(made.Error.Shapes.Single().IsSame(side));
+        Solid part = One(Pads(5, 12, 12).Fuse(fin).Value.Shape);
+        Shape wall = Checked(part, [At(part, 7, 5, 9)], -t, Mitred);
+        // The fin is 0.3 high for each 1 from its tip, and its void starts at the plate's
+        double high = 0.3 * (10 + t) - 2 * t * Math.Sqrt(1 + 0.15 * 0.15);
+        Assert.Equal(PadsWall(5, 12, 12, t) + 30 - high * high / 0.6 * (2 - 2 * t), wall.IntegrateVolumeOrThrow(), 1e-6);
+        AssertOpen(wall, new Point3D(7, 5, 9));
     }
+
+    private static Shape Pads(double y0, double y1, double z1) =>
+        Box(0, 0, 0, 30, 18, 6).Fuse(Box(3, 5, 5, 11, 12, 12)).Value.Shape.Fuse(Box(16, y0, 5, 25, y1, z1)).Value.Shape;
+
+    // The first pad open at its near side: the plate's void, and each pad's from the plate's up
+    private static double PadsWall(double y0, double y1, double z1, double t) =>
+        30 * 18 * 6 + 8 * 7 * 6 + 9 * (y1 - y0) * (z1 - 6)
+        - (30 - 2 * t) * (18 - 2 * t) * (6 - 2 * t) - (8 - 2 * t) * (7 - t) * 6 - (9 - 2 * t) * (y1 - y0 - 2 * t) * (z1 - 6);
 
     // A plate opened at its top, 1 outwards, where the walls fill a slot 1.5 wide through it: the slot's mouth is closed by a face
     // bounded by the opening's inner loop alone, which isn't the opening
@@ -209,15 +226,15 @@ public class OpenedLidTests
     }
 
     // A pad 1 from the plate's edge, opened at the side facing it: the cavity's wall, 1 from that edge, lies in the opening's plane
-    // and touches its face, but there is no trace on it to open
+    // and touches its face, but the engine leaves no trace on it to open. It is made another way (decision 3885)
     [Fact]
-    public void A_cavity_that_only_touches_the_opening_does_not_excuse_a_shut_one()
+    public void A_pad_a_wall_from_the_plates_edge_is_opened()
     {
         Solid part = One(Box(0, 0, 0, 30, 18, 10).Fuse(Box(8, 1, 9, 18, 8, 16)).Value.Shape);
         Face side = At(part, 13, 1, 13);
-        Result<ShapeWithHistory<Shape>> made = part.AsShape().ThickSolid([side], -1, Mitred);
-        Assert.False(made.IsSuccess);
-        Assert.Contains("came out covered whole", made.Error!.Message, StringComparison.Ordinal);
+        Shape wall = Checked(part, [side], -1, Mitred);
+        Assert.Equal(5400 + 420 - 28 * 16 * 8 - 8 * 6 * 6, wall.IntegrateVolumeOrThrow(), 1e-6);
+        AssertOpen(wall, new Point3D(13, 1, 13));
     }
 
     // The floor of a turned pocket half under a pad, exactly the wall's thickness above the plate's bottom, whose wall fills all
@@ -275,7 +292,7 @@ public class OpenedLidTests
     [Theory]
     [InlineData(0.054)]
     [InlineData(1.1)]
-    public void A_rounded_top_with_loose_edges_is_still_refused(double loose)
+    public void A_rounded_top_with_loose_edges_is_never_shut(double loose)
     {
         Shape box = Box(-20, -15, 0, 20, 15, 20);
         Shape part = new Copy(box.Fillet(box.AllEdges().Where(static e => e.BoundsOrThrow(optimal: true).Minimum.Z > 19.9), 2).Value.Shape.AllSolids().Single()).InternalShape();
@@ -290,8 +307,14 @@ public class OpenedLidTests
             }
         }
         Result<ShapeWithHistory<Shape>> made = part.ThickSolid([top], -1, Arc);
-        Assert.False(made.IsSuccess);
-        Assert.Contains("never reaches an opening", made.Error!.Message, StringComparison.Ordinal);
+        if (made.IsSuccess)
+        {
+            AssertOpen(made.Value.Shape, new(0, 0, 20), new(17, 12, 20));
+        }
+        else
+        {
+            Assert.Contains("never reaches an opening", made.Error!.Message, StringComparison.Ordinal);
+        }
     }
 
     // Three bars crossing, opened outwards at two sides in one plane: each opening's lid is taken off, neither side being a trace
@@ -331,5 +354,68 @@ public class OpenedLidTests
             Assert.True(images.Length > 0 || result.Contains(face) || made.History.IsRemoved(face));
             Assert.All(images.Where(static i => i.Type == ShapeKind.Face), i => Assert.Contains(i, result));
         }
+    }
+
+    // The opening of a flat top with rounded edges (decision 3998), recorded as any wall's: the kept faces as themselves, the
+    // inside as made from the faces it is the offset of, the opening as its rim, and the walls straight in from its edge as
+    // made from it
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(2, true)]
+    [InlineData(3, false)]
+    [InlineData(3, true)]
+    public void A_rounded_tops_wall_is_recorded(double t, bool mitred)
+    {
+        Shape box = Box(-20, -15, 0, 20, 15, 20);
+        Shape part = box.Fillet(box.AllEdges().Where(e => e.BoundsOrThrow(optimal: true).Minimum.Z > 19.9), 2).Value.Shape;
+        Face top = At(part, 0, 0, 20);
+        ShapeWithHistory<Shape> made = part.ThickSolid([top], -t, mitred ? Mitred : Arc).Value;
+        Assert.True(new Analyzer(made.Shape).IsValid());
+        AssertOpen(made.Shape, new Point3D(0, 0, 20), new Point3D(16.9, 11.9, 20), new Point3D(-16.9, 11.9, 20));
+
+        Face[] faces = [.. made.Shape.AllFaces()], kept = [.. part.AllFaces().Where(f => !f.IsSame(top))];
+        bool In(Shape face) => faces.Any(f => f.IsSame(face));
+        Assert.All(kept, f => Assert.True(In(f) || made.History.Modified(f).Any(In)));
+        // The floor and the four sides, and the rounds where they are wider than the wall
+        Face[] inside = [.. kept.SelectMany(f => made.History.Generated(f)).Select(f => (Face)f)];
+        Assert.Equal(t < 2 ? 9 : 5, inside.Length);
+        Assert.All(inside, f => Assert.True(In(f)));
+        Assert.Equal(t > 2 ? 1 : 0, made.History.Modified(top).Count(In));
+        Assert.Equal(t <= 2, made.History.IsRemoved(top));
+        // At the round's own radius the opening's walls are the inside's, carried on up
+        Assert.Equal(t < 2 ? 4 : 0, made.History.Generated(top).Count(x => x.Type == ShapeKind.Face));
+        Assert.Equal(faces.Length, kept.Length + inside.Length + (t < 2 ? 4 : 0) + (t > 2 ? 1 : 0));
+        // Each made from one thing, however it is told
+        Shape[] given = [.. part.AllFaces().Select(static f => (Shape)f), .. part.AllEdges().Select(static e => (Shape)e).Distinct(), .. part.AllVertices().Select(static v => (Shape)v).Distinct()];
+        Shape[] told = [.. given.SelectMany(x => made.History.Generated(x).Concat(made.History.Modified(x)))];
+        Assert.All(told, x => Assert.Single(told, y => y.IsSame(x)));
+    }
+
+    // The offset asked for in a few words is built as carefully as any
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void A_rounded_top_is_opened_by_the_default_options(double t)
+    {
+        Shape box = Box(-20, -15, 0, 20, 15, 20);
+        Shape part = box.Fillet(box.AllEdges().Where(e => e.BoundsOrThrow(optimal: true).Minimum.Z > 19.9), 2).Value.Shape;
+        AssertOpen(part.ThickSolid([At(part, 0, 0, 20)], -t).Value.Shape, new Point3D(0, 0, 20), new Point3D(16.9, 11.9, 20));
+    }
+
+    // A groove of 90 degrees along a rounded top: the mitred offset leaves out most of the hollow, valid all the same, and the end
+    // opened over it would be mostly shut
+    [Fact]
+    public void An_end_is_never_opened_on_a_hollow_that_came_out_wrong()
+    {
+        Shape box = Box(0, 0, 0, 40, 30, 20);
+        Shape cutter = Box(-1, -2.5, -2.5, 41, 2.5, 2.5)
+            .Moved(new Placement(new Transform3D().WithRotation(new Axis3D(Point3D.Origin, new Direction3D(1, 0, 0)), Angle.FromDegrees(45))))
+            .Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(0, 14, 20))));
+        Shape part = box.Fillet(box.AllEdges().Where(e => e.BoundsOrThrow(optimal: true).Minimum.Z > 19.9), 4).Value.Shape.Cut(cutter).Value.Shape;
+        Face end = At(part, 0, 15, 8);
+        Assert.False(part.ThickSolid([end], -4, Mitred).IsSuccess);
+        AssertOpen(part.ThickSolid([end], -4, Arc).Value.Shape, new Point3D(0, 9, 8), new Point3D(0, 21, 8), new Point3D(0, 14, 8));
     }
 }

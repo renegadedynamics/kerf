@@ -121,7 +121,9 @@ internal sealed class ExtPF
                 if (state == On || state == In)
                 {
                     _sqDist.Append(_extPS.SquareDistance(i));
-                    _points.Append(_extPS.Point(i));
+                    // Kerf (decision 4123): where the face holds the foot a turn on, its parameters there
+                    Point2D at = classifier.At;
+                    _points.Append(ForDistance && (at.X != u1 || at.Y != u2) ? new POnSurf(at.X, at.Y, _extPS.Point(i).Value()) : _extPS.Point(i));
                 }
             }
         }

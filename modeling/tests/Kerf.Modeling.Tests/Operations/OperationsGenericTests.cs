@@ -246,7 +246,11 @@ public class OperationsGenericTests
     public void ChamferErrors()
     {
         var box = new Box(1, 1, 1);
-        KerfAssert.Throws<ArgumentException>(() => Chamfer(box, box.Vertices(), 1));
+        // A solid's corners are chamfered since 0.14.0 (decision 4030), up to half an edge where both its ends are cut
+        var corners = Chamfer(box, box.Vertices(), 1);
+        Assert.Equal(ModelingDiagnostics.ChamferFailed, corners.Error!.Code);
+        Assert.True(corners.Error.TryGetValue(DiagnosticValue.Limit, out double most));
+        Assert.Equal(0.5, most, 1e-9);
 
         var square = new Rectangle(1, 1);
         KerfAssert.Throws<ArgumentException>(() => Chamfer(square, square.Edges(), 1));

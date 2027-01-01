@@ -372,7 +372,7 @@ public class OperationsPartTests
         var ax = Axis3D.XAxis;
         var profile = new RegularPolygon(10, 4, align: new Alignment(Align.Center, Align.Minimum));
         var fullVolume = Revolve(profile, ax, Angle.FromDegrees(360)).Value.Volume;
-        int[] positive = [30, 90, 150, 180, 200, 360, 500, 720, 750];
+        int[] positive = [30, 90, 150, 180, 200, 270, 359, 360];   // more than a turn is refused (decision 3752)
         var sizes = positive.Reverse().Select(x => -x).Concat(positive);
         foreach (var size in sizes)
         {

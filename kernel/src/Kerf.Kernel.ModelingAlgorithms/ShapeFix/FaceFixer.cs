@@ -367,6 +367,8 @@ internal partial class FaceFixer : RootFixer
     /// </summary>
     public bool Perform(ProgressRange progress = default)
     {
+        // Kerf (decision 4096): a face of many spans takes a good part of a second, so each is a place to stop
+        Kerf.Cancellation.ThrowIfRequested();
         using WorkingOverlay.Scope work = EnterWork();
         _status = global::Kerf.Engine.Healing.Extend.ShapeExtend.EncodeStatus(ExtendStatus.OK);
         _fixWire.SetContext(Context());
@@ -1081,6 +1083,7 @@ internal partial class FaceFixer : RootFixer
         Surface surf = Tool.Surface(_face, out Placement l)!;
         Face ftmp = _isWholeWithHoles ? WholeFace(surf) : new MakeFace(surf, Kerf.Engine.Foundation.Precision.Confusion()).InternalFace();
         ftmp.Location(l);
+        ftmp = ShapeCasts.Face(Kerf.Construction.LocalFrame.Settled(ftmp)); // Kerf (decision 3860): its wire goes to the face
         for (wi.Initialize(ftmp, false); wi.More(); wi.Next())
         {
             if (wi.Value().Type != ShapeKind.Wire)

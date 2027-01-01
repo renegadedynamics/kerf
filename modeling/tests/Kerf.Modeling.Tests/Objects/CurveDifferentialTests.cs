@@ -160,9 +160,12 @@ public class CurveDifferentialTests
              new Point3D(0.445, -0.11, 0));
         Same(new Spline([new SplinePoint(new Point3D(0, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(1, 0, 0))] }, new Point3D(1, 1, 0), new Point3D(2, 0, 0), new SplinePoint(new Point3D(3, 2, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(0, 1, 0))] }]), 6.578894278540439, new Point3D(0, 0, 0), new Point3D(3, 2, 0),
              new Point3D(1.63014392221, 0.477365157051, 0));
-        Same(new Spline([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)], periodic: true), 5.751051584321031, new Point3D(0, 0, 0), new Point3D(0, 0, 0), new Point3D(1.55860351964, 0.77599713828, 0));
-        Same(new Helix(2, 5, 1, coneAngle: Angle.FromDegrees(10), leftHanded: true), 23.5527575399, new Point3D(1, 0, 0), new Point3D(-1.82666055869, 0.451509815563, 5),
-             new Point3D(1.00418732011, -0.960337530539, 2.20882161079));
+        // build123d's closed spline is OCCT's, the kernel's here: Kerf's Spline is its own (decision 3775)
+        Same(KernelSpline.Closed(new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)), 5.751051584321031, new Point3D(0, 0, 0), new Point3D(0, 0, 0), new Point3D(1.55860351964, 0.77599713828, 0));
+        // Its pitch along the axis, two and a half turns, where build123d has it along the slope (decision 3753): the figures by
+        // integrating the speed of (r cos πz, -r sin πz, z), r = 1 + z tan 10°
+        Same(new Helix(2, 5, 1, coneAngle: Angle.FromDegrees(10), leftHanded: true), 23.2121843713, new Point3D(1, 0, 0), new Point3D(-1.88163490354, 0, 5),
+             new Point3D(1.10246296788, -0.84554133093, 2.20825912864));
     }
 
     [Fact]

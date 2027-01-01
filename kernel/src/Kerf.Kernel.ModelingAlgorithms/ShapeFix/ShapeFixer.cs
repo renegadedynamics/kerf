@@ -111,6 +111,8 @@ internal class ShapeFixer : RootFixer
     public bool Perform(ProgressRange progress = default)
     {
         using WorkingOverlay? overlay = WorkingOverlay.BeginUnlessWriting(_shape, Context());
+        // Kerf (decision 3912): each edge's distance from its curves on faces worked out once for the whole healing
+        using var kept = global::Kerf.Engine.Healing.Analysis.KeptDeviations.Keep();
         bool status = PerformCore(progress);
         if (overlay is not null)
         {

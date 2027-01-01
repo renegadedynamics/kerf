@@ -73,17 +73,18 @@ internal sealed class ProductMesh
     /// <param name="toShareNodes">Share the nodes of edges.</param>
     /// <param name="open">The faces that enclose nothing (<see cref="OpenFaces"/>), kept in groups of their own; null to
     /// tell none apart.</param>
+    /// <param name="pieces">The shapes in the part, where the part places them, whose faces are wanted (<see cref="Pieces"/>);
+    /// null for all of its faces.</param>
     public static ProductMesh Make(DocumentProduct part, bool toComputeNormals, bool toMergeFaces = true, bool toShareNodes = false,
-                                   HashSet<Shape>? open = null)
+                                   HashSet<Shape>? open = null, IReadOnlyList<Shape>? pieces = null)
     {
         SharedPoints? sharing = toShareNodes ? new SharedPoints(null) : null;
         Dictionary<Shape, Style> faceStyles = FaceStyles(part);
         var groups = new List<Group>();
         var byColor = new Dictionary<(ColorWithAlpha?, bool), Group>();
 
-        for (var exp = new Explorer(part.Shape, ShapeKind.Face); exp.More(); exp.Next())
+        foreach (Face face in Faces(pieces ?? [part.Shape]))
         {
-            Face face = ShapeCasts.Face(exp.Current());
             ColorWithAlpha? color = null;
             if (faceStyles.TryGetValue(face, out Style style))
             {
@@ -117,6 +118,46 @@ internal sealed class ProductMesh
             aGroup.ByNode = null;
         }
         return new ProductMesh(groups);
+    }
+
+    private static IEnumerable<Face> Faces(IReadOnlyList<Shape> shapes)
+    {
+        foreach (Shape shape in shapes)
+        {
+            for (var exp = new Explorer(shape, ShapeKind.Face); exp.More(); exp.Next())
+            {
+                yield return ShapeCasts.Face(exp.Current());
+            }
+        }
+    }
+
+    /// <summary>What the part is made of (Kerf, decision 3837): its solids, the shells in none of them, and the faces in
+    /// neither, all the last together.</summary>
+    public static List<IReadOnlyList<Shape>> Pieces(DocumentProduct part)
+    {
+        var pieces = new List<IReadOnlyList<Shape>>();
+        for (var exp = new Explorer(part.Shape, ShapeKind.Solid); exp.More(); exp.Next())
+        {
+            pieces.Add([exp.Current()]);
+        }
+
+        for (var exp = new Explorer(part.Shape, ShapeKind.Shell, ShapeKind.Solid); exp.More(); exp.Next())
+        {
+            pieces.Add([exp.Current()]);
+        }
+
+        var loose = new List<Shape>();
+        for (var exp = new Explorer(part.Shape, ShapeKind.Face, ShapeKind.Shell); exp.More(); exp.Next())
+        {
+            loose.Add(exp.Current());
+        }
+
+        if (loose.Count > 0)
+        {
+            pieces.Add(loose);
+        }
+
+        return pieces;
     }
 
     // The styles the part's sub-shapes give its faces: the sub-shapes taken from the most general type (compound) to

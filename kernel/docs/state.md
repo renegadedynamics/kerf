@@ -199,8 +199,8 @@ The limits add up to about 1 MB a thread: 24 MB on 24 threads.
 | ModelingAlgorithms/IntPatch/Polygo.cs (`s_dumpNum`) | numbers `Dump`'s output (Draw's), `Interlocked` |
 | Foundation/OSD/OsdParallel.cs (`ForceSerial`, `MaxDegree`) | `AsyncLocal` test scopes (decision 619): per flow already |
 | ModelingData/BRepTools/WorkingOverlay.cs (`s_openCount`, `s_current`, `t_current`) | 10H1's overlay: per operation already (`Interlocked` counter, `AsyncLocal`) |
-| modeling/…/Topology/ShapeLog.cs | the differential run's shape log, on only with `KERF_SHAPE_LOG`; its lock orders writes to one file |
-| modeling/…/Topology/Shape.Booleans.cs (`Depth`), Warnings.cs (`Current`) | the modelling layer's `AsyncLocal` scopes: per flow already |
+| `ShapeLog` (the modelling layer) | the differential run's shape log; removed in unit 10Q, with nothing in its place (modeling/docs/one-set-of-shapes.md) |
+| modeling/…/Shapes/Shape.Booleans.cs (`Depth`), Assurance/Warnings.cs (`Current`) | the modelling layer's `AsyncLocal` scopes: per flow already |
 
 ## Locks
 
@@ -217,8 +217,8 @@ Every lock left (decision 1391):
 | Foundation/Message/Report.cs (6), Message_Progress.cs (3) | an algorithm's report and progress, written by its parallel bodies (OCCT's mutexes) | one operation's own objects |
 | ModelingData/BRepTools/WorkingOverlay.cs | making a working copy, from an operation's parallel bodies (decision 1359) | one operation's own overlay |
 | DataExchange/StepSelect/StepType.cs | a signature's library lookup (OCCT's mutex) | one object's own |
-| modeling/…/Topology/Warnings.cs (2) | a warning scope's messages, from the operation's tasks | one scope's own |
-| modeling/…/Topology/ShapeLog.cs | the shape log's file | test tooling, off by default |
+| modeling/…/Assurance/Warnings.cs (2) | a warning scope's messages, from the operation's tasks | one scope's own |
+| `ShapeLog` (the modelling layer) | the shape log's file | removed in unit 10Q, with nothing in its place |
 
 None guards process-wide state that an operation reads or writes, apart from the two registries filled at
 initialisation. The `Lazy<T>`s lock only while they initialise. Plan 2.7 asks for no locks but one-time initialisation's;
@@ -251,7 +251,7 @@ instance state (plan 2.7, the audit's question). None changes a result.
 | ModelingData/AdvApp2Var/MathBase.cs `t_mmcmher` (`[ThreadStatic]`) | cache | `mmherm0_`'s Hermite coefficients, read by `mmherm1_` | f2c-translated static functions with no instance to hold it; per thread it is safe (decision 113), and each computation refills what it reads |
 | ModelingAlgorithms/IntWalk/IWalking.cs, PWalking.cs `s_threadStepTrace` (`[ThreadStatic]`, 2) | test hook | the walking's step trace for recorded comparisons (decision 687) | null in a library's use; a test sets it on its own thread |
 | ModelingAlgorithms/IntPatch/Polygo.cs `s_dumpNum` | debug | numbers the polygons `Dump` prints | `Interlocked`, read only by Draw's `Dump`; OCCT's printed text |
-| modeling/…/Topology/ShapeLog.cs `s_test`, `s_seq` | test tooling | the differential run's current test and sequence number | only with `KERF_SHAPE_LOG`, under its lock; off in a library's use |
+| `ShapeLog` (the modelling layer) `s_test`, `s_seq` | test tooling | the differential run's current test and sequence number | removed in unit 10Q, with nothing in its place |
 
 ## Measurements
 

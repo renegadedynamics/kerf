@@ -1,5 +1,5 @@
-// Faces thickened together that meet at a corner (issue 113): each is thickened by itself, so outside a corner a gap is left and
-// inside a sharp one the slabs' ends stick out through the other's face. It warns, naming the corner (decision 3669).
+// Faces thickened together that meet at a corner (issue 113): joined since decision 4150 (ThickenSheetTests). Where they can't be, each is
+// thickened by itself, so a wedge is missing outside the corner, and it warns, naming the corner (decision 3669).
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests.Operations;
@@ -37,28 +37,46 @@ public class ThickenCornerTests
     private static IEnumerable<Face> Sides(Part wedge) => wedge.Faces().Where(f => f.DistanceTo(new Point3D(0, 0, 10)) < 1e-9);
 
     [Fact]
-    public void Outside_a_box_corner_the_gap_is_named()
+    public void Corners_are_joined_and_say_nothing()
     {
-        var two = Assert.Single(Warned(Around(Box, X, Z), 2));
-        Assert.Equal(1, Of(two, "count"));
-        Assert.Equal(2 * Math.Sqrt(2), Of(two, "gap"), 9);
-        Assert.Equal((10, 0, 10), (Of(two, "x"), Math.Round(Of(two, "y"), 9), Of(two, "z")));
-        Assert.DoesNotContain(two.Values, v => v.Name == "through");
-        Assert.Equal(3, Of(Assert.Single(Warned(Around(Box, X, Y, Z), 2)), "count"));
+        Assert.Empty(Warned(Around(Box, X, Z), 2));
+        Assert.Empty(Warned(Around(Box, X, Y, Z), 2));
+        Assert.Empty(Warned(Around(Box, X, Z), 2, both: true));
+        Assert.Empty(Warned(Sides(Wedge(60)), -2));
+        // Inside a corner of 60° to its mitre: two sides of 20 x 20 x 2 less what the two would share or stick out
+        Assert.Equal(1600 - 20 * 4 / Math.Tan(Math.PI / 6), Thicken(Sides(Wedge(60)), -2).Value.Volume, 1e-6);
+    }
+
+    // Three plates on one edge, thickened: a corner no sheet has
+    private static Face Plate(double degrees, double from = 0, double to = 20)
+    {
+        double c = 20 * Math.Cos(Angle.FromDegrees(degrees).Radians), s = 20 * Math.Sin(Angle.FromDegrees(degrees).Radians);
+        Point3D[] p = [new(0, 0, from), new(c, s, from), new(c, s, to), new(0, 0, to)];
+        return global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon(p, closed: true).Value).Value;
     }
 
     [Fact]
-    public void Inside_a_corner_sharper_than_square_the_ends_stick_out()
+    public void Where_three_faces_share_an_edge_the_wedge_missing_is_named()
     {
-        var sharp = Assert.Single(Warned(Sides(Wedge(60)), -2));
-        Assert.Equal(1, Of(sharp, "through"), 9);      // 2 cos 60°
-        Assert.DoesNotContain(sharp.Values, v => v.Name == "gap");
+        // Two faces of a box, 90° apart outside, and a fin on their edge
+        var two = Around(Box, X, Z).ToList();
+        var edge = two[0].Edges().Single(e => two[1].Edges().Any(o => o.IsSame(e)));
+        var fin = global::Kerf.Construction.Sweeps.Extrude((Shape)edge, new Vector3D(10, 0, 10)).Value.Shape.AllFaces()[0];
+        var said = Warned([.. two, fin], 2);
+        var warning = Assert.Single(said);
+        Assert.Contains("a wedge is missing", warning.Message);
+        Assert.Contains("share", warning.Message);
+        Assert.True(Of(warning, "gap") > 0);
     }
 
     [Fact]
-    public void Thickened_both_ways_a_corner_has_its_gap_outside()
+    public void Faces_edge_to_edge_for_part_of_their_edges_are_joined_or_the_wedge_missing_is_named()
     {
-        Assert.Equal(2 * Math.Sqrt(2), Of(Assert.Single(Warned(Around(Box, X, Z), 2, both: true)), "gap"), 9);
+        // The second plate's edge is a part of the first's
+        var thick = Thicken(new[] { (Face)Plate(180).Reversed(), Plate(60, 5, 15) }, 1);
+        Assert.True(thick.IsSuccess, thick.Error?.Message);
+        bool said = thick.Diagnostics.Any(d => d.Code == ModelingDiagnostics.ThickenCornerNotJoined);
+        Assert.True(said || thick.Value.Solids().Count == 1);
     }
 
     [Fact]

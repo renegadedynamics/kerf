@@ -314,15 +314,38 @@ public static class Mesher
                 ? string.Create(CultureInfo.InvariantCulture,
                     $"it couldn't be confirmed within the deflection of {deflection}: its furthest point measured {distance}, {worst.Measured / worst.Limit:F3} times the deflection{unfooted}, but the bound on the mesh is {bound}")
                 : $"it couldn't be confirmed within the deflection of {deflection}: no point of it was measured{unfooted}, but the bound on the mesh is {bound}";
+        // Why it stays off: a face is made only to twice its edges' largest tolerance, and an edge's points are both its
+        // faces', so where the edge is off the surface the mesh is too (decision 3949)
+        string raised = worst.Raised > worst.Limit
+            ? string.Create(CultureInfo.InvariantCulture, $"Its edges' tolerances raise the deflection it is made to, to {worst.Raised:G4}. The largest is {ShapeTool.MaxFaceTolerance(ShapeCasts.Face(worst.Face)):G4}.")
+            : "";
+        string why = worst.Edges > worst.Limit
+            ? string.Create(CultureInfo.InvariantCulture, $"{raised}{(raised.Length > 0 ? " " : "")}Its edges are up to {worst.Edges:G4} from its surface, and the mesh follows them.")
+            : raised.Length > 0 ? raised
+            // (a mesh only its bound can't confirm is left alone on purpose, decision 3950)
+            : worst.Measured <= worst.Limit && worst.Unfooted <= worst.Limit ? "No point of it was measured past that, and the mesher doesn't refine a mesh for its bound alone."
+            : $"The mesher couldn't refine {(faces.Length == 1 ? "it" : "them")} further.";
+        // A mesh further off than its edges account for says so, or their figure would read as the mesh's own
+        double accounted = Math.Max(worst.Raised, worst.Limit) + (worst.Edges > worst.Limit ? worst.Edges : 0.0);
+        if ((raised.Length > 0 || worst.Edges > worst.Limit) && Math.Max(worst.Measured, worst.Deviation) > accounted)
+        {
+            why += past && worst.Measured > accounted
+                ? " That doesn't account for all of it: the mesher couldn't refine it further."
+                : " It couldn't be confirmed within that either.";
+        }
+
         string message = faces.Length == 1
-            ? $"Face {worst.Index}{of} {(past ? "is" : "may be")} further from its surface than the deflection: {figures}. The mesher couldn't refine it further."
+            ? $"Face {worst.Index}{of} {(past ? "is" : "may be")} further from its surface than the deflection: {figures}. {why}"
             : $"{faces.Length} faces{of} (faces {indices}) {(faces.All(Past) ? "are" : anyPast ? "are, or may be," : "may be")} further from their surfaces than the deflection: the furthest, face {worst.Index}: "
-              + $"{figures}. The mesher couldn't refine them further.";
+              + $"{figures}. {why}";
         return Diagnostic.Warning(MeshDiagnostics.DeflectionExceeded, message).WithShapes(faces.Select(f => f.Face))
             .WithValue("largest", worst.Deviation).WithValue("measured", worst.Measured).WithValue("tolerance", worst.Limit)
             // Whether the mesh is off or only may be, as the words say, for a caller that can't read them: 1 where a point
             // is proven past its deflection, 0 where only the bound couldn't confirm the mesh within it
-            .WithValue("proven", past ? 1 : 0);
+            .WithValue("proven", past ? 1 : 0)
+            // How far the furthest face's own edges are from its surface: over the tolerance, the part's edges are loose, and
+            // no finer mesh is nearer there
+            .WithValue("edges", worst.Edges);
     }
 
     /// <summary>

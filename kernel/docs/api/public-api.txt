@@ -46,6 +46,7 @@ public static class Kerf.Exchange.ExchangeDiagnostics
   public static DiagnosticCode NothingDone { get; }
   public static DiagnosticCode OutOfRange { get; }
   public static DiagnosticCode PartNotWritten { get; }
+  public static DiagnosticCode PrecisionLost { get; }
   public static DiagnosticCode PrimitiveSkipped { get; }
   public static DiagnosticCode RootScaled { get; }
   public static DiagnosticCode SolidNotClosed { get; }
@@ -253,11 +254,15 @@ public sealed record Kerf.Diagnostic : IEquatable<Diagnostic>
 public readonly record struct Kerf.DiagnosticCode : IEquatable<DiagnosticCode>
   public DiagnosticCode(string value)
   public static DiagnosticCode Canceled { get; }
+  public static DiagnosticCode CrossingUndecided { get; }
   public static DiagnosticCode EngineFault { get; }
+  public static DiagnosticCode FacesCross { get; }
   public static DiagnosticCode InvalidArgument { get; }
   public static DiagnosticCode InvalidInput { get; }
   public static DiagnosticCode InvalidResult { get; }
   public static DiagnosticCode NotConverged { get; }
+  public static DiagnosticCode OutlineOpen { get; }
+  public static DiagnosticCode ToleranceGrown { get; }
   public static DiagnosticCode UninitializedResult { get; }
   public string Value { get; }
   public override string ToString()
@@ -1744,19 +1749,23 @@ public static class Kerf.Booleans.BooleanChecks
 public readonly struct Kerf.Booleans.BooleanChecks.Scope : IDisposable
   public void Dispose()
 public static class Kerf.Booleans.BooleanDiagnostics
+  public static DiagnosticCode CurveRanAway { get; }
   public static DiagnosticCode EmptyResult { get; }
   public static DiagnosticCode Failed { get; }
   public static DiagnosticCode LooseInput { get; }
   public static DiagnosticCode MadeAgainClosed { get; }
   public static DiagnosticCode NotSimplified { get; }
   public static DiagnosticCode Passed { get; }
+  public static DiagnosticCode RetriedOneAfterAnother { get; }
   public static DiagnosticCode RetriedWithFuzzyTolerance { get; }
   public static DiagnosticCode RetriedWithInputsSwapped { get; }
+  public static DiagnosticCode RetriedWithSeamsTurned { get; }
   public static DiagnosticCode RetriedWithSeparateCrossingVertices { get; }
   public static DiagnosticCode RetriedWithSpheresTurned { get; }
   public static DiagnosticCode SectionContactMissed { get; }
   public static DiagnosticCode SectionCurveOff { get; }
   public static DiagnosticCode SectionEdgeLost { get; }
+  public static DiagnosticCode SectionEdgeUndecided { get; }
   public static DiagnosticCode ToleranceGrown { get; }
 public enum Kerf.Booleans.BooleanKind
   Intersect = 0
@@ -1822,6 +1831,7 @@ public static class Kerf.Construction.ConstructionDiagnostics
   public static DiagnosticCode DisconnectedShell { get; }
   public static DiagnosticCode EmptyShell { get; }
   public static DiagnosticCode EmptyWire { get; }
+  public static DiagnosticCode ExtendFailed { get; }
   public static DiagnosticCode Failed { get; }
   public static DiagnosticCode FillFailed { get; }
   public static DiagnosticCode FillIllConditioned { get; }
@@ -1830,6 +1840,7 @@ public static class Kerf.Construction.ConstructionDiagnostics
   public static DiagnosticCode FillSlopeKink { get; }
   public static DiagnosticCode FillUndetermined { get; }
   public static DiagnosticCode FillUnmeasured { get; }
+  public static DiagnosticCode GordonCreased { get; }
   public static DiagnosticCode GordonFailed { get; }
   public static DiagnosticCode HelixFailed { get; }
   public static DiagnosticCode HelixToleranceExceeded { get; }
@@ -1867,6 +1878,7 @@ public static class Kerf.Construction.ConstructionDiagnostics
   public static DiagnosticCode SweptWithFrenet { get; }
   public static DiagnosticCode ToleranceGrown { get; }
   public static DiagnosticCode TransformFailed { get; }
+  public static DiagnosticCode UntrimFailed { get; }
   public static DiagnosticCode WireNotConnected { get; }
 public sealed record Kerf.Construction.ExtrudeOptions : IEquatable<ExtrudeOptions>
   public ExtrudeOptions()
@@ -1903,6 +1915,7 @@ public sealed record Kerf.Construction.GordonSurface : IEquatable<GordonSurface>
   public ImmutableArray<double> ProfileParameters { get; init; }
   public bool IsApproximate { get; init; }
   public double ContactGap { get; init; }
+  public Result<GordonSurface>? Creased()
 public sealed record Kerf.Construction.HelixOptions : IEquatable<HelixOptions>
   public HelixOptions()
   public Continuity Continuity { get; init; }
@@ -1910,6 +1923,17 @@ public sealed record Kerf.Construction.HelixOptions : IEquatable<HelixOptions>
   public double? EndRadius { get; init; }
   public int MaxDegree { get; init; }
   public static HelixOptions Default { get; }
+public sealed class Kerf.Construction.LocalFrame
+  public Placement Back { get; }
+  public Placement Into { get; }
+  public LocalFrame.Scope Use()
+  public Shape MovedBack(Shape shape)
+  public static LocalFrame? For(IEnumerable<Shape> shapes)
+  public static Placement InWorld(Placement placement)
+  public static Placement PlacedAt(Placement at)
+  public static Point3D InWorld(Point3D point)
+public readonly struct Kerf.Construction.LocalFrame.Scope : IDisposable
+  public void Dispose()
 public sealed record Kerf.Construction.LoftOptions : IEquatable<LoftOptions>
   public LoftOptions()
   public Continuity Continuity { get; init; }
@@ -1980,6 +2004,9 @@ public sealed record Kerf.Construction.SphereOptions : IEquatable<SphereOptions>
   public Angle MinLatitude { get; init; }
   public Angle SweepAngle { get; init; }
   public static SphereOptions Default { get; }
+public static class Kerf.Construction.SurfaceExtend
+  public static Result<ShapeWithHistory<Shape>> ExtendSheet(Shape sheet, Edge edge, double distance)
+  public static Result<ShapeWithHistory<Shape>> UntrimFace(Shape shape, Face face, IEnumerable<Edge>? holes = default)
 public enum Kerf.Construction.SurfaceFoldOutcome
   Proved = 0
   Folds = 1
@@ -2187,6 +2214,7 @@ public sealed record Kerf.Drawing.DrawingOptions : IEquatable<DrawingOptions>
   public MeshOptions? Mesh { get; init; }
   public bool CheckVisibility { get; init; }
   public bool IncludeHidden { get; init; }
+  public bool IncludeSeams { get; init; }
   public double? Tolerance { get; init; }
   public int IsoLineCount { get; init; }
   public static DrawingOptions Default { get; }
@@ -2391,10 +2419,15 @@ public sealed record Kerf.Features.ExtrudeUntilOptions : IEquatable<ExtrudeUntil
   public bool CheckResult { get; init; }
   public bool ModifySketchFace { get; init; }
   public double Height { get; init; }
+public static class Kerf.Features.FaceSplits
+  public static Result<ShapeWithHistory<Shape>> SplitFaces(Shape shape, IEnumerable<Face> faces, Shape by)
 public static class Kerf.Features.FeatureDiagnostics
   public static DiagnosticCode DraftFaceFailed { get; }
+  public static DiagnosticCode FaceNotSplit { get; }
   public static DiagnosticCode Failed { get; }
   public static DiagnosticCode HistoryIncomplete { get; }
+  public static DiagnosticCode NotSplit { get; }
+  public static DiagnosticCode Unverified { get; }
 public static class Kerf.Features.FeatureOperations
   public static Result<ShapeWithHistory<Shape>> Draft<TShape>(this TShape shape, IEnumerable<(Face Face, Angle Angle)> faces, Direction3D pullDirection, in Plane3D neutralPlane) where TShape : struct, IShape<TShape>
   public static Result<ShapeWithHistory<Shape>> Draft<TShape>(this TShape shape, IEnumerable<Face> faces, Direction3D pullDirection, Angle angle, in Plane3D neutralPlane) where TShape : struct, IShape<TShape>
@@ -2415,6 +2448,7 @@ public enum Kerf.Fillets.ChamferMode
 public sealed record Kerf.Fillets.ChamferOptions : IEquatable<ChamferOptions>
   public ChamferOptions()
   public ChamferMode Mode { get; init; }
+  public NarrowFaceChamfer NarrowFaces { get; init; }
   public TightCorners TightCorners { get; init; }
   public bool CheckResult { get; init; }
   public double WorkLimitScale { get; init; }
@@ -2432,13 +2466,18 @@ public readonly record struct Kerf.Fillets.EdgeChamfer : IEquatable<EdgeChamfer>
 public readonly record struct Kerf.Fillets.EdgeFillet : IEquatable<EdgeFillet>
   public EdgeFillet(Edge Edge, double Radius, double? EndRadius = default)
   public Edge Edge { get; init; }
+  public RadiusLaw? Law { get; }
   public double Radius { get; init; }
   public double? EndRadius { get; init; }
+  public static EdgeFillet Along(Edge edge, RadiusLaw law)
 public static class Kerf.Fillets.FilletDiagnostics
+  public static DiagnosticCode ConflictingRadii { get; }
   public static DiagnosticCode ConnectionError { get; }
+  public static DiagnosticCode CornerPatched { get; }
   public static DiagnosticCode Creased { get; }
   public static DiagnosticCode Failed { get; }
   public static DiagnosticCode InterruptedByFault { get; }
+  public static DiagnosticCode LawNotClosed { get; }
   public static DiagnosticCode LeavesSliver { get; }
   public static DiagnosticCode NoFace { get; }
   public static DiagnosticCode NoStartingSolution { get; }
@@ -2446,12 +2485,20 @@ public static class Kerf.Fillets.FilletDiagnostics
   public static DiagnosticCode NotRounded { get; }
   public static DiagnosticCode OffDistance { get; }
   public static DiagnosticCode OffRound { get; }
+  public static DiagnosticCode PastArcEnd { get; }
+  public static DiagnosticCode PastEdgeEnd { get; }
   public static DiagnosticCode PastFaceEnd { get; }
   public static DiagnosticCode RadiusChangesAtACorner { get; }
+  public static DiagnosticCode ReachesFeature { get; }
+  public static DiagnosticCode RestsOnRim { get; }
+  public static DiagnosticCode RoundMeasured { get; }
+  public static DiagnosticCode RunsOn { get; }
+  public static DiagnosticCode SectionNotBuilt { get; }
   public static DiagnosticCode SelfIntersecting { get; }
   public static DiagnosticCode SizeNotComputed { get; }
   public static DiagnosticCode TangencyError { get; }
   public static DiagnosticCode TangentEnd { get; }
+  public static DiagnosticCode TaperedToFit { get; }
   public static DiagnosticCode ThroughWall { get; }
   public static DiagnosticCode TooLarge { get; }
   public static DiagnosticCode TooSmall { get; }
@@ -2474,10 +2521,16 @@ public sealed record Kerf.Fillets.FilletOptions : IEquatable<FilletOptions>
   public FilletOptions()
   public Angle AngularTolerance { get; init; }
   public Continuity InternalContinuity { get; init; }
+  public FilletSection Section { get; init; }
   public FilletSurfaceForm SurfaceForm { get; init; }
   public FilletTolerances Tolerances { get; init; }
+  public TightCorners TightCorners { get; init; }
   public bool CheckResult { get; init; }
+  public bool MeasureRounds { get; init; }
   public static FilletOptions Default { get; }
+public enum Kerf.Fillets.FilletSection
+  Circular = 0
+  Curvature = 1
 public enum Kerf.Fillets.FilletSurfaceForm
   Rational = 0
   QuasiAngular = 1
@@ -2491,6 +2544,32 @@ public sealed record Kerf.Fillets.FilletTolerances : IEquatable<FilletTolerances
   public double EdgeChain { get; init; }
   public double Parametric { get; init; }
   public static FilletTolerances Default { get; }
+public enum Kerf.Fillets.NarrowFaceChamfer
+  Refuse = 0
+  Continue = 1
+public sealed class Kerf.Fillets.RadiusLaw : IEquatable<RadiusLaw>
+  public const int MaximumDegree = 9
+  public const int MaximumRadii = 1000
+  public ImmutableArray<double> Knots { get; }
+  public ImmutableArray<double> Radii { get; }
+  public RadiusLawKind Kind { get; }
+  public double Size { get; }
+  public int Degree { get; }
+  public RadiusLaw Reversed()
+  public bool Equals(RadiusLaw? other)
+  public double? RadiusAt(double position)
+  public override bool Equals(object? obj)
+  public override int GetHashCode()
+  public override string ToString()
+  public static RadiusLaw ChordWidth(double width)
+  public static RadiusLaw Linear(double start, double end)
+  public static RadiusLaw Smooth(double start, double end)
+  public static RadiusLaw Spline(int degree, IEnumerable<double> knots, IEnumerable<double> radii)
+  public static RadiusLaw TaperToFit(double radius)
+public enum Kerf.Fillets.RadiusLawKind
+  Spline = 0
+  TaperToFit = 1
+  ChordWidth = 2
 public readonly record struct Kerf.Fillets.SizeBound : IEquatable<SizeBound>
   public SizeBound(double Value, double Tolerance)
   public double SafeMaximum { get; }
@@ -2755,6 +2834,11 @@ public sealed record Kerf.Healing.BSplineConversionOptions : IEquatable<BSplineC
   public bool ConvertPlanes { get; init; }
   public bool ConvertRevolutions { get; init; }
   public static BSplineConversionOptions Default { get; }
+public enum Kerf.Healing.CheckOutcome
+  Passed = 1
+  Failed = 2
+  Undecided = 3
+  NotRun = 4
 public sealed record Kerf.Healing.FixOptions : IEquatable<FixOptions>
   public FixOptions()
   public bool CheckResult { get; init; }
@@ -2767,6 +2851,14 @@ public sealed record Kerf.Healing.FixOptions : IEquatable<FixOptions>
   public double MinTolerance { get; init; }
   public double Tolerance { get; init; }
   public static FixOptions Default { get; }
+public sealed record Kerf.Healing.GeneralCheck : IEquatable<GeneralCheck>
+  public GeneralCheck(DiagnosticCode Code, CheckOutcome Outcome, FigureBasis? Basis, string Reason)
+  public CheckOutcome Outcome { get; init; }
+  public Diagnostic? Diagnostic { get; init; }
+  public DiagnosticCode Code { get; init; }
+  public FigureBasis? Basis { get; init; }
+  public bool AlreadyInInput { get; init; }
+  public string Reason { get; init; }
 public static class Kerf.Healing.HealingDiagnostics
   public static DiagnosticCode ConversionFailed { get; }
   public static DiagnosticCode FixFailed { get; }
@@ -2783,15 +2875,19 @@ public static class Kerf.Healing.HealingOperations
   public static Result<ShapeWithHistory<Shape>> FixFace(this Face face, bool checkResult = true)
   public static Result<ShapeWithHistory<Shape>> FixWireframe<TShape>(this TShape shape, double tolerance) where TShape : struct, IShape<TShape>
   public static Result<ShapeWithHistory<Shape>> FixWireframe<TShape>(this TShape shape, double tolerance, WireframeFixOptions? options) where TShape : struct, IShape<TShape>
+  public static Result<ShapeWithHistory<Shape>> MarkSmoothEdges<TShape>(this TShape shape, Angle? tolerance = default) where TShape : struct, IShape<TShape>
   public static Result<ShapeWithHistory<Shape>> RaiseTolerances<TShape>(this TShape shape, IEnumerable<(Shape Part, double Tolerance)> raises) where TShape : struct, IShape<TShape>
   public static Result<ShapeWithHistory<Shape>> Sew(IEnumerable<Shape> shapes, SewOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
   public static Result<ShapeWithHistory<Shape>> Simplify<TShape>(this TShape shape, SimplifyOptions? options = default) where TShape : struct, IShape<TShape>
   public static Result<ShapeWithHistory<Solid>> MakeSolid(this Shell shell)
   public static ValidationReport Validate<TShape>(this TShape shape, ValidationOptions? options = default) where TShape : struct, IShape<TShape>
+public static class Kerf.Healing.ResultChecks
+  public static ImmutableArray<GeneralCheck> CheckResult(Shape result, IReadOnlyList<Shape> inputs, bool cannotCross = false, CancellationToken cancellationToken = default)
 public sealed record Kerf.Healing.SewOptions : IEquatable<SewOptions>
   public SewOptions()
   public bool CheckResult { get; init; }
   public bool NonManifold { get; init; }
+  public bool RefitEdges { get; init; }
   public double Tolerance { get; init; }
   public double? MaxTolerance { get; init; }
   public double? MinTolerance { get; init; }
@@ -3012,6 +3108,7 @@ public static class Kerf.Meshing.MeshDiagnostics
   public static DiagnosticCode PointsUnshared { get; }
   public static DiagnosticCode SelfIntersecting { get; }
   public static DiagnosticCode TooLarge { get; }
+  public static DiagnosticCode VolumeMismatch { get; }
   public static DiagnosticCode VolumeShort { get; }
 public sealed record Kerf.Meshing.MeshOptions : IEquatable<MeshOptions>
   public MeshOptions()
@@ -3103,6 +3200,8 @@ public static class Kerf.Offsets.OffsetDiagnostics
   public static DiagnosticCode ComputationFailed { get; }
   public static DiagnosticCode ConeApex { get; }
   public static DiagnosticCode CrossesItself { get; }
+  public static DiagnosticCode CutLevel { get; }
+  public static DiagnosticCode FaceGone { get; }
   public static DiagnosticCode FaceLeftOut { get; }
   public static DiagnosticCode FacesMeet { get; }
   public static DiagnosticCode Failed { get; }
@@ -3110,6 +3209,7 @@ public static class Kerf.Offsets.OffsetDiagnostics
   public static DiagnosticCode InvalidShellCount { get; }
   public static DiagnosticCode JoinChanged { get; }
   public static DiagnosticCode JoinRefused { get; }
+  public static DiagnosticCode LeftHanging { get; }
   public static DiagnosticCode MiterNotStraight { get; }
   public static DiagnosticCode MixedConnectivity { get; }
   public static DiagnosticCode NonClosedShell { get; }
@@ -3120,6 +3220,7 @@ public static class Kerf.Offsets.OffsetDiagnostics
   public static DiagnosticCode NullOffset { get; }
   public static DiagnosticCode Scaled { get; }
   public static DiagnosticCode ShellOpen { get; }
+  public static DiagnosticCode ThroughWall { get; }
   public static DiagnosticCode ToleranceGrown { get; }
   public static DiagnosticCode TooLarge { get; }
   public static DiagnosticCode Unverified { get; }
@@ -3144,7 +3245,9 @@ public sealed record Kerf.Offsets.OffsetOptions : IEquatable<OffsetOptions>
   public static OffsetOptions Default { get; }
 public static class Kerf.Offsets.OffsetVolumes
   public static Diagnostic? Check(Shape input, double distance, JoinKind join, Shape result, string operationName, bool isWall = false)
+  public static Diagnostic? CheckEdges(Shape input, double distance, Shape result, string operationName, CancellationToken cancellationToken = default)
   public static Diagnostic? CheckFaces(Shape input, double distance, JoinKind join, Shape result, IReadOnlyCollection<Face> openings, string operationName, CancellationToken cancellationToken = default)
+  public static IReadOnlyList<bool> InMitres(Shape input, double distance, IReadOnlyCollection<Face> openings, IReadOnlyList<Point3D> points, double tolerance)
 
 assembly Kerf.Kernel.ModelingData
 public static class Kerf.DiagnosticShapes

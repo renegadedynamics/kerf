@@ -224,6 +224,23 @@ internal static partial class PairNearest
             return u >= x.U0 - 1e-12 * (1 + Math.Abs(u)) && u <= x.U1 + 1e-12 * (1 + Math.Abs(u));
         }
 
+        (u, v) = InPeriods(x, u, v);
+        Containment state = x.Classify(u, v);
+        return state is Containment.In or Containment.On;
+    }
+
+    // Decision 4106: a foot whose side makes no difference here, left unclassified; the element remembers it (Defer)
+    private static void PutBy(Element x, double u, double v)
+    {
+        if (!x.RemembersAll)
+        {
+            (u, v) = InPeriods(x, u, v);
+            x.Defer(u, v);
+        }
+    }
+
+    private static (double U, double V) InPeriods(Element x, double u, double v)
+    {
         SurfaceKind kind = x.Analytic?.GetType() ?? SurfaceKind.OtherSurface;
         if (kind is SurfaceKind.Cylinder or SurfaceKind.Cone or SurfaceKind.Sphere or SurfaceKind.Torus)
         {
@@ -235,8 +252,7 @@ internal static partial class PairNearest
             v = Period(v, x.V0);
         }
 
-        Containment state = x.Classify(u, v);
-        return state is Containment.In or Containment.On;
+        return (u, v);
     }
 
     private static double Period(double a, double from)
@@ -371,16 +387,28 @@ internal static partial class PairNearest
             return along;
         }
 
+        // Two cylinders whose axes cross, by where their sides can be nearest at all (decision 4110). What the searches below
+        // prove stands as it is: the form is taken where they prove nothing, and lets them put their classifying by. It asks
+        // elements of its own, so that nothing it asks tells in what the searches keep
+        double within = along?.Distance ?? limit;
+        Outcome? skew = ka == SurfaceKind.Cylinder && kb == SurfaceKind.Cylinder
+                        && Element.Of(sa) is { } fresh && Element.Of(sb) is { } other ? SkewCylinders(fresh, other, within, tolerance) : null;
+
         // Either tube's parameters, the first that settles it (a peg's seam where it meets its hole leaves the hole's)
         Outcome? result = along;
         if (IsTube(a) && b.IsFace)
         {
-            result = Combine(result, Tube(a, b, result?.Distance ?? limit, tolerance, sb, tubeFirst: true), tolerance);
+            result = Combine(result, Tube(a, b, result?.Distance ?? limit, tolerance, sb, tubeFirst: true, noneInside: skew is { OnA: null }), tolerance);
         }
 
         if (result is not { Proven: true } && IsTube(b) && a.IsFace)
         {
-            result = Combine(result, Tube(b, a, result?.Distance ?? limit, tolerance, sa, tubeFirst: false), tolerance);
+            result = Combine(result, Tube(b, a, result?.Distance ?? limit, tolerance, sa, tubeFirst: false, noneInside: skew is { OnA: null }), tolerance);
+        }
+
+        if (result is not { Proven: true } && skew is not null)
+        {
+            result = Combine(result, skew, tolerance);
         }
 
         return result;
@@ -554,8 +582,13 @@ internal static partial class PairNearest
     // f(q(u, v)), bounded below to first order by the tube's speeds (|q_u| <= Su, |q_v| <= Sv) and, where the other's
     // distance has a Bending K, to second order by f + grad·e - (K (Su hu + Sv hv)^2 + |q''| bound) / 2. A point inside
     // the tube's face whose foot is inside the other's is a pair
-    private static Outcome? Tube(Element tube, Element other, double limit, double tolerance, in Shape otherShape, bool tubeFirst)
+    // Where a closed form shows no pair inside both nearer than the limit (noneInside, decision 4110), the points that are
+    // nearer are taken to be off one of the faces and put by unclassified. A search that proves the pair then classifies them
+    // all, as it would have on the way, and is made again, classifying, should one be inside both after all; one that proves
+    // nothing has no use for them, as the form stands in its place
+    private static Outcome? Tube(Element tube, Element other, double limit, double tolerance, in Shape otherShape, bool tubeFirst, bool noneInside = false)
     {
+        List<(double U, double V, double OtherU, double OtherV, bool? Inside)>? taken = noneInside ? [] : null;
         SurfaceAdaptorBase s = tube.Analytic!;
         double su, sv, quu, quv, qvv;
         if (s.GetType() == SurfaceKind.Cylinder)
@@ -627,7 +660,17 @@ internal static partial class PairNearest
                 return null;
             }
 
-            if (!tightening && d < best - tolerance && inside && Inside(tube, cu, cv))
+            bool nearer = !tightening && d < best - tolerance;
+            if (!nearer && inside is null)
+            {
+                PutBy(other, fu, fv);
+            }
+
+            if (nearer && taken is not null)
+            {
+                taken.Add((cu, cv, fu, fv, inside));
+            }
+            else if (nearer && (inside ?? Inside(other, fu, fv)) && Inside(tube, cu, cv))
             {
                 (best, onTube, onOther) = (d, new Foot(cu, cv, q), new Foot(fu, fv, fp));
             }
@@ -691,6 +734,11 @@ internal static partial class PairNearest
         }
 
         bool proven = unsettled >= best - Math.Max(tolerance, Share * best);
+        if (proven && taken is not null && taken.Exists(x => (x.Inside ?? Inside(other, x.OtherU, x.OtherV)) && Inside(tube, x.U, x.V)))
+        {
+            return Tube(tube, other, limit, tolerance, otherShape, tubeFirst);
+        }
+
         double low = proven ? best : Math.Max(0, Math.Min(unsettled, best));
         // The other's whole (or own) distance over the tube's whole parameters: the proof covers both (decision 2729), and
         // its boxes' least bound is its floor (decision 2853)
@@ -962,13 +1010,14 @@ internal static partial class PairNearest
         public double? Concave(Element other, in Point3D k, double dLow, double dHigh, double speed) =>
             Tangent is not null && Bending(other, k, dLow, dHigh) is { } bending ? bending * speed * speed + Bend : null;
 
-        // The tube's point nearest a point of the other, at t: the core's point moved r towards it, inside the tube's face
-        public (Foot Foot, bool Inside)? Surface(double t, in Point3D towards)
+        // The tube's point nearest a point of the other, at t: the core's point moved r towards it. Whether it is inside the
+        // tube's face is for the caller to ask (a core without a tube is all inside)
+        public Foot? Surface(double t, in Point3D towards)
         {
             Point3D k = Point(t);
             if (Radius == 0)
             {
-                return (new Foot(t, 0, k), true);
+                return new Foot(t, 0, k);
             }
 
             var w = new Vector3D(k, towards);
@@ -990,13 +1039,14 @@ internal static partial class PairNearest
                 global::Kerf.Engine.Geometry.ElSLib.Parameters(s.Torus(), at, out u, out v);
             }
 
-            return (new Foot(Period(u, Owner.U0), s.GetType() == SurfaceKind.Torus ? Period(v, Owner.V0) : v, at), Inside(Owner, u, v));
+            return new Foot(Period(u, Owner.U0), s.GetType() == SurfaceKind.Torus ? Period(v, Owner.V0) : v, at);
         }
     }
 
     // The distance from a point to an element: in closed form for an analytic one; for a plane face, the face's own (its
-    // foot if inside it, else its nearest boundary point), which an edge against it needs to be settled
-    private static (double Distance, Point3D? Foot, double U, double V, bool Inside)? To(Element x, in Point3D p, PlaneFace? plane,
+    // foot if inside it, else its nearest boundary point), which an edge against it needs to be settled. Inside is null where
+    // it hasn't been asked: the caller asks only for a foot that would be taken, else puts it by (decision 4106)
+    private static (double Distance, Point3D? Foot, double U, double V, bool? Inside)? To(Element x, in Point3D p, PlaneFace? plane,
                                                                                         bool whole = false)
     {
         if (plane is not null)
@@ -1014,7 +1064,7 @@ internal static partial class PairNearest
             return null;
         }
 
-        return (near.Distance, near.Foot, near.U, near.V, Inside(x, near.U, near.V));
+        return (near.Distance, near.Foot, near.U, near.V, null);
     }
 
     // A cylinder's natural face (a hole's, a peg's, a slot's round end): its own distance. Where the point turns inside
@@ -1201,10 +1251,35 @@ internal static partial class PairNearest
             footAt = fp;
             // The tube's point r towards the foot is on the tube only where the foot is square to the core (as at a least
             // inside the core's run, not at its end): elsewhere f bounds the pair below but isn't one
-            if (!tightening && f < best - tolerance && inside && core.Surface(t, fp) is var (onTube, tubeInside) && tubeInside && f >= -tolerance
-                && (core.Radius == 0 || Closest(core.Owner, onTube.Point) is { } back && back.Distance <= tolerance))
+            bool nearer = !tightening && f < best - tolerance;
+            // On a face that is its parameters' box the side costs less than the rest, so it is asked first there
+            if (nearer && inside is null && other.IsNatural)
             {
-                (best, onCore, onOther) = (Math.Max(0, f), onTube, new Foot(u, v, fp));
+                inside = Inside(other, u, v);
+            }
+
+            Foot? onTube = nearer && inside != false ? core.Surface(t, fp) : null;
+            bool offTube = inside == true && onTube is { } side && core.Radius != 0 && core.Owner.IsNatural && !Inside(core.Owner, side.U, side.V);
+            bool pair = !offTube && onTube is { } at && f >= -tolerance
+                        && (core.Radius == 0 || Closest(core.Owner, at.Point) is { } back && back.Distance <= tolerance);
+            // The sides last, as they cost the most (decision 4106). The tube's point is put by only where the other's is
+            // inside, as it was classified only there: until the tube's face remembers all it is to, that is asked
+            bool asked = pair || (onTube is not null && core.Radius != 0 && !core.Owner.RemembersAll);
+            if (!asked && inside is null)
+            {
+                PutBy(other, u, v);
+            }
+
+            if (asked && (inside ?? Inside(other, u, v)) && onTube is { } tube)
+            {
+                if (!pair)
+                {
+                    PutBy(core.Owner, tube.U, tube.V);
+                }
+                else if (core.Radius == 0 || Inside(core.Owner, tube.U, tube.V))
+                {
+                    (best, onCore, onOther) = (Math.Max(0, f), tube, new Foot(u, v, fp));
+                }
             }
 
             return true;
@@ -1511,6 +1586,84 @@ internal static partial class PairNearest
         return new Outcome(fa, fb, best, settled, settled ? best : Math.Max(0, lower),
                            Floor: Bound.Of(!within || fa is not null ? best - tolerance : Math.Min(best - tolerance, Math.Max(0, lower))));
     }
+
+    // Decision 4110: two cylinders whose axes aren't parallel. A nearest pair inside both faces, apart, is square to both
+    // sides, so its line meets both axes and is square to them: the axes' common perpendicular, where each side has two
+    // points. A pair that touches inside both is on the curve the whole sides cross in. A piece of that curve either leaves
+    // one of the faces, through its boundary, which is measured apart, or is inside both all round. The thinner cylinder's
+    // line nearest the other's axis meets every piece, so where neither of its two crossings is inside both faces no piece
+    // is. Null where one is, for the search to find the crossing, and for a face of more than one turn: Inside takes a foot
+    // into its first turn only, so one inside a later turn would read as outside
+    private static Outcome? SkewCylinders(Element a, Element b, double limit, double tolerance)
+    {
+        if (IsWound(a) || IsWound(b))
+        {
+            return null;
+        }
+
+        Cylinder3D ca = a.Analytic!.Cylinder(), cb = b.Analytic!.Cylinder();
+        var da = new Vector3D(ca.Axis.Direction);
+        var db = new Vector3D(cb.Axis.Direction);
+        Vector3D across = da.Cross(db);
+        double sine = across.Magnitude;
+        // Nearly parallel, the perpendicular's place along the axes is lost to rounding
+        if (sine < 1e-4)
+        {
+            return null;
+        }
+
+        Point3D oa = ca.Axis.Origin, ob = cb.Axis.Origin;
+        Vector3D n = across / sine;
+        var between = new Vector3D(oa, ob);
+        Point3D pa = oa.Translated(da * (between.Cross(db).Dot(n) / sine)), pb = ob.Translated(db * (between.Cross(da).Dot(n) / sine));
+        double offset = between.Dot(n);
+
+        (double U, double V, bool Inside) On(Element x, in Cylinder3D c, in Point3D p)
+        {
+            global::Kerf.Engine.Geometry.ElSLib.Parameters(c, p, out double u, out double v);
+            return (Period(u, x.U0), v, Inside(x, u, v));
+        }
+
+        if (Math.Abs(offset) <= ca.Radius + cb.Radius + tolerance)
+        {
+            // The thinner's line nearest the other's axis, against the other's side
+            bool isAThinner = ca.Radius <= cb.Radius;
+            (Cylinder3D thin, Cylinder3D wide) = isAThinner ? (ca, cb) : (cb, ca);
+            (Point3D start, Vector3D along) = isAThinner ? (pa, da) : (pb, db);
+            double towards = isAThinner ? offset : -offset;
+            start = start.Translated(n * (towards >= 0 ? thin.Radius : -thin.Radius));
+            double aside = Math.Abs(towards) - thin.Radius;
+            double half = Math.Sqrt(Math.Max(0, wide.Radius * wide.Radius - aside * aside)) / sine;
+            foreach (double t in (ReadOnlySpan<double>)[-half, half])
+            {
+                Point3D at = start.Translated(along * t);
+                if (On(a, ca, at).Inside && On(b, cb, at).Inside)
+                {
+                    return null;
+                }
+            }
+        }
+
+        double best = limit;
+        Foot? fa = null, fb = null;
+        foreach (double ea in (ReadOnlySpan<double>)[1, -1])
+        {
+            foreach (double eb in (ReadOnlySpan<double>)[1, -1])
+            {
+                Point3D qa = pa.Translated(n * (ea * ca.Radius)), qb = pb.Translated(n * (eb * cb.Radius));
+                double d = qa.DistanceTo(qb);
+                if (d < best - tolerance && On(a, ca, qa) is (var ua, var va, true) && On(b, cb, qb) is (var ub, var vb, true))
+                {
+                    (best, fa, fb) = (d, new Foot(ua, va, qa), new Foot(ub, vb, qb));
+                }
+            }
+        }
+
+        return IsSideUndecided(a, b) ? null : new Outcome(fa, fb, best, true, best, Floor: Bound.Of(best - tolerance));
+    }
+
+    // Whether a face goes round its axis more than once (a whole turn, to rounding, isn't more)
+    private static bool IsWound(Element x) => x.U1 - x.U0 > 2 * Math.PI + 1e-12 * (1 + Math.Abs(x.U0) + Math.Abs(x.U1));
 
     // Two surfaces turned about one axis (cylinders and cones): their profiles in the meridian are segments, whose distance
     // is theirs, reached all the way round where their turns overlap

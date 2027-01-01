@@ -239,6 +239,28 @@ public class BRepLibMeshTests
     }
 
     [Fact]
+    public void EnsureNormalConsistency_of_a_placed_shape_is_the_drawn_ones()
+    {
+        // Decision 3832: the normals were stored as the placed face has them, in a mesh its readers place again
+        Shell aRoof = MeshedRoof(0.05);
+        List<Face> aDrawn = BRepGPropTestShapes.Faces(aRoof);
+        Placement aTurn = Placement.Translation(100, 200, 300) * Placement.Rotation(Angle.FromDegrees(90), Angle.FromDegrees(20), Angle.FromDegrees(40));
+        Shape aPlaced = aRoof.AsShape().Moved(aTurn);
+        Shape aNear = BrepLibrary.NormalConsistencyEnsured(aRoof, out _, 0.1), aFar = BrepLibrary.NormalConsistencyEnsured(aPlaced, out _, 0.1);
+        List<Face> a = BRepGPropTestShapes.Faces(aNear), b = BRepGPropTestShapes.Faces(aFar);
+        Assert.Equal(aDrawn.Count, b.Count);
+        for (int i = 0; i < a.Count; i++)
+        {
+            Triangulation aT = Tool.Triangulation(a[i], out Placement aAt)!, bT = Tool.Triangulation(b[i], out Placement bAt)!;
+            for (int k = 1; k <= aT.NodeCount; k++)
+            {
+                Direction3D aWorld = aT.Normal(k).Transformed(aAt.Transform).Transformed(aTurn.Transform);
+                Assert.True(bT.Normal(k).Transformed(bAt.Transform).IsNear(aWorld, Angle.FromRadians(1e-6)), $"face {i}, node {k}");
+            }
+        }
+    }
+
+    [Fact]
     public void ComputeNormals_writes_into_an_unfrozen_triangulation_only()
     {
         Solid aBox = MeshedBox(0.0);
@@ -327,6 +349,28 @@ public class BRepLibMeshTests
             Assert.All(c, x => Assert.InRange(x, -0.5 - 1e-12, 1.5 + 1e-12));
         }
         aBefore.AssertUnchanged(aBox);
+    }
+
+    [Fact]
+    public void PointCloudShape_by_density_puts_points_where_a_surface_with_its_own_placement_is()
+    {
+        // Decision 3832: a face can hold its surface in a frame of its own; the points were put where the surface is drawn
+        Placement aLoc = Placement.Translation(100, 200, 300) * Placement.Rotation(Angle.FromDegrees(31), Angle.Zero, Angle.Zero);
+        Shape aBox = BrepTools.CopyForWrite(TestShapes.Frozen(TestShapes.Box(1, 1, 1)), out _);
+        var aB = new BrepBuilder();
+        foreach (Face aF in BRepGPropTestShapes.Faces(aBox))
+        {
+            aB.UpdateFace(aF, (Surface)Tool.Surface(aF)!.Transformed(aLoc.Transform.Inverted()), aLoc, Conf);
+        }
+
+        var aCloud = new Collector(aBox);
+        Assert.True(aCloud.GeneratePointsByDensity(0.3));
+        Assert.Equal(24, aCloud.Points.Count);
+        foreach ((Point3D aP, _, _, _) in aCloud.Points)
+        {
+            double[] x = [aP.X, aP.Y, aP.Z];
+            Assert.All(x, static v => Assert.InRange(v, -1e-9, 1 + 1e-9));
+        }
     }
 
     [Fact]

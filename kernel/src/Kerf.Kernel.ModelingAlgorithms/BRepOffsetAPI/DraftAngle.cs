@@ -47,6 +47,11 @@ internal class DraftAngle : ModifyShape
     // ran in place inside an operation's overlay).
     private WorkingOverlay? _resultOverlay;
 
+    // Kerf: CorrectWires' splits of the edges at a seam and its copies of what holds them, and the result's sub-shapes, for
+    // the history (decision 3895). None until CorrectWires has split something, and until the history is asked.
+    private Substitution? _splits;
+    private HashSet<Shape>? _resultShapes;
+
     //=================================================================================================
 
     /// <summary>An empty algorithm; <see cref="Init"/> gives the shape.</summary>
@@ -62,6 +67,15 @@ internal class DraftAngle : ModifyShape
         _initialShape = s;
         _modification = new DraftModification(s);
     }
+
+    /// <summary>Kerf (decision 3920): whether the joints of sides in bands keep to their planes; set before <see cref="Add"/>.</summary>
+    internal bool KeepsJoints { get => this.Draft().KeepsJoints; set => this.Draft().KeepsJoints = value; }
+
+    /// <summary>Kerf (decision 3920): whether the shape has joints between bands.</summary>
+    internal bool HasJoints => this.Draft().HasJoints;
+
+    /// <summary>Kerf (decision 3924): the faces added and their tangent neighbours, with the surfaces they are turned onto, before anything is built.</summary>
+    internal List<(Face Face, Surface Surface)> Turned() => this.Draft().Turned();
 
     private DraftModification Draft() => (DraftModification)_modification!;
 
@@ -211,20 +225,33 @@ internal class DraftAngle : ModifyShape
     {
         _generated.Clear();
         Standard_NullObject_Raise_if(_initialShape.IsDefault, "BRepOffsetAPI_DraftAngle::Generated() - initial shape is not set");
-        DraftModification dMod = this.Draft();
-
-        if (s.Type == ShapeKind.Face)
+        if (s.Type == ShapeKind.Face && Known(s) && this.Draft().NewSurface(ShapeCasts.Face(s), out _, out _, out _, out _, out _))
         {
-            if (dMod.NewSurface(ShapeCasts.Face(s), out _, out _, out _, out _, out _))
+            Images(s, _generated);
+        }
+        return _generated;
+    }
+
+    //=================================================================================================
+
+    /// <summary>
+    /// What the face, edge or vertex <paramref name="s"/> was rebuilt into. A face given a new surface isn't here but in
+    /// <see cref="InternalGenerated"/>, as in OCCT. Kerf: OCCT answers for faces only and says nothing of edges and vertices,
+    /// though its modifier holds where each went (decision 3895).
+    /// </summary>
+    internal override NCollection_List<Shape> InternalModified(in Shape s)
+    {
+        _generated.Clear();
+        Standard_NullObject_Raise_if(_initialShape.IsDefault, "BRepOffsetAPI_DraftAngle::Modified() - initial shape is not set");
+
+        if (s.Type is ShapeKind.Face or ShapeKind.Edge or ShapeKind.Vertex && Known(s)
+            && !(s.Type == ShapeKind.Face && this.Draft().NewSurface(ShapeCasts.Face(s), out _, out _, out _, out _, out _)))
+        {
+            // Ce n est pas une generation => peut etre une  modif
+            Images(s, _generated);
+            if (_generated.Extent() == 1 && _generated.First().IsSame(s))
             {
-                if (_vtxToReplace.Count == 0)
-                {
-                    _generated.Append(InternalModifiedShape(s));
-                }
-                else
-                {
-                    _generated.Append(_subs.InternalValue(InternalModifiedShape(s)));
-                }
+                _generated.Clear();
             }
         }
         return _generated;
@@ -232,32 +259,61 @@ internal class DraftAngle : ModifyShape
 
     //=================================================================================================
 
-    internal override NCollection_List<Shape> InternalModified(in Shape s)
+    /// <summary>
+    /// True if the face, edge or vertex <paramref name="s"/> of the shape is in the result in no form (an edge past a seam
+    /// that <see cref="CorrectWires"/> dropped). Kerf: OCCT leaves the base's answer, which is always false (decision 3895).
+    /// </summary>
+    public override bool IsDeleted(in Shape s)
     {
-        _generated.Clear();
-        Standard_NullObject_Raise_if(_initialShape.IsDefault, "BRepOffsetAPI_DraftAngle::Modified() - initial shape is not set");
-        DraftModification dMod = this.Draft();
-
-        if (s.Type == ShapeKind.Face)
+        if (!(s.Type is ShapeKind.Face or ShapeKind.Edge or ShapeKind.Vertex && Known(s)))
         {
-            if (!dMod.NewSurface(ShapeCasts.Face(s), out _, out _, out _, out _, out _))
+            return false;
+        }
+        NCollection_List<Shape> images = new();
+        Images(s, images);
+        return images.IsEmpty();
+    }
+
+    // Whether s is a sub-shape of the shape drafted, which the modifier answers for
+    private bool Known(in Shape s) => IsDone && _modifier.IsKnown(s);
+
+    // What stands in the result for a sub-shape s of the shape: what the modifier made of it, then the pieces CorrectWires cut
+    // it into (or the copy it made of what holds them), what that step's overlay gave, and the vertex CorrectVertexTol put in
+    // its place. Only what is in the result: a piece past a seam can have been dropped
+    private void Images(in Shape s, NCollection_List<Shape> images)
+    {
+        if (_resultShapes is null)
+        {
+            _resultShapes = new(ShapeHasher.Instance);
+            Exploration.MapShapes(_shape, _resultShapes);
+        }
+        Shape made = _modifier.InternalModifiedShape(s);
+        NCollection_List<Shape> pieces = new();
+        if (_splits is not null && _splits.IsCopied(made))
+        {
+            // A copy: Append takes the items out of the list it's given, which is the substitution's own
+            pieces.Append(new NCollection_List<Shape>(_splits.InternalCopy(made)));
+        }
+        else
+        {
+            pieces.Append(made);
+        }
+        for (NCollection_List<Shape>.Iterator it = new(pieces); it.More(); it.Next())
+        {
+            Shape piece = it.Value();
+            if (_resultOverlay is { IsFinished: true } overlay)
             {
-                // Ce n est pas une generation => peut etre une  modif
-                if (_vtxToReplace.Count == 0)
-                {
-                    _generated.Append(InternalModifiedShape(s));
-                }
-                else
-                {
-                    _generated.Append(_subs.InternalValue(InternalModifiedShape(s)));
-                }
-                if (_generated.Extent() == 1 && _generated.First().IsSame(s))
-                {
-                    _generated.Clear();
-                }
+                piece = overlay.Final(piece);
+            }
+            if (_vtxToReplace.Count != 0)
+            {
+                piece = _subs.InternalValue(piece);
+            }
+            if (_resultShapes.Contains(piece))
+            {
+                images.Append(piece);
             }
         }
-        return _generated;
     }
 
     //=================================================================================================
@@ -294,6 +350,8 @@ internal class DraftAngle : ModifyShape
     public override void Build(ProgressRange range = default)
     {
         _resultOverlay = null;
+        _splits = null;
+        _resultShapes = null;
         this.Draft().Perform();
         if (!this.Draft().IsDone)
         {
@@ -327,6 +385,7 @@ internal class DraftAngle : ModifyShape
         Explorer fexp = new(_shape, ShapeKind.Face);
         for (; fexp.More(); fexp.Next())
         {
+            Cancellation.ThrowIfRequested();
             curFace = fexp.Current();
             wit.Initialize(curFace);
             for (; wit.More(); wit.Next())
@@ -850,6 +909,7 @@ internal class DraftAngle : ModifyShape
         }
 
         sub.Build(_shape);
+        _splits = sub;
         if (sub.IsCopied(_shape))
         {
             NCollection_List<Shape> listSh = sub.InternalCopy(_shape);

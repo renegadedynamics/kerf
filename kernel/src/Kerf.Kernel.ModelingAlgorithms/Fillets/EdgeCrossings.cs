@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Construction;
 using Kerf.Engine;
 using Kerf.Engine.Booleans.Tools;
 using Kerf.Engine.Construction.Library;
@@ -45,7 +46,9 @@ internal static class EdgeCrossings
     /// <param name="result">What it made.</param>
     /// <param name="what">What to call the result (<c>The fillet's result</c>).</param>
     /// <param name="code">The error's code.</param>
-    public static Diagnostic? Problem(Shape input, Shape result, string what, DiagnosticCode code)
+    /// <param name="reaches">The edges blended and how far from each its blend can go, to look too for a face within reach that a face made
+    /// crosses in the middle of both, with no edge there (decision 4071); null not to look.</param>
+    public static Diagnostic? Problem(Shape input, Shape result, string what, DiagnosticCode code, Func<IReadOnlyList<(Edge Edge, double Reach)>>? reaches = null)
     {
         if (result.IsDefault || input.IsDefault)
         {
@@ -57,7 +60,7 @@ internal static class EdgeCrossings
         {
             // Edges first, as before; then a made face that an edge passes through (decision 3175)
             var known = new Known();
-            found = Find(input, result, null, known) ?? ThroughFace(input, result, known);
+            found = Find(input, result, null, known) ?? ThroughFace(input, result, known) ?? (reaches is null ? null : InsideFaces(input, result, reaches, known));
         }
         catch (Exception e) when (Refusal.IsFailure(e))
         {
@@ -70,23 +73,28 @@ internal static class EdgeCrossings
         }
 
         Point3D p = crossing.Point;
+        if (!crossing.Other.IsDefault)
+        {
+            return Diagnostic.Error(code, FormattableString.Invariant(
+                $"{what} isn't reliable: a face it made passes through another part of it, crossing a face at {LocalFrame.Said(p, "G6")}.")).WithShapes(crossing.Face, crossing.Other);
+        }
         if (!crossing.Face.IsDefault)
         {
             return Diagnostic.Error(code, FormattableString.Invariant(
-                $"{what} isn't reliable: a face it made passes through another part of it, crossing an edge at ({p.X:G6}, {p.Y:G6}, {p.Z:G6}).")).WithShapes(crossing.Face, crossing.Edge1);
+                $"{what} isn't reliable: a face it made passes through another part of it, crossing an edge at {LocalFrame.Said(p, "G6")}.")).WithShapes(crossing.Face, crossing.Edge1);
         }
         string where = crossing.Along
             ? "two of its edges run along each other"
-            : FormattableString.Invariant($"two of its edges meet at ({p.X:G6}, {p.Y:G6}, {p.Z:G6})");
+            : FormattableString.Invariant($"two of its edges meet at {LocalFrame.Said(p, "G6")}");
         return Diagnostic.Error(code, $"{what} isn't reliable: {where}.").WithShapes(crossing.Edge1, crossing.Edge2);
     }
 
     /// <summary>Two edges that cross, where, and at what parameter of each (<paramref name="Parameter1"/>,
     /// <paramref name="Parameter2"/>), or run along each other (<paramref name="Along"/>, with no parameters).
     /// <paramref name="Face"/>, where it's set, is a face the operation made that <paramref name="Edge1"/> passes through
-    /// (<paramref name="Edge2"/> is then empty).</summary>
+    /// (<paramref name="Edge2"/> is then empty), or that crosses the face <paramref name="Other"/> (both edges are then empty).</summary>
     internal readonly record struct Crossing(Edge Edge1, Edge Edge2, Point3D Point, bool Along, double Parameter1 = double.NaN, double Parameter2 = double.NaN,
-                                             Face Face = default);
+                                             Face Face = default, Face Other = default);
 
     /// <summary>Every crossing <see cref="Problem"/> would find, for tests and probes; the check itself stops at the first.</summary>
     internal static IReadOnlyList<Crossing> All(Shape input, Shape result)
@@ -108,6 +116,12 @@ internal static class EdgeCrossings
 
         public int Intersections { get; set; }
 
+        /// <summary>Blends' faces asked against another face for a loop inside both (decision 4071).</summary>
+        public int FacePairs { get; set; }
+
+        /// <summary>Pairs of faces halved until the depth allowed ran out, so not known to be apart.</summary>
+        public int TooDeep { get; set; }
+
         /// <summary>Edges asked against a made face (decision 3175).</summary>
         public int FaceIntersections { get; set; }
     }
@@ -116,6 +130,9 @@ internal static class EdgeCrossings
     // counts are its own whatever else runs beside it
     [ThreadStatic]
     private static Counts? s_counts;
+
+    /// <summary>Whether two faces may meet, by the boxes of their halves alone, for tests: true where it isn't known.</summary>
+    internal static bool MayMeet(Face one, Face other) => Piece.Meet(Piece.Of(one), Piece.Of(other));
 
     /// <summary>Runs <paramref name="act"/> and returns what the checks it made on this thread asked.</summary>
     internal static Counts Counting(Action act)
@@ -132,6 +149,592 @@ internal static class EdgeCrossings
             s_counts = outer;
         }
         return counts;
+    }
+
+    /// <summary>
+    /// A blend's face that crosses another face of the part in the middle of both, along a loop that meets no edge, which is all
+    /// <see cref="ThroughFace"/> leaves (decision 4071): a rod passing just over the flat at a boss's foot, say. The faces asked are those whose
+    /// boxes meet the blend's face's, that share no vertex with it, and that are within the blend's reach of an edge blended.
+    /// </summary>
+    private static Crossing? InsideFaces(Shape input, Shape result, Func<IReadOnlyList<(Edge Edge, double Reach)>> reaches, Known known)
+    {
+        // The input's faces, and those of the result by whether the blends made them: neither the input's nor on a surface of its
+        HashSet<TShape> inputFaces = InputFaces(input, known);
+        var faces = new List<(Face Face, Surface? Surface, Placement At)>();
+        var planes = new List<Plane3D>();
+        for (var exp = new Explorer(input, ShapeKind.Face); exp.More(); exp.Next())
+        {
+            Face face = ShapeCasts.Face(exp.Current());
+            Surface? surface = Tool.Surface(face, out Placement at);
+            faces.Add((face, surface, at));
+            if (surface is PlaneSurface plane)
+            {
+                planes.Add(plane.Plane.Transformed(at.Transform));
+            }
+        }
+        var made = new List<Face>();
+        var remade = new List<Face>(); // faces of the input's cut or carried on, the blends' ends among them
+        var others = new List<(Face Face, int[] From)>();
+        for (var exp = new Explorer(result, ShapeKind.Face); exp.More(); exp.Next())
+        {
+            Face face = ShapeCasts.Face(exp.Current());
+            int[] from = From(face);
+            if (from.Length > 0)
+            {
+                others.Add((face, from));
+            }
+            if (face.TShape() is { } tShape && inputFaces.Contains(tShape))
+            {
+                continue;
+            }
+            if (from.Length > 0 || OnInputPlane(face, planes))
+            {
+                remade.Add(face);
+            }
+            else
+            {
+                made.Add(face);
+            }
+        }
+        if (made.Count == 0 || others.Count == 0)
+        {
+            return null;
+        }
+
+        // Which meet a blend's face, or a face that ends one (a rod inside the blend goes out through those), by their boxes and share no
+        // vertex with it, before anything is measured: few do
+        var context = new IntersectionContext();
+        (Face Face, int[] From, Box Box, HashSet<TShape> Vertices)[] beside = [.. others.Select(static f => (f.Face, f.From, Boxed(f.Face), VerticesOf(f.Face)))];
+        var near = new Dictionary<int, bool>();
+        var pieces = new Dictionary<Shape, Piece>(ShapeHasher.Instance);
+        var candidates = new Dictionary<int, (Edge Edge, double Reach)[]>();
+        Shape[]? before = null, after = null; // the bodies of the input and of the result, asked for at the first crossing
+        var stretches = new Dictionary<(Shape, Shape), Stretch[]>();
+        (Edge Edge, double Reach, Piece Around, HashSet<TShape> Ends)[]? blended = null;
+        var blends = new HashSet<TShape>(made.SelectMany(static f => VerticesOf(f)), ReferenceEqualityComparer.Instance);
+        foreach ((Face face, bool end) in made.Select(static f => (f, false)).Concat(remade.Where(f => VerticesOf(f).Overlaps(blends)).Select(static f => (f, true))))
+        {
+            Cancellation.ThrowIfRequested();
+            Box box = Boxed(face);
+            HashSet<TShape> own = VerticesOf(face);
+            bool flat = Tool.Surface(face, out _) is PlaneSurface;
+            foreach ((Face other, int[] from, Box otherBox, HashSet<TShape> vertices) in beside)
+            {
+                // Two planes' line leaves the faces at an edge, which the edges' own check asks of a blend's face, but not of one that ends it
+                if (otherBox.IsOut(box) || vertices.Overlaps(own) || (flat && !end && Tool.Surface(other, out _) is PlaneSurface) || !Piece.Meet(Whole(face), Whole(other))
+                    || !from.Any(MayBeNear))
+                {
+                    continue;
+                }
+                if (s_counts is { } counts)
+                {
+                    counts.FacePairs++;
+                }
+
+                // The exact distance from an edge to a face takes longer than the two faces' intersection, up to 50 ms for a circle and a round
+                // wall about its axis: asked last, of a crossing found
+                if (CrossInside(face, other, context) is not null && from.Any(Near) && CrossInside(face, other, context, p => Inherited(face, other, from, p)) is { } point)
+                {
+                    return new Crossing(default, default, point, false, Face: face, Other: other);
+                }
+            }
+        }
+        return null;
+
+        Piece Whole(Face face) => pieces.TryGetValue(face, out Piece? known) ? known : pieces[face] = Piece.Of(face);
+
+        // Whether the input had that crossing, which is the caller's then and not the blend's (decision 3876): the place is inside two of its own
+        // faces that these are parts of, or it is inside the solid blended as that was, or the line the two bodies cross along there goes on, over the
+        // blend's faces and the other body's, to a place where their own faces crossed. Two bodies that met only somewhere else have no such line: what
+        // the blend newly runs into, it crosses along a loop that never leaves its own faces
+        bool Inherited(Face face, Face other, int[] from, Point3D point)
+        {
+            double within = Math.Max(Tool.Tolerance(face), Tool.Tolerance(other));
+            int[] own = From(face);
+            if (own.Any(i => context.IsPointInFace(point, faces[i].Face, within)) && from.Any(i => context.IsPointInFace(point, faces[i].Face, within)))
+            {
+                return true;
+            }
+            after ??= Bodies(result);
+            if (Array.Find(after, b => Has(b, face)) is not { IsDefault: false } blended || Array.Find(after, b => Has(b, other)) is not { IsDefault: false } beyond || beyond.IsSame(blended))
+            {
+                return false;
+            }
+            before ??= Bodies(input);
+            int[] was = [.. blended.AllFaces().SelectMany(From).Select(BodyOf).Where(static b => b >= 0).Distinct()], its = [.. from.Select(BodyOf).Where(b => b >= 0 && !was.Contains(b)).Distinct()];
+            return was.Length > 0 && its.Length > 0 && (was.Any(b => IsIn(before[b], point)) || LeadsBack(face, other, point, blended, beyond, was, its));
+        }
+
+        static bool IsIn(Shape body, Point3D point)
+        {
+            if (body.Type != ShapeKind.Solid)
+            {
+                return false;
+            }
+            var classifier = new Kerf.Engine.Classification.SolidClassifier(body);
+            classifier.Perform(point, Tolerances.Linear);
+            return classifier.State() == Containment.In;
+        }
+
+        // Whether the crossing line through a point comes, by way of any of the two bodies' faces, to where the input's crossed. What can't be followed, or takes
+        // too long to, doesn't
+        bool LeadsBack(Face face, Face other, Point3D point, Shape blended, Shape beyond, int[] was, int[] its)
+        {
+            const int most = 64;
+            if (Stretches(face, other).FirstOrDefault(s => s.Points.Any(p => p.DistanceTo(point) < Tolerances.Linear)) is not { } start)
+            {
+                return false;
+            }
+            (Face Face, Box Box)[] here = [.. blended.AllFaces().Select(static f => (f, Boxed(f)))], there = [.. beyond.AllFaces().Select(static f => (f, Boxed(f)))];
+            int[] ownFaces = [.. Enumerable.Range(0, faces.Count).Where(i => was.Contains(BodyOf(i)))], itsFaces = [.. Enumerable.Range(0, faces.Count).Where(i => its.Contains(BodyOf(i)))];
+            var seen = new HashSet<Stretch>(ReferenceEqualityComparer.Instance) { start };
+            var next = new Queue<Stretch>([start]);
+            while (next.TryDequeue(out Stretch? line))
+            {
+                Cancellation.ThrowIfRequested();
+                if (line.Points.Any(p => ownFaces.Any(i => itsFaces.Any(k => CrossedAt(faces[i].Face, faces[k].Face, p, line.Near)))))
+                {
+                    return true;
+                }
+                foreach (Point3D end in new[] { line.Points[0], line.Points[^1] })
+                {
+                    foreach ((Face f, _) in here.Where(h => Reaches(h.Box, end, line.Near)))
+                    {
+                        foreach ((Face g, _) in there.Where(h => Reaches(h.Box, end, line.Near)))
+                        {
+                            foreach (Stretch on in Stretches(f, g).Where(s => !seen.Contains(s) && Math.Min(s.Points[0].DistanceTo(end), s.Points[^1].DistanceTo(end)) < Math.Max(s.Near, line.Near)))
+                            {
+                                if (seen.Count >= most)
+                                {
+                                    return false;
+                                }
+                                seen.Add(on);
+                                next.Enqueue(on);
+                            }
+                        }
+                    }
+                }
+            }
+            return false;
+
+            static bool Reaches(Box box, Point3D at, double near) => !box.IsVoid && !box.Enlarged(near).IsOut(at);
+        }
+
+        Stretch[] Stretches(Face one, Face other)
+        {
+            if (!stretches.TryGetValue((one, other), out Stretch[]? known))
+            {
+                stretches[(one, other)] = known = [.. StretchesOf(one, other, context)];
+            }
+            return known;
+        }
+
+        // Whether two of the input's faces cross at a point, each going on to both sides of the other: a body that only stood on another did not
+        bool CrossedAt(Face one, Face other, Point3D at, double near)
+        {
+            double step = 10 * near;
+            return context.IsValidPointForFace(at, one, near) && context.IsValidPointForFace(at, other, near)
+                && Normal(one, at, context) is { } n1 && Normal(other, at, context) is { } n2 && n1.Cross(n2).Magnitude > 1e-2 && BothSides(one, n1, n2) && BothSides(other, n2, n1);
+
+            bool BothSides(Face face, Vector3D normal, Vector3D across)
+            {
+                Vector3D along = across - across.Dot(normal) * normal;
+                Vector3D by = step / along.Dot(across) * along;
+                return context.IsPointInFace(at + by, face, near) && context.IsPointInFace(at - by, face, near);
+            }
+        }
+
+        int[] From(Face face)
+        {
+            Surface? on = Tool.Surface(face, out Placement at);
+            return [.. Enumerable.Range(0, faces.Count).Where(i => ReferenceEquals(faces[i].Face.TShape(), face.TShape()) || (ReferenceEquals(faces[i].Surface, on) && faces[i].At.Equals(at)))];
+        }
+
+        int BodyOf(int i) => Array.FindIndex(before!, b => Has(b, faces[i].Face));
+
+        static bool Has(Shape body, Face face) => body.AllFaces().Any(f => f.IsSame(face));
+
+        // The solids, the shells in none, and the faces in neither
+        static Shape[] Bodies(Shape shape)
+        {
+            var bodies = new List<Shape>();
+            foreach ((ShapeKind kind, ShapeKind[] of) in new[] { (ShapeKind.Solid, Array.Empty<ShapeKind>()), (ShapeKind.Shell, [ShapeKind.Solid]), (ShapeKind.Face, [ShapeKind.Solid, ShapeKind.Shell]) })
+            {
+                var inside = new HashSet<Shape>(of.SelectMany(k => Of(shape, k)).SelectMany(b => Of(b, kind)), ShapeHasher.Instance);
+                bodies.AddRange(Of(shape, kind).Where(b => !inside.Contains(b)));
+            }
+            return [.. bodies];
+        }
+
+        static IEnumerable<Shape> Of(Shape shape, ShapeKind kind)
+        {
+            for (var exp = new Explorer(shape, kind); exp.More(); exp.Next())
+            {
+                yield return exp.Current();
+            }
+        }
+
+        // The edges blended whose reach a face of the input may be within, by the boxes of their pieces and its, but those it ends where they do
+        (Edge Edge, double Reach)[] Candidates(int i)
+        {
+            if (candidates.TryGetValue(i, out (Edge Edge, double Reach)[]? known))
+            {
+                return known;
+            }
+            Face face = faces[i].Face;
+            HashSet<TShape> vertices = VerticesOf(face);
+            Piece own = Whole(face);
+            blended ??= [.. reaches().Where(static r => !Tool.Degenerated(r.Edge)).Select(static r => (r.Edge, r.Reach, Piece.Of(r.Edge, double.IsFinite(r.Reach) ? r.Reach : 0.0), VerticesOf(r.Edge)))];
+            return candidates[i] = [.. blended.Where(e => !double.IsFinite(e.Reach) || (!vertices.Overlaps(e.Ends) && Piece.Meet(own, e.Around))).Select(static e => (e.Edge, e.Reach))];
+        }
+
+        bool MayBeNear(int i) => Candidates(i).Length > 0;
+
+        // Whether it is, by the distance
+        bool Near(int i) => near.TryGetValue(i, out bool known) ? known
+            : near[i] = Candidates(i).Any(e => !double.IsFinite(e.Reach) || !(Kerf.Measurement.MeasureOperations.Distance(e.Edge, faces[i].Face).TryGetValue(out var off) && off.Value >= e.Reach));
+
+        static Box Boxed(Face face)
+        {
+            var box = new Box();
+            Bounds.Add(face, ref box, false);
+            return box;
+        }
+
+        static HashSet<TShape> VerticesOf(Shape shape)
+        {
+            var found = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
+            for (var exp = new Explorer(shape, ShapeKind.Vertex); exp.More(); exp.Next())
+            {
+                if (exp.Current().TShape() is { } vertex)
+                {
+                    found.Add(vertex);
+                }
+            }
+            return found;
+        }
+    }
+
+    // A patch of a face's surface or a stretch of an edge in its box, halved as asked: whether two may meet is settled by the boxes of ever
+    // smaller halves, as a ring's own box holds all that stands inside the ring
+    private sealed class Piece
+    {
+        private readonly FaceSurfaceAdaptor? _surface;
+        private readonly EdgeCurveAdaptor? _curve;
+        private readonly double _u0, _u1, _v0, _v1, _grown;
+        private readonly Box _box;
+        private readonly double _size;
+        private readonly BSplineSurface? _patch; // a spline's own part here, whose poles close in on it as it is halved
+        private readonly Outline? _outline;
+        private readonly bool _outside; // of the face's edges, so none of the face
+        private Piece[]? _halves;
+
+        private Piece(FaceSurfaceAdaptor? surface, EdgeCurveAdaptor? curve, double u0, double u1, double v0, double v1, double grown, BSplineSurface? patch = null, Outline? outline = null)
+        {
+            (_surface, _curve, _u0, _u1, _v0, _v1, _grown, _outline) = (surface, curve, u0, u1, v0, v1, grown, outline);
+            if (outline is not null && outline.IsOutside(u0, u1, v0, v1))
+            {
+                _outside = true;
+                return;
+            }
+            var box = new Box();
+            if (patch is not null)
+            {
+                patch.Segment(u0, u1, v0, v1);
+                _patch = patch;
+                for (int i = 1; i <= patch.UControlPointCount; i++)
+                {
+                    for (int j = 1; j <= patch.VControlPointCount; j++)
+                    {
+                        box.Add(patch.InternalPoles()[i, j]);
+                    }
+                }
+                box.Enlarge(grown);
+            }
+            else if (surface is not null)
+            {
+                AddSurface.Add(surface, u0, u1, v0, v1, grown, ref box);
+            }
+            else
+            {
+                Add3dCurve.Add(curve!, u0, u1, grown, ref box);
+            }
+            _box = box;
+            if (box.IsVoid || box.IsOpen)
+            {
+                _size = 0.0;
+                return;
+            }
+            box.Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
+            _size = Math.Max(0.0, new Vector3D(x1 - x0 - 2 * grown, y1 - y0 - 2 * grown, z1 - z0 - 2 * grown).Magnitude);
+        }
+
+        private bool IsSpline => _surface?.GetType() == SurfaceKind.BSplineSurface;
+
+        public static Piece Of(Face face)
+        {
+            BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+            var surface = new FaceSurfaceAdaptor(face);
+            BSplineSurface? patch = surface.GetType() == SurfaceKind.BSplineSurface ? (BSplineSurface)surface.BSpline().Copy() : null;
+            if (patch is not null)
+            {
+                // One that closes on itself is opened at its seam, where a face that goes round it has its ends
+                if (patch.IsUPeriodic)
+                {
+                    patch.SetUNotPeriodic();
+                }
+                if (patch.IsVPeriodic)
+                {
+                    patch.SetVNotPeriodic();
+                }
+                patch.ParameterBounds(out double a0, out double a1, out double b0, out double b1);
+                patch = a0 <= u0 && u1 <= a1 && b0 <= v0 && v1 <= b1 ? patch : null;
+            }
+            return new Piece(surface, null, u0, u1, v0, v1, Tool.Tolerance(face), patch, Outline.Of(face));
+        }
+
+        public static Piece Of(Edge edge, double reach)
+        {
+            Tool.Range(edge, out double a, out double b);
+            return new Piece(null, new EdgeCurveAdaptor(edge), a, b, 0.0, 0.0, Tool.Tolerance(edge) + reach);
+        }
+
+        /// <summary>Whether the two may meet: false only where boxes that hold them don't.</summary>
+        public static bool Meet(Piece one, Piece other)
+        {
+            const double fine = 1.0 / 64.0; // of the smaller whole
+            int left = one.IsSpline || other.IsSpline ? 30 : 2000; // a spline's halves cost more, and the exact answer less than 30 of them
+            const int deepest = 64; // boxes still there have stopped closing in, as those of a surface offset from a spline's never do, and two thousand calls deep would end the program
+            double smallest = fine * Math.Min(one._size, other._size);
+            return Halved(one, other, 0);
+
+            bool Halved(Piece a, Piece b, int depth)
+            {
+                if (a._outside || b._outside || (!a._box.IsVoid && !b._box.IsVoid && a._box.IsOut(b._box)))
+                {
+                    return false;
+                }
+                if (depth > deepest)
+                {
+                    if (s_counts is { } counts)
+                    {
+                        counts.TooDeep++;
+                    }
+                    return true;
+                }
+                if (--left < 0 || Math.Max(a._size, b._size) <= smallest)
+                {
+                    return true;
+                }
+                return a._size >= b._size ? a.Halves().Any(h => Halved(h, b, depth + 1)) : b.Halves().Any(h => Halved(a, h, depth + 1));
+            }
+        }
+
+        // The way it is longer, by its middle lines
+        private Piece[] Halves()
+        {
+            if (_halves is { } known)
+            {
+                return known;
+            }
+            double um = (_u0 + _u1) / 2, vm = (_v0 + _v1) / 2;
+            bool alongU = _surface is not { } s || Along(s.Value(_u0, vm), s.Value(um, vm), s.Value(_u1, vm)) >= Along(s.Value(um, _v0), s.Value(um, vm), s.Value(um, _v1));
+            return _halves = alongU
+                ? [Half(_u0, um, _v0, _v1), Half(um, _u1, _v0, _v1)]
+                : [Half(_u0, _u1, _v0, vm), Half(_u0, _u1, vm, _v1)];
+
+            Piece Half(double u0, double u1, double v0, double v1) => new(_surface, _curve, u0, u1, v0, v1, _grown, (BSplineSurface?)_patch?.Copy(), _outline);
+
+            static double Along(Point3D a, Point3D b, Point3D c) => a.DistanceTo(b) + b.DistanceTo(c);
+        }
+    }
+
+    // A face's edges in its surface's parameters, as chords: which patches lie wholly outside them
+    private sealed class Outline
+    {
+        // By wire, with how far right and how far down and up each goes: a face of many holes has thousands of chords
+        private readonly List<(double Right, double Low, double High, List<(Point2D From, Point2D To)> Chords)> _wires;
+
+        private Outline(List<(double Right, double Low, double High, List<(Point2D From, Point2D To)> Chords)> wires) => _wires = wires;
+
+        public static Outline? Of(Face face)
+        {
+            const int pieces = 48;
+            var wires = new List<(double Right, double Low, double High, List<(Point2D From, Point2D To)> Chords)>();
+            for (var own = new Explorer(face, ShapeKind.Wire); own.More(); own.Next())
+            {
+                var chords = new List<(Point2D From, Point2D To)>();
+                double right = double.NegativeInfinity, low = double.PositiveInfinity, high = double.NegativeInfinity;
+                for (var exp = new Explorer(own.Current(), ShapeKind.Edge); exp.More(); exp.Next())
+                {
+                    if (Tool.CurveOnSurface(ShapeCasts.Edge(exp.Current()), face, out double a, out double b) is not { } curve)
+                    {
+                        return null;
+                    }
+                    Point2D last = curve.Value(a);
+                    Reach(last);
+                    int count = curve is LineCurve2D ? 1 : pieces;
+                    for (int i = 1; i <= count; i++)
+                    {
+                        Point2D next = curve.Value(a + (b - a) * i / count);
+                        chords.Add((last, next));
+                        Reach(next);
+                        last = next;
+                    }
+                }
+                wires.Add((right, low, high, chords));
+
+                void Reach(Point2D p) => (right, low, high) = (Math.Max(right, p.X), Math.Min(low, p.Y), Math.Max(high, p.Y));
+            }
+            return wires.Count == 0 ? null : new Outline(wires);
+        }
+
+        /// <summary>Whether none of a patch, nor of half as much again on each side of it for the chords' bend, is on the face.</summary>
+        public bool IsOutside(double u0, double u1, double v0, double v1)
+        {
+            double um = (u0 + u1) / 2, vm = (v0 + v1) / 2, wide = u1 - u0, high = v1 - v0;
+            bool inside = false;
+            foreach ((double right, double low, double top, List<(Point2D From, Point2D To)> chords) in _wires)
+            {
+                if (right < um - wide || top < vm - high || low > vm + high)
+                {
+                    continue; // neither in the patch nor to the right of its middle
+                }
+                foreach ((Point2D p, Point2D q) in chords)
+                {
+                    if (Math.Max(p.X, q.X) >= um - wide && Math.Min(p.X, q.X) <= um + wide && Math.Max(p.Y, q.Y) >= vm - high && Math.Min(p.Y, q.Y) <= vm + high && Reaches(p, q))
+                    {
+                        return false;
+                    }
+                    if (p.Y > vm != q.Y > vm && um < p.X + (vm - p.Y) / (q.Y - p.Y) * (q.X - p.X))
+                    {
+                        inside = !inside;
+                    }
+                }
+            }
+            return !inside;
+
+            // Whether the chord comes into the patch so widened: not where all four corners are on one side of it
+            bool Reaches(Point2D p, Point2D q)
+            {
+                double Side(double x, double y) => (q.X - p.X) * (y - p.Y) - (q.Y - p.Y) * (x - p.X);
+                double s1 = Side(um - wide, vm - high), s2 = Side(um + wide, vm - high), s3 = Side(um - wide, vm + high), s4 = Side(um + wide, vm + high);
+                return !((s1 > 0 && s2 > 0 && s3 > 0 && s4 > 0) || (s1 < 0 && s2 < 0 && s3 < 0 && s4 < 0));
+            }
+        }
+    }
+
+    // A point where the two faces cross, inside both and not merely touching there, but for those passed over
+    private static Point3D? CrossInside(Face one, Face other, IntersectionContext context, Func<Point3D, bool>? passed = null)
+    {
+        const int samples = 16;
+        const double touching = 1e-4; // radians between the faces: under it they touch
+        var intersection = new FaceFace();
+        intersection.SetContext(context);
+        intersection.Perform(one, other);
+        if (!intersection.IsDone)
+        {
+            return null;
+        }
+        NCollection_Sequence<IntersectionCurve> lines = intersection.InternalLines();
+        for (int c = 1; c <= lines.Length(); c++)
+        {
+            IntersectionCurve line = lines.Value(c);
+            double first = 0, last = 0;
+            Point3D from = default, to = default;
+            if (!line.HasBounds() || !line.Bounds(ref first, ref last, ref from, ref to))
+            {
+                continue;
+            }
+            double tolerance = Math.Max(line.Tolerance(), Precision.Confusion());
+            for (int k = 0; k <= samples; k++)
+            {
+                Point3D point = default;
+                if (line.D0(first + (last - first) * k / samples, ref point) && context.IsPointInFace(point, one, tolerance) && context.IsPointInFace(point, other, tolerance)
+                    && Normal(one, point, context) is { } n1 && Normal(other, point, context) is { } n2 && n1.Cross(n2).Magnitude > touching && passed?.Invoke(point) != true)
+                {
+                    return point;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Vector3D? Normal(Face face, Point3D point, IntersectionContext context)
+    {
+        context.ProjPS(face).Perform(point);
+        context.ProjPS(face).LowerDistanceParameters(out double u, out double v);
+        new FaceSurfaceAdaptor(face, false).D1(u, v, out _, out Vector3D du, out Vector3D dv);
+        Vector3D normal = du.Cross(dv);
+        return normal.Magnitude > 0 ? normal / normal.Magnitude : null;
+    }
+
+    // A stretch of a line two faces cross along that is on both, as points of it in turn, its ends as near the faces' borders as can be told, and how near
+    // the end of another is where that goes on from it: a border is only known to within the tolerance of its edge
+    private sealed record Stretch(Point3D[] Points, double Near);
+
+    private static IEnumerable<Stretch> StretchesOf(Face one, Face other, IntersectionContext context)
+    {
+        const int samples = 64; // four times CrossInside's, whose points are among these
+        double near = Math.Clamp(one.AllEdges().Concat(other.AllEdges()).Select(static e => Tool.Tolerance(e)).DefaultIfEmpty().Max(), 1e-5, 1e-3);
+        var intersection = new FaceFace();
+        intersection.SetContext(context);
+        intersection.Perform(one, other);
+        if (!intersection.IsDone)
+        {
+            yield break;
+        }
+        NCollection_Sequence<IntersectionCurve> lines = intersection.InternalLines();
+        for (int c = 1; c <= lines.Length(); c++)
+        {
+            IntersectionCurve line = lines.Value(c);
+            double first = 0, last = 0;
+            Point3D from = default, to = default;
+            if (!line.HasBounds() || !line.Bounds(ref first, ref last, ref from, ref to))
+            {
+                continue;
+            }
+            double tolerance = Math.Max(line.Tolerance(), Precision.Confusion());
+            var points = new List<Point3D>();
+            for (int k = 0; k <= samples; k++)
+            {
+                double t = first + (last - first) * k / samples, before = first + (last - first) * (k - 1) / samples;
+                Point3D? at = On(t);
+                if (at is { } point)
+                {
+                    if (points.Count == 0 && k > 0)
+                    {
+                        points.Add(Border(t, before));
+                    }
+                    points.Add(point);
+                }
+                if (points.Count > 0 && (at is null || k == samples))
+                {
+                    if (at is null)
+                    {
+                        points.Add(Border(before, t));
+                    }
+                    yield return new Stretch([.. points], near);
+                    points.Clear();
+                }
+            }
+
+            Point3D? On(double t)
+            {
+                Point3D point = default;
+                return line.D0(t, ref point) && context.IsValidPointForFace(point, one, tolerance) && context.IsValidPointForFace(point, other, tolerance) ? point : null;
+            }
+
+            Point3D Border(double on, double off)
+            {
+                for (int i = 0; i < 50; i++)
+                {
+                    double middle = (on + off) / 2;
+                    (on, off) = On(middle) is null ? (on, middle) : (middle, off);
+                }
+                return On(on)!.Value;
+            }
+        }
     }
 
     // An edge of the result with what the check needs of it, found when first asked

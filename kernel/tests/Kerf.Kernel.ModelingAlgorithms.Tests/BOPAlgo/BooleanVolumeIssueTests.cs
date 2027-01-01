@@ -43,8 +43,8 @@ public class BooleanVolumeIssueTests
     {
         (Shape part, Shape tool) = BooleanIssueShapes.Thread(depth, pitch, inner, outer, side, deep, asOcctStatesIt: true);
         var precise = new MassOptions { Tolerance = 1e-6 };
-        // Without the check it's a success, valid, and wrong
-        Shape exact = part.Cut(tool, Unchecked).Value.Shape;
+        // Without the check it's valid and wrong, and fails for the edges it lost where the faces cross (decision 3779)
+        Shape exact = Lost(part.Cut(tool, Unchecked));
         Assert.True(exact.Validate().IsValid);
         Assert.Contains(exact.AllSolids(), s => s.IntegrateVolume(precise).Value < 0);
 
@@ -109,7 +109,7 @@ public class BooleanVolumeIssueTests
     {
         // As a caller that checks after a step of its own does (Kerf.Modeling, after its clean)
         (Shape part, Shape tool) = BooleanIssueShapes.Thread(8.0, 0.7, 1.65, 2.0, 20.0, 15.0, asOcctStatesIt: true);
-        Shape exact = part.Cut(tool, Unchecked).Value.Shape;
+        Shape exact = Lost(part.Cut(tool, Unchecked));
         Assert.NotNull(BooleanVolumes.Check(BooleanKind.Cut, [part], [tool], exact));
         Result<ShapeWithHistory<Shape>> again = BooleanOperations.RetryWithVolumeCheck(BooleanKind.Cut, [part], [tool], Unchecked);
         Assert.Contains(again.Diagnostics, static d => d.Code == BooleanDiagnostics.RetriedWithFuzzyTolerance);
@@ -142,7 +142,7 @@ public class BooleanVolumeIssueTests
         // nothing and the common is empty. At a thousand (1e-4) both are right (decision 2117)
         (Shape part, Shape sphere) = Issue245();
         var precise = new MassOptions { Tolerance = 1e-6 };
-        Assert.NotNull(BooleanVolumes.Check(BooleanKind.Cut, [part], [sphere], part.Cut(sphere, Unchecked with { FuzzyTolerance = 1e-6 }).Value.Shape));
+        Assert.NotNull(BooleanVolumes.Check(BooleanKind.Cut, [part], [sphere], Lost(part.Cut(sphere, Unchecked with { FuzzyTolerance = 1e-6 }))));
 
         Result<ShapeWithHistory<Shape>> cut = part.Cut(sphere), common = part.Intersect(sphere);
         Diagnostic fuzzy = Assert.Single(cut.Diagnostics, static d => d.Code == BooleanDiagnostics.RetriedWithFuzzyTolerance);

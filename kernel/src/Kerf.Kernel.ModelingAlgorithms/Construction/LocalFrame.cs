@@ -10,34 +10,21 @@ using Kerf.Topology;
 
 namespace Kerf.Construction;
 
-/// <summary>
-/// Kerf (decision 3602): an operation run on a copy of its input moved near the origin, its result moved back. The
-/// algorithms' tolerances are absolute (OCCT's 1e-7 above all), and the coordinates far from the origin are rounded to
-/// about 2.2e-16 of their size: 1e8 away that is 2.2e-8, a fifth of 1e-7, and a fillet of radius 0.5 failed there that
-/// built at the origin. Near the origin the input is used as it is; further than <see cref="FarFactor"/> times its size
-/// it is translated by a vector rounded to a power of two no smaller than its size. A coordinate within a factor of two
-/// of the vector's (every coordinate of the part in an axis where it is far from the origin) differs from it exactly
-/// (Sterbenz's lemma), and adding the vector back restores what the operation left as it was bit for bit. Not every
-/// coordinate is: one nearer zero in an axis whose shift isn't zero (a part straddling a coordinate plane in that axis,
-/// far in another) and an analytic surface's or curve's placement far from the part (a plane's origin anywhere on it) are
-/// rounded, there and back, by up to an ulp of the shift, the rounding the coordinates there have anyway (a translation
-/// adds to points only: weights, knots, directions and parameters unchanged). Where the copy's operation fails for a
-/// reason of accuracy and the shape's own succeeds, the shape's own is taken; a result valid near the origin is checked
-/// again where the shape is.
-/// </summary>
-/// <remarks>
-/// The history runs from the given shape's sub-shapes to the result's; the diagnostics name the given shape's sub-shapes
-/// and the result's, and their messages, written where the operation ran, say that their coordinates are relative to the
-/// translation (lengths, radii and tolerances are the same in both places).
-/// </remarks>
-internal static class LocalFrame
+public sealed partial class LocalFrame
 {
     /// <summary>How many times its size a shape's furthest coordinate may be before it is moved to the origin to be worked on.</summary>
     internal const double FarFactor = 1024;
 
+    // The same for an operation that has failed where the shape is, tried again near the origin (decision 3825)
+    private const double FarOnceFailed = 64;
+
+    private static readonly AsyncLocal<bool> Retrying = new();
+
     /// <summary>The translation that brings <paramref name="shape"/> near the origin, or null where it is near already (or
     /// has no bounds).</summary>
-    internal static Vector3D? Shift(Shape shape)
+    internal static Vector3D? Shift(Shape shape) => Shift(shape, FarFactor);
+
+    private static Vector3D? Shift(Shape shape, double factor)
     {
         BoundingBox box;
         try
@@ -48,15 +35,78 @@ internal static class LocalFrame
         {
             return null;
         }
+        return ShiftOf(box, factor);
+    }
+
+    /// <summary>
+    /// <paramref name="here"/>, and where that fails on a shape more than <see cref="FarOnceFailed"/> times its size from the origin, <paramref name="near"/>
+    /// with the shift that brings it there, where that succeeds (decision 3825). Short of <see cref="FarFactor"/> an operation works where the shape is, as
+    /// its results there are good, but what depends on two things meeting exactly, as a round that uses a face up, can be lost to the coordinates' last
+    /// digits. Asked once: an operation run on the way to another's result isn't tried again itself.
+    /// </summary>
+    internal static Result<ShapeWithHistory<Shape>> OrNear(Shape shape, Func<Result<ShapeWithHistory<Shape>>> here, Func<Vector3D, Result<ShapeWithHistory<Shape>>> near,
+                                                          DiagnosticCode final)
+    {
+        if (Retrying.Value || Shift(shape, FarOnceFailed) is not { } shift)
+        {
+            return here();
+        }
+        // Watched, as what was fitted loosely is this result's to warn of, and has no scope round it here (decision 2797)
+        return InexactFits.Watched(() => Tried(shift));
+
+        Result<ShapeWithHistory<Shape>> Tried(Vector3D shift)
+        {
+            Retrying.Value = true;
+            try
+            {
+                (Result<ShapeWithHistory<Shape>> made, Fits? fits) = Isolated(here);
+                if (!made.IsSuccess && !made.Diagnostics.Any(d => d.Code == final))
+                {
+                    (Result<ShapeWithHistory<Shape>> there, Fits? its) = Isolated(() => near(shift));
+                    if (there.IsSuccess)
+                    {
+                        (made, fits) = (there, its);
+                    }
+                }
+                fits?.Report();
+                return made;
+            }
+            finally
+            {
+                Retrying.Value = false;
+            }
+        }
+    }
+
+    /// <summary>As <see cref="Shift(Shape)"/>, by <paramref name="known"/>, the shape's box, where it is finite, and by its loose box
+    /// where it isn't.</summary>
+    internal static Vector3D? ShiftOf(in ShapeBox known, Shape shape) =>
+        known.TryGetBox(out BoundingBox box) ? ShiftOf(box) : Shift(shape);
+
+    /// <summary>Whether <paramref name="distance"/> is far for a shape of this size: more than <see cref="FarFactor"/> times it.</summary>
+    internal static bool IsFar(Shape shape, double distance)
+    {
+        try
+        {
+            BoundingBox box = shape.BoundsOrThrow(optimal: false);
+            return !box.IsEmpty && distance > FarFactor * box.Minimum.DistanceTo(box.Maximum);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException and not OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    private static Vector3D? ShiftOf(in BoundingBox box, double factor = FarFactor)
+    {
         if (box.IsEmpty)
         {
             return null;
         }
         Point3D lo = box.Minimum, hi = box.Maximum;
-        double reach = Math.Max(Math.Max(Math.Max(Math.Abs(lo.X), Math.Abs(hi.X)), Math.Max(Math.Abs(lo.Y), Math.Abs(hi.Y))),
-                                Math.Max(Math.Abs(lo.Z), Math.Abs(hi.Z)));
+        double reach = Reach(box);
         double size = lo.DistanceTo(hi);
-        if (!double.IsFinite(reach) || !(size > 0) || !(reach > FarFactor * size))
+        if (!double.IsFinite(reach) || !(size > 0) || !(reach > factor * size))
         {
             return null;
         }
@@ -67,6 +117,22 @@ internal static class LocalFrame
         return centre * -1;
     }
 
+    // The frame that copies, for shapes drawn far off (decision 3602): an operation run on a copy of its input moved near the origin, its result moved back. The
+    // algorithms' tolerances are absolute (OCCT's 1e-7 above all), and the coordinates far from the origin are rounded to
+    // about 2.2e-16 of their size: 1e8 away that is 2.2e-8, a fifth of 1e-7, and a fillet of radius 0.5 failed there that
+    // built at the origin. Near the origin the input is used as it is; further than FarFactor times its size
+    // it is translated by a vector rounded to a power of two no smaller than its size. A coordinate within a factor of two
+    // of the vector's (every coordinate of the part in an axis where it is far from the origin) differs from it exactly
+    // (Sterbenz's lemma), and adding the vector back restores what the operation left as it was bit for bit. Not every
+    // coordinate is: one nearer zero in an axis whose shift isn't zero (a part straddling a coordinate plane in that axis,
+    // far in another) and an analytic surface's or curve's placement far from the part (a plane's origin anywhere on it) are
+    // rounded, there and back, by up to an ulp of the shift, the rounding the coordinates there have anyway (a translation
+    // adds to points only: weights, knots, directions and parameters unchanged). Where the copy's operation fails for a
+    // reason of accuracy and the shape's own succeeds, the shape's own is taken; a result valid near the origin is checked
+    // again where the shape is.
+    // The history runs from the given shape's sub-shapes to the result's; the diagnostics name the given shape's sub-shapes
+    // and the result's, and their messages, written where the operation ran, say that their coordinates are relative to the
+    // translation (lengths, radii and tolerances are the same in both places).
     /// <summary>
     /// <paramref name="operation"/> run on <paramref name="input"/> moved by <paramref name="shift"/>, given a map from the
     /// input's sub-shapes to the copy's, and its result moved back; <paramref name="inPlace"/> (the operation where the
@@ -74,18 +140,25 @@ internal static class LocalFrame
     /// copy's fails for a reason of accuracy (<paramref name="accuracyFailure"/>) and that succeeds, or where the result
     /// moved back isn't valid and that is. With <paramref name="check"/> the result moved back is checked again: moving
     /// rounds every coordinate to the grid where the shape is, and a result valid near the origin can be past its stored
-    /// tolerances there.
+    /// tolerances there. Where <paramref name="unplaced"/> is given, which takes a shape's placements into its geometry, the copy
+    /// of a shape that has any is made so (<see cref="Unlocated"/>).
     /// </summary>
     internal static Result<ShapeWithHistory<Shape>> Run(Shape input, Vector3D shift,
                                                        Func<Shape, Func<Shape, Shape>, Result<ShapeWithHistory<Shape>>> operation,
                                                        Func<Result<ShapeWithHistory<Shape>>> inPlace,
-                                                       Func<Diagnostic, bool> accuracyFailure, bool check)
+                                                       Func<Diagnostic, bool> accuracyFailure, bool check, Func<Shape, Shape?>? unplaced = null)
     {
-        if (!input.Transformed(Transform3D.Translation(shift), copyGeometry: true).TryGetValue(out ShapeWithHistory<Shape>? there))
+        Shape near = input;
+        Dictionary<Shape, Shape>? copyOf = unplaced is not null ? Unlocated(input, shift, unplaced, out near) : null;
+        if (copyOf is null)
         {
-            return inPlace();
+            if (!input.Transformed(Transform3D.Translation(shift), copyGeometry: true).TryGetValue(out ShapeWithHistory<Shape>? there))
+            {
+                return inPlace();
+            }
+            copyOf = Copies(input, there);
+            near = there.Shape;
         }
-        Dictionary<Shape, Shape> copyOf = Copies(input, there);
         var givenOf = new Dictionary<Shape, Shape>(ShapeComparer.Same);
         foreach (var (given, copy) in copyOf)
         {
@@ -102,7 +175,7 @@ internal static class LocalFrame
         Fits? fits;
         try
         {
-            (made, fits) = Isolated(() => operation(there.Shape, ToCopy));
+            (made, fits) = Isolated(() => operation(near, ToCopy));
         }
         catch (UnmappedException)
         {
@@ -261,6 +334,129 @@ internal static class LocalFrame
     }
 
     /// <summary>
+    /// The copy near the origin of a shape that has placements in it, and the input's sub-shapes with their copies; null where
+    /// it has none, or the copy can't be made or proved (the caller then copies as before). A shape moved far away the usual
+    /// way keeps its geometry where it was made, under a placement: the copy by transformation moves that geometry by the
+    /// shift and leaves the placement, so that the geometry is as far off the other way and every point of it, read through
+    /// the placement, is rounded as it was far away. Near the origin in name only: a varying fillet 1e6 away was refused as
+    /// off its round (lane VRF, review 2). Here the shift goes into the placements first, where a move far and a move back
+    /// cancel exactly, and the placements are then taken into the geometry (<paramref name="unplaced"/>, the caller's, as healing isn't Core's to use).
+    /// </summary>
+    private static Dictionary<Shape, Shape>? Unlocated(Shape input, Vector3D shift, Func<Shape, Shape?> unplaced, out Shape near)
+    {
+        near = input;
+        if (SubShapes(input).All(static s => s.Placement.IsIdentity))
+        {
+            return null;
+        }
+        Shape there;
+        try
+        {
+            if (unplaced(input.Moved(Transform3D.Translation(shift))) is not { } taken)
+            {
+                return null;
+            }
+            there = taken;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException and not OperationCanceledException)
+        {
+            return null;
+        }
+        if (SubShapes(there).Any(static s => !s.Placement.IsIdentity))
+        {
+            return null;
+        }
+        // Paired in the order an explorer meets them, each pair proved: a vertex by where it is, the others by their children
+        var copyOf = new Dictionary<Shape, Shape>(ShapeComparer.Same);
+        bool Proved(Shape given, Shape copy)
+        {
+            if (given.Type != copy.Type || given.Orientation != copy.Orientation)
+            {
+                return false;
+            }
+            if (given.Type == ShapeKind.Vertex)
+            {
+                Point3D a = Kerf.Engine.Topology.Brep.Tool.Pnt(ShapeCasts.Vertex(given)), b = Kerf.Engine.Topology.Brep.Tool.Pnt(ShapeCasts.Vertex(copy));
+                double reach = Math.Max(Math.Abs(a.X), Math.Max(Math.Abs(a.Y), Math.Abs(a.Z)));
+                return a.Translated(shift).DistanceTo(b) <= Kerf.Engine.Topology.Brep.Tool.Tolerance(ShapeCasts.Vertex(given)) + 64 * DoubleEpsilon * reach;
+            }
+            var x = new Iterator(given);
+            var y = new Iterator(copy);
+            for (; x.More() && y.More(); x.Next(), y.Next())
+            {
+                if (!copyOf.TryGetValue(x.Value(), out Shape mapped) || !mapped.IsSame(y.Value()) || x.Value().Orientation != y.Value().Orientation)
+                {
+                    return false;
+                }
+            }
+            return !x.More() && !y.More();
+        }
+        foreach (ShapeKind kind in Kinds.Reverse())
+        {
+            List<Shape> given = OfKind(input, kind), copies = OfKind(there, kind);
+            if (given.Count != copies.Count)
+            {
+                return null;
+            }
+            for (int i = 0; i < given.Count; i++)
+            {
+                if (!Proved(given[i], copies[i]))
+                {
+                    return null;
+                }
+                copyOf[given[i]] = copies[i];
+            }
+        }
+        // Compounds are none of the kinds above, and an explorer doesn't look for one inside another: they are paired from
+        // the given shape down, child by child, each child a compound paired the same way or a shape proved above. Two
+        // instances of a part in a compound are a compound in a compound, which had no copy, so that the whole had none
+        // and was copied as before: a law on one of two instances 1e6 away was refused as off its round (review 3)
+        bool Nested(Shape given, Shape copy)
+        {
+            if (given.Type != ShapeKind.Compound)
+            {
+                return Proved(given, copy);
+            }
+            if (copy.Type != ShapeKind.Compound || given.Orientation != copy.Orientation)
+            {
+                return false;
+            }
+            var x = new Iterator(given);
+            var y = new Iterator(copy);
+            for (; x.More() && y.More(); x.Next(), y.Next())
+            {
+                if (copyOf.TryGetValue(x.Value(), out Shape mapped))
+                {
+                    if (!mapped.IsSame(y.Value()) || x.Value().Orientation != y.Value().Orientation)
+                    {
+                        return false;
+                    }
+                }
+                else if (x.Value().Type != ShapeKind.Compound || !Nested(x.Value(), y.Value()))
+                {
+                    return false;
+                }
+            }
+            if (x.More() || y.More())
+            {
+                return false;
+            }
+            copyOf[given] = copy;
+            return true;
+        }
+        if (!copyOf.ContainsKey(input))
+        {
+            if (!Nested(input, there))
+            {
+                return null;
+            }
+            copyOf[input] = there;
+        }
+        near = there;
+        return copyOf;
+    }
+
+    /// <summary>
     /// Whether <paramref name="error"/> is a failure of accuracy, where the operation run where the shape is may do better
     /// than the copy's (decision 3602, as reviewed): the result not valid, not converged, an engine fault, a fit past its
     /// tolerance, or one of the operation's own <paramref name="own"/>. Refusals of principle (a radius too large, a work
@@ -289,10 +485,7 @@ internal static class LocalFrame
     private static double RoundingFloor(Shape shape)
     {
         BoundingBox box = shape.BoundsOrThrow(optimal: false);
-        Point3D lo = box.Minimum, hi = box.Maximum;
-        double reach = Math.Max(Math.Max(Math.Max(Math.Abs(lo.X), Math.Abs(hi.X)), Math.Max(Math.Abs(lo.Y), Math.Abs(hi.Y))),
-                                Math.Max(Math.Abs(lo.Z), Math.Abs(hi.Z)));
-        return 50 * DoubleEpsilon * reach;
+        return 50 * DoubleEpsilon * Reach(box);
     }
 
     // The worst fit an isolated attempt recorded, to be said if its result is taken

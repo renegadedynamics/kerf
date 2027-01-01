@@ -102,6 +102,7 @@ internal class RLine : PointLine
         }
         else
         {
+            RoomForOne(_svtx.Length());
             _svtx.Append(pnt);
         }
     }

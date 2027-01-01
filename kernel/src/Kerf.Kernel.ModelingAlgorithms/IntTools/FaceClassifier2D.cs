@@ -434,6 +434,14 @@ internal sealed class FaceClassifier2D
             if (nbEdges != 0)
             {
                 //-- count ++ with normal explorer and -- with Wire Explorer
+                // Kerf (decision 4124): the walk left edges out, so the bounds are of a part only, and a closed surface's face
+                // may lie a turn past them, where no point would be tried: they are taken from every edge
+                if (surf.IsUPeriodic || surf.IsVPeriodic)
+                {
+                    BrepTools.UVBounds(_face, w, out double u0, out double u1, out double v0, out double v1);
+                    (_umin, _umax) = (Min(_umin, u0), Max(_umax, u1));
+                    (_vmin, _vmax) = (Min(_vmin, v0), Max(_vmax, v1));
+                }
                 NCollection_Array1<Point2D> pClass = new(1, 2);
                 Point2D initPnt = new(0.0, 0.0);
                 //

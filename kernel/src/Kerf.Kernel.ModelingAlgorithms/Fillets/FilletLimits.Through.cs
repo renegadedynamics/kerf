@@ -43,7 +43,7 @@ internal static partial class FilletLimits
     {
         bool opened = false, beside = false;
         opens = outside = false;
-        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.EndRadius is not null))
+        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.Varies))
         {
             return null;
         }
@@ -203,7 +203,7 @@ internal static partial class FilletLimits
 
     // The fillet's cuts for LostBeside
     private static Func<Blocked, Cutter[]?> FilletCutters(Shape shape, EdgeFillet[] specs, FilletOptions options) =>
-        blocked => options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.EndRadius is not null) ? null
+        blocked => options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.Varies) ? null
             : StraightCuts(shape, specs.Select(static s => (s.Edge, (s.Radius, s.Radius), (double?)s.Radius)), null, blocked);
 
     // The chamfer's cuts for LostBeside
@@ -262,7 +262,7 @@ internal static partial class FilletLimits
     {
         bool opened = false;
         opens = false;
-        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.EndRadius is not null))
+        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.Varies))
         {
             return null;
         }
@@ -287,6 +287,11 @@ internal static partial class FilletLimits
         return cut;
     }
 
+    /// <summary>Whether a chamfer built past a face's end as its region breaks through a wall, as the same chamfer cut is held to (decision 3185); false where the cut isn't made.</summary>
+    internal static bool ChamferOpensWall(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options) =>
+        (PastFaceEnd(shape, specs, referenceFaces, options, out bool past) is { IsDone: true } && past)
+        || (ChamferCut(shape, specs, referenceFaces, options, true, out bool cut) is { IsDone: true } && cut);
+
     /// <summary>The warning on a fillet or chamfer built past the end of a face beside its edge (decision 3183).</summary>
     // sampled: The limit is the least width of the face found at the points checked along the edge, its far edge not straight
     // along it (decision 3197): what fits is at most that, not known to be that
@@ -295,7 +300,7 @@ internal static partial class FilletLimits
     {
         Diagnostic warned = Diagnostic.Warning(FilletDiagnostics.PastFaceEnd,
             $"The {what} with a {size} of {value:G6} on {Edges(edges)} runs past the end of a face beside the edge, "
-            + (sampled ? $"which is {limit:G12} wide where it's narrowest of the eleven points checked along the edge (it may be narrower between them): " : $"which a {size} of {limit:G12} uses up: ")
+            + (sampled ? $"which is {limit:G12} wide where it's narrowest of the points checked along the edge (it may be narrower between them): " : $"which a {size} of {limit:G12} uses up: ")
             + $"it's the edge's {(what == "fillet" ? "round" : "chamfer")} as if that face went on, cut where the part is, so it meets the face past that end at an edge, "
             + (sampled ? $"not tangent. A {size} less than the face's least width keeps the face." : $"not tangent. A {size} of {limit:G12} or less keeps the face."))
             .WithShapes(edges.Select(static e => (Shape)e));
@@ -309,7 +314,7 @@ internal static partial class FilletLimits
     /// </summary>
     public static bool OffRound(Shape shape, EdgeFillet[] specs, FilletOptions options, IEnumerable<Shape> filletFaces)
     {
-        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.EndRadius is not null))
+        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.Varies))
         {
             return false;
         }
@@ -442,7 +447,7 @@ internal static partial class FilletLimits
     {
         bool lost = false;
         removesEnd = false;
-        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.EndRadius is not null))
+        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.Varies))
         {
             return null;
         }
@@ -679,14 +684,19 @@ internal static partial class FilletLimits
         return points.All(p => Math.Abs(axis.DistanceTo(p) - r) <= tolerance && new Vector3D(middle, p).Dot(towardsEdge) >= -tolerance * towardsEdge.Magnitude);
     }
 
+    private const string PastBothWords = "runs past the ends of BOTH faces";
+
+    /// <summary>Whether a warning is <see cref="PastBothWarning"/>'s, which has the same code as that of one face.</summary>
+    private static bool IsPastBoth(Diagnostic warning) => warning.Message.Contains(PastBothWords, StringComparison.Ordinal);
+
     /// <summary>The warning on a fillet or chamfer built past the ends of both faces beside its edge at the same place along it
     /// (decision 3607): 3183's <c>fillet.past-face-end</c>, saying it runs past both.</summary>
     // sampled: as PastFaceEndWarning's
     public static Diagnostic PastBothWarning(Edge[] edges, double value, string what, string size, double limit, bool sampled)
     {
         Diagnostic warned = Diagnostic.Warning(FilletDiagnostics.PastFaceEnd,
-            $"The {what} with a {size} of {value:G6} on {Edges(edges)} runs past the ends of BOTH faces beside the edge at the same place along it, "
-            + (sampled ? $"the narrower {limit:G12} wide where it's narrowest of the eleven points checked along the edge (it may be narrower between them): "
+            $"The {what} with a {size} of {value:G6} on {Edges(edges)} {PastBothWords} beside the edge at the same place along it, "
+            + (sampled ? $"the narrower {limit:G12} wide where it's narrowest of the points checked along the edge (it may be narrower between them): "
                        : $"the narrower of which a {size} of {limit:G12} uses up: ")
             + $"it's the edge's {(what == "fillet" ? "round" : "chamfer")} as if both faces went on, cut where the part is, so there it touches neither face "
             + $"and meets the faces past their ends at edges, not tangent. "
@@ -1906,7 +1916,12 @@ internal static partial class FilletLimits
                 {
                     continue;
                 }
-                return true;
+
+                // By the cut that takes it and no other: behind another edge's faces is no reason for this one's tool to go on past its end there (decision 3873)
+                if (cut.InSection(q, tol))
+                {
+                    return true;
+                }
             }
             return false;
         }

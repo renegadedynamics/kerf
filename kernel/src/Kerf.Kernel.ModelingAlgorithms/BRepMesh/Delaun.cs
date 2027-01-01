@@ -474,6 +474,12 @@ internal sealed class Delaun
         public bool IsEmpty => _frames.IsEmpty();
     }
 
+    // Kerf: the most cells a side while a second attempt at a mesh mends the faces that cross (decision 3954). The nodes of such a
+    // narrow ring lie all but on one circle, and so do the circles of its triangles, each of which is then entered in nearly every
+    // cell. The mesh is the same whatever the cells, as they only say which circles are tried for a node, in the same order. The
+    // large faces beside have the usual cells, with which they are the quicker
+    private const int MostCellsAgain = 4;
+
     private void InitCirclesToolCore(in Box2d box, int cellsCountU, int cellsCountV)
     {
         box.Get(out double minX, out double minY, out double maxX, out double maxY);
@@ -495,8 +501,13 @@ internal sealed class Delaun
         _circles.SetMaxEntries(_meshData.MaxCircleEntries);
         _circles.LimitToProportion(_meshData.InProportion);
         _circles.SetMinMaxSize(new Xy(minX, minY), new Xy(maxX, maxY));
-        _circles.SetCellSize(deltaX / Math.Max(cellsCountU, scaler),
-                              deltaY / Math.Max(cellsCountV, scaler));
+        (int cellsU, int cellsV) = (Math.Max(cellsCountU, scaler), Math.Max(cellsCountV, scaler));
+        if (_meshData.Work is { IsMending: true })
+        {
+            (cellsU, cellsV) = (Math.Min(cellsU, MostCellsAgain), Math.Min(cellsV, MostCellsAgain));
+        }
+
+        _circles.SetCellSize(deltaX / cellsU, deltaY / cellsV);
 
         _initCircles = true;
     }
@@ -511,7 +522,8 @@ internal sealed class Delaun
     private NCollection_PackedMapOfInteger GetEdgesByType(DegreeOfFreedom edgeType)
     {
         NCollection_PackedMapOfInteger result = new();
-        NCollection_PackedMapOfInteger.Iterator edgeIt = new(_meshData!.LinksOfDomain());
+        _meshData!.Count(Tools.MeshWork.Link * (long)_meshData.LinksOfDomain().Extent());
+        NCollection_PackedMapOfInteger.Iterator edgeIt = new(_meshData.LinksOfDomain());
 
         for (; edgeIt.More(); edgeIt.Next())
         {
@@ -808,6 +820,7 @@ internal sealed class Delaun
             // order without moving them (unit 10J: List.RemoveAt was 7% of meshing, performance.md).
             List<int> circlesList = _circles.Select(vertex.Coord());
             int circlesLeft = circlesList.Count;
+            _meshData.Count(1 + _circles.LastInspected);
 
             int onEgdeId = 0, triangleId = 0;
             for (int circleIt = 0; circleIt < circlesList.Count; circleIt++)
@@ -878,6 +891,7 @@ internal sealed class Delaun
                         }
                     }
 
+                    _meshData.Count(1 + cursor / 2);
                     DeleteTriangle(circle, loopEdges);
                     circlesList[cursor] = RemovedCircle;
                     circlesLeft--;
@@ -952,8 +966,9 @@ internal sealed class Delaun
         while (linkStack.Count != 0)
         {
             int currentLinkId = linkStack.Pop();
+            _meshData!.Count(Tools.MeshWork.Link);
 
-            PairOfIndex pair = _meshData!.ElementsConnectedTo(currentLinkId);
+            PairOfIndex pair = _meshData.ElementsConnectedTo(currentLinkId);
             if (pair.IsEmpty)
             {
                 return false;
@@ -1233,8 +1248,27 @@ internal sealed class Delaun
     /// </summary>
     internal const long PolygonWorkFloor = 1L << 33, PolygonWorkPerLink = 1 << 16;
 
-    private long _polygonWork;
     private int _polygonSteps;
+
+    // Counts a step of the frontier's walks against a polygon of this length, and stops where they come to too many
+    private void Step(int length)
+    {
+        _meshData!.WalkSteps += length;
+        if ((++_polygonSteps & 63) != 0)
+        {
+            return;
+        }
+
+        Cancellation.ThrowIfRequested();
+        if (_meshData.InProportion && _meshData.WalkSteps > PolygonWorkFloor + PolygonWorkPerLink * _meshData.LinkCount)
+        {
+            throw new Tools.MeshFaceRefusedException(
+                $"The frontier's walks took {_meshData.WalkSteps} steps for {_meshData.LinkCount} links: the face's surface or range is out of proportion to its mesh");
+        }
+    }
+
+    // Counts the work of cutting up a polygon a walk closed, for a mesh whose work is counted
+    private void CountCut(int length) => _meshData!.CountVain(Tools.MeshWork.Cut * (long)length);
 
     private bool MeshLeftPolygonOf(int startEdgeId, bool isForward, NCollection_PackedMapOfInteger? skipped = null)
     {
@@ -1288,16 +1322,7 @@ internal sealed class Delaun
         while (pivotNode != firstNode)
         {
             // Kerf: each walk ends, but a face of tens of thousands of links could walk for hours (decision 1944)
-            _polygonWork += polygon.Length();
-            if ((++_polygonSteps & 63) == 0)
-            {
-                Cancellation.ThrowIfRequested();
-                if (_meshData!.InProportion && _polygonWork > PolygonWorkFloor + PolygonWorkPerLink * _meshData.LinkCount)
-                {
-                    throw new Tools.MeshFaceRefusedException(
-                        $"The frontier's walks took {_polygonWork} steps for {_meshData.LinkCount} links: the face's surface or range is out of proportion to its mesh");
-                }
-            }
+            Step(polygon.Length());
 
             B2d nextLinkBndBox = new();
             Vector2D nextLinkDir = new();
@@ -1400,6 +1425,7 @@ internal sealed class Delaun
         DataStructureOfDelaun.LinkedListOfInteger.Iterator linkIt = new(_meshData!.LinksConnectedTo(pivotNode));
         for (; linkIt.More(); linkIt.Next())
         {
+            _meshData.Count(1);
             int neighbourLinkInfo = linkIt.Value();
             int neighbourLinkId = Math.Abs(neighbourLinkInfo);
 
@@ -1503,6 +1529,7 @@ internal sealed class Delaun
                      ref linkBndBox);
 
         int polyLen = polygon.Length();
+        _meshData!.CountVain(polyLen + 1);
         // Don't check intersection with the last link
         if (isSkipLastEdge)
         {
@@ -1542,16 +1569,19 @@ internal sealed class Delaun
 
     private void AddTriangle(ReadOnlySpan<int> edgesId, ReadOnlySpan<bool> edgesOri, ReadOnlySpan<int> nodesId)
     {
+        _meshData!.Count(Tools.MeshWork.Triangle);
         int newTriangleId =
-            _meshData!.AddElement(new Triangle(edgesId, edgesOri, DegreeOfFreedom.Free));
+            _meshData.AddElement(new Triangle(edgesId, edgesOri, DegreeOfFreedom.Free));
 
         bool isAdded = true;
         if (_initCircles)
         {
+            long cells = _circles.CellsFilled;
             isAdded = _circles.Bind(newTriangleId,
                                      GetVertex(nodesId[0]).Coord(),
                                      GetVertex(nodesId[1]).Coord(),
                                      GetVertex(nodesId[2]).Coord());
+            _meshData.Count(Tools.MeshWork.Cell * (_circles.CellsFilled - cells));
         }
 
         if (!isAdded)
@@ -1698,6 +1728,7 @@ internal sealed class Delaun
         // Try to infect neighbor nodes
         for (; neighborsIt.More(); neighborsIt.Next())
         {
+            _meshData.Count(1);
             int neighborLinkId = neighborsIt.Value();
             if (survivedLinks.Contains(neighborLinkId))
             {
@@ -1767,6 +1798,8 @@ internal sealed class Delaun
             return false;
         }
 
+        _meshData!.CountVain(Tools.MeshWork.Corner * (long)polyLen);
+
         Xy centerPointXY = GetVertex(vertexId).Coord();
 
         MeshVertex firstVertex = GetVertex(polygonVertices[0]);
@@ -1824,6 +1857,7 @@ internal sealed class Delaun
 
         for (; neighborsIt.More(); neighborsIt.Next())
         {
+            _meshData.Count(1);
             int neighborLinkId = neighborsIt.Value();
             MeshEdge neighborLink = GetEdge(neighborLinkId);
             int otherNode = neighborLink.FirstNode();
@@ -1966,6 +2000,8 @@ internal sealed class Delaun
         Span<Point2D> splitLinkPnts = stackalloc Point2D[2];
         for (int polyIt = 1; polyIt < polyLen; ++polyIt)
         {
+            Cancellation.ThrowIfRequested();
+            CountCut(polyLen - polyIt);
             int curEdgeInfo = polygon[polyIt];
             int curEdgeId = Math.Abs(curEdgeInfo);
             MeshEdge curEdge = GetEdge(curEdgeId);
@@ -2175,6 +2211,8 @@ internal sealed class Delaun
                 }
 
                 nextPolyIt = polyIt;
+                Cancellation.ThrowIfRequested();
+                CountCut(polyLen - polyIt);
             }
 
             _ = curVec;
@@ -2298,8 +2336,11 @@ internal sealed class Delaun
         double minDist = RealLast();
         int pivotNode = nodes[1];
         int polyLen = polygon.Length();
+        CountCut(polyLen);
         for (int linkIt = 3; linkIt <= polyLen; ++linkIt)
         {
+            // Kerf (decision 3910): each link is held against all the others, and a polygon of thousands took half a minute
+            Cancellation.ThrowIfRequested();
             int linkInfo = polygon[linkIt];
             MeshEdge nextEdge = GetEdge(Math.Abs(linkInfo));
 
@@ -2331,6 +2372,7 @@ internal sealed class Delaun
             bool isIntersect = false;
             for (int refLinkNodeIt = 0; refLinkNodeIt < 2; ++refLinkNodeIt)
             {
+                CountCut(polyLen);
                 int linkFirstNode = nodes[refLinkNodeIt];
                 Point2D linkFirstVertex = refVertices[refLinkNodeIt];
 

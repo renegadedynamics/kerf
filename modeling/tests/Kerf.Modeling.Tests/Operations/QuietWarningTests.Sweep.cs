@@ -77,4 +77,45 @@ public partial class QuietWarningTests
         var made = Sweep(there, ring);
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.SweepTilted);
     }
+
+    // A rectangle, 140 round, its path started at a corner, or part-way along a side
+    private static Polyline Round(bool fromACorner) => new(fromACorner ? [P(0, 0), P(40, 0), P(40, 30), P(0, 30)] : [P(20, 0), P(40, 0), P(40, 30), P(0, 30), P(0, 0)], close: true);
+
+    // At a corner a section square to either side is square, whichever the path takes first there, on the corner or to one side of
+    // it: what it sweeps is its area times the way its centre goes round (decision 4092)
+    [Theory]
+    [InlineData(true, 0.0)]
+    [InlineData(true, 1.5)]
+    [InlineData(true, -3.0)]
+    [InlineData(false, 0.0)]
+    [InlineData(false, 0.4)]
+    public void A_section_square_to_either_side_of_a_closed_paths_corner_says_nothing(bool fromACorner, double inside)
+    {
+        var path = Round(fromACorner);
+        foreach (var side in path.Edges())
+        {
+            foreach (double at in new[] { 0.0, 0.5, 1.0 })
+            {
+                var along = side.TangentAt(at);
+                var place = side.PositionAt(at) + new Vector3D(0, 0, 1).Cross(along) * inside;
+                var made = Sweep((Sketch)(Placement.FromFrame(Frame3D.At(place, new Vector3D(0, 0, 1), along)) * new Sketch([new Rectangle(1, 1)])), path,
+                                 new ModelSweepOptions { Corners = SweepCorners.Mitered });
+                Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.SweepTilted);
+                Assert.Equal(140 - 8 * inside, made.Value.Shape.Volume, 6);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(5, 0.0)]
+    [InlineData(45, 0.0)]
+    [InlineData(45, 1.5)]
+    public void A_section_that_leans_from_both_sides_of_a_corner_still_says_so(double degrees, double inside)
+    {
+        var path = Round(true);
+        double lean = degrees * Math.PI / 180;
+        var made = Sweep((Sketch)(Placement.FromFrame(Frame3D.At(P(0, inside), new Vector3D(0, 0, 1), new Vector3D(Math.Cos(lean), Math.Sin(lean), 0))) * new Sketch([new Rectangle(1, 1)])), path,
+                         new ModelSweepOptions { Corners = SweepCorners.Mitered });
+        Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.SweepTilted);
+    }
 }

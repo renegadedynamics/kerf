@@ -67,6 +67,9 @@ internal class ThruSections : MakeShape
     private bool _useSmoothing;
     private bool _mutableInput;
     private Generator? _bfGenerator;
+
+    /// <summary>Kerf (decision 3916): a ruled loft's edges between sections as lines by their length (<see cref="Generator.LinesByLength"/>); off, OCCT's.</summary>
+    internal bool LinesByLength { get; init; }
     private ThruSectionErrorStatus _status;
     private WorkingOverlay? _overlay; // Kerf: the overlay the sections were written in, finished (unit 10H3)
 
@@ -561,7 +564,7 @@ internal class ThruSections : MakeShape
     private void CreateRuled()
     {
         int nbSects = _wires.Length();
-        _bfGenerator = new Generator();
+        _bfGenerator = new Generator { LinesByLength = LinesByLength };
         _bfGenerator.SetMutableInput(IsMutableInput);
         //  for (int i=1; i<=nbSects; i++) {
         int i;

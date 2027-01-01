@@ -441,6 +441,7 @@ internal sealed class Offset
                      bool offsetOutside = true, JoinKind joinType = Arc)
     {
         _shape = face;
+        Moves = offset != 0;
         double myOffset = offset;
         if (face.Orientation == global::Kerf.Topology.Orientation.Reversed)
         {
@@ -482,7 +483,10 @@ internal sealed class Offset
             }
         }
 
-        Surface theSurf = global::Kerf.Engine.Offsets.BRepOffset.Surface(s, myOffset, out _status);
+        // Kerf (decision 3884): one that is only C0 by its knots, and smooth across them, is offset as any smooth one
+        BrepTools.UVBounds(face, out double us, out double ue, out double vs, out double ve);
+        bool smooth = s.Continuity == global::Kerf.Geometry.Continuity.C0 && (myOffset == 0 || BRepOffset.SmoothAcross(s, us, ue, vs, ve, myOffset));
+        Surface theSurf = global::Kerf.Engine.Offsets.BRepOffset.Surface(s, myOffset, out _status, smooth);
 
         // processing offsets of faces with possible degenerated edges
         bool uminDegen = false;
@@ -843,6 +847,13 @@ internal sealed class Offset
                 double vstart, vend;
                 double f, l;
                 Curve2D C2d = Tool.CurveOnSurface(e, curFace, out f, out l)!;
+                // Kerf (decision 3914): a seam whose pcurve is a segment, or in a mitred offset any edge, as the line it is: these are carried
+                // on past their ends. Round joins stop at an edge between two faces, which stays as it was
+                bool carriedOn = joinType == global::Kerf.Geometry.JoinKind.Intersection || Tool.IsClosed(e, curFace);
+                if (carriedOn)
+                {
+                    C2d = Unbounded(C2d, theSurf);
+                }
                 Edge oe = new();
                 if (mapSS.ContainsKey(e) && !vonDegen.Contains(V1) && !vonDegen.Contains(V2))
                 { // c`est un edge de couture
@@ -851,6 +862,10 @@ internal sealed class Offset
                     Curve2D? C2d_1 = Tool.CurveOnSurface(ShapeCasts.Edge(localShape), curFace, out f, out l);
                     //	occ::handle<Geom2d_Curve> C2d_1 =
                     //	  BRep_Tool::CurveOnSurface(TopoDS::Edge(E.Reversed()),CurFace,f,l);
+                    if (C2d_1 is not null && carriedOn)
+                    {
+                        C2d_1 = Unbounded(C2d_1, theSurf);
+                    }
                     if (e.Orientation == Forward)
                     {
                         UpdateEdge(oe, C2d, C2d_1, _face, Tool.Tolerance(e));
@@ -1036,6 +1051,40 @@ internal sealed class Offset
         _face.Orient(face.Orientation);
 
         BrepTools.Update(_face);
+    }
+
+    // Kerf (decision 3914): a bounded pcurve that is a line run at unit speed (a segment written as a Bezier or B-spline of degree 1:
+    // a loft's seam on its cone or cylinder, a file's), as that line at the same parameters, which goes on for ever; itself otherwise.
+    // The offset edge's curve in space is made from its pcurve: from a line's, a line, which the mitred joins carry on past its ends as
+    // they need; from a segment's a B-spline as long as the segment, which stopped at the face it no longer meets. Only on a plane,
+    // cylinder or cone, whose straight lines go on: a spline's surface ends, and its edges stay as they were
+    private static Curve2D Unbounded(Curve2D curve, Surface surface)
+    {
+        while (surface is TrimmedSurface trim)
+        {
+            surface = trim.BasisSurface;
+        }
+        if (surface is not (PlaneSurface or CylindricalSurface or ConicalSurface))
+        {
+            return curve;
+        }
+        Curve2D basis = curve is TrimmedCurve2D trimmed ? trimmed.BasisCurve : curve;
+        if (basis is LineCurve2D
+            || basis is not (BezierCurve2D { ControlPointCount: 2, IsRational: false }
+                             or BSplineCurve2D { ControlPointCount: 2, KnotCount: 2, Degree: 1, IsRational: false, IsPeriodic: false }))
+        {
+            return basis is LineCurve2D ? basis : curve;
+        }
+        double first = basis.FirstParameter, last = basis.LastParameter;
+        Point2D from = basis.Value(first), to = basis.Value(last);
+        double length = from.DistanceTo(to);
+        if (!(length > global::Kerf.Engine.Foundation.Precision.PConfusion())
+            || !(Math.Abs(length - (last - first)) <= Max(global::Kerf.Engine.Foundation.Precision.PConfusion(), 1e-12 * length)))
+        {
+            return curve;
+        }
+        Vector2D along = new(from, to);
+        return new LineCurve2D(from.Translated(along * (-first / length)), new Direction2D(along));
     }
 
     // Kerf (decision 2819): how far onto the face's side of the axis the cut at the axis lands, so that rounding never leaves
@@ -2417,6 +2466,9 @@ internal sealed class Offset
     }
 
     //=================================================================================================
+
+    /// <summary>Whether the face is moved, not left where it is (an offset of 0).</summary>
+    public bool Moves { get; private set; }
 
     /// <summary>The status of the offset surface.</summary>
     public OffsetStatus Status() => _status;

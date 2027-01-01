@@ -22,7 +22,7 @@ internal static partial class BrepTools
             case BrepTVertex v:
             {
                 var newV = new BrepTVertex();
-                newV.Pnt(v.Pnt());
+                newV.Place(v.Drawn(), v.Location());
                 newV.Tolerance(v.Tolerance());
                 NCollection_List<PointRepresentation> points = newV.ChangePoints();
                 for (var it = new NCollection_List<PointRepresentation>.Iterator(v.Points()); it.More(); it.Next())
@@ -111,7 +111,7 @@ internal static partial class BrepTools
                 double tolA = va.Tolerance(), tolB = vb.Tolerance();
                 bool isSameTol = tolA.Equals(tolB)
                                  || (ignoreToleranceGuard && tolB > tolA && tolB <= tolA + 2.0 * Epsilon(tolA));
-                if (!va.Pnt().Equals(vb.Pnt()) || !isSameTol)
+                if (!va.Pnt().Equals(vb.Pnt()) || !va.Drawn().Equals(vb.Drawn()) || !va.Location().IsEqual(vb.Location()) || !isSameTol)
                 {
                     return false;
                 }

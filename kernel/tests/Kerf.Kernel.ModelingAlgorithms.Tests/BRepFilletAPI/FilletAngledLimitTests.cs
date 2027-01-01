@@ -262,11 +262,12 @@ public class FilletAngledLimitTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Two_edges_meeting_at_different_angles_where_ChFi3ds_corner_goes_wrong_a_chamfer_by_its_planes_a_fillet_refused(bool chamfer)
+    public void Two_edges_meeting_at_different_angles_where_ChFi3ds_corner_goes_wrong_a_chamfer_by_its_planes_a_fillet_by_the_common(bool chamfer)
     {
         // A hexagon's upright edge (its faces at 120 degrees) and a top edge (at 90) at one corner: to 4.3 ChFi3d's answer is what each
         // edge's own has in common; from about 4.33 it's valid and wrong, a chamfer of 4.4 leaving more than one of 4.3 did (decision 2554's
-        // finding). The chamfer is built from its planes now; the fillet fails, saying so
+        // finding). The chamfer is built from its planes now, and the fillet, whose corner was a patch off the ball (decision 3843), as what its two
+        // rounds have in common (3941)
         Shape hex = Prism(8, Hexagon);
         Edge[] edges = [.. AtCorner(hex, 8, Hexagon[1]).Where(e => Upright(e) || e.AllVertices().Any(v => Math.Abs(v.Point.X - Hexagon[0].X) < 1e-9 && Math.Abs(v.Point.Y - Hexagon[0].Y) < 1e-9))];
         Assert.Equal(2, edges.Length);
@@ -284,8 +285,56 @@ public class FilletAngledLimitTests
             Assert.Equal(Common(4.4), Made(wrong, "chamfer at 4.4").IntegrateVolume(Precise).Value, 1e-6 * 414);
             return;
         }
-        Assert.True(wrong.IsFailure);
-        Assert.Contains(wrong.Diagnostics, d => d.Code == FilletDiagnostics.Failed && d.Message.Contains("is wrong where two of them meet at a corner at different angles", StringComparison.Ordinal));
+        foreach (double size in new[] { 4.3, 4.35, 4.4, 4.9 })
+        {
+            Shape made = Made(Make(edges, size), "fillet at " + size);
+            Assert.Equal(HexagonsTwoRounds(size), made.IntegrateVolume(Precise).Value, 1e-6 * 480);
+            Assert.Equal(HexagonsTwoRounds(size), Made(Make(Enumerable.Reverse(edges), size), "the other way round").IntegrateVolume(Precise).Value, 1e-6 * 480);
+        }
+    }
+
+    // The hexagonal prism, sides 5 and 8 high, with an upright edge and a top one at its corner rounded by r. The chord along the top edge, d in
+    // from it, is 5 + 2 d / sqrt 3 to the middle, less what the upright's round takes at one end while d < r / 2; over it the top round leaves
+    // r - sqrt(r^2 - (r - d)^2) less than 8. With d = r (1 - cos t), by Simpson's rule
+    private static double HexagonsTwoRounds(double r)
+    {
+        double root = Math.Sqrt(3), middle = 2.5 * root;
+        double Chord(double d) => 5 + 2 * Math.Min(d, 2 * middle - d) / root;
+        double AtEnd(double d, double t) => (r + d) / root - r * Math.Sin(t);
+        double Over(Func<double, double, double> width, double from, double to)
+        {
+            const int Steps = 2000;
+            double step = (to - from) / Steps, sum = 0;
+            for (int k = 0; k <= Steps; k++)
+            {
+                double t = from + k * step, d = r * (1 - Math.Cos(t));
+                sum += (k is 0 or Steps ? 1 : k % 2 == 1 ? 4 : 2) * width(d, t) * r * (1 - Math.Sin(t)) * r * Math.Sin(t);
+            }
+            return sum * step / 3;
+        }
+        double turn = r > middle ? Math.Acos(1 - middle / r) : Math.PI / 2;
+        double top = Over((d, _) => Chord(d), 0, turn) + Over((d, _) => Chord(d), turn, Math.PI / 2);
+        return 8 * (37.5 * root - r * r * (1 / root - Math.PI / 6)) - top + Over(AtEnd, 0, Math.PI / 3);
+    }
+
+    [Fact]
+    public void A_corner_of_two_angles_is_held_to_what_every_edge_leaves_not_any_of_them()
+    {
+        // The same corner with a third edge across the prism, along its foot: the right answer passes and one with an edge left out doesn't. In one
+        // Boolean the second and third counted as what either has, and the right answer was refused (decision 3942)
+        Shape hex = Prism(8, Hexagon);
+        Edge top = TopEdge(hex, 8, Hexagon[0], Hexagon[1]);
+        Edge upright = AtCorner(hex, 8, Hexagon[1]).Single(Upright);
+        Edge foot = hex.AllEdges().Single(e => e.AllVertices().All(static v => Math.Abs(v.Point.Z) < 1e-9)
+                                               && e.AllVertices().All(v => new[] { Hexagon[3], Hexagon[4] }.Any(p => Math.Abs(v.Point.X - p.X) + Math.Abs(v.Point.Y - p.Y) < 1e-9)));
+        Edge[] edges = [upright, top, foot];
+        Shape Alone(Edge edge) => Made(hex.Chamfer([edge], 4.4), "alone");
+        Shape two = Kerf.Booleans.BooleanOperations.Intersect([Alone(upright)], [Alone(top)]).Value.Shape;
+        Shape three = Kerf.Booleans.BooleanOperations.Intersect([two], [Alone(foot)]).Value.Shape;
+        Assert.True(two.IntegrateVolume(Precise).Value - three.IntegrateVolume(Precise).Value > 1);
+        Diagnostic? Wrong(Shape made) => FilletLimits.WrongAtMixedMitre(hex, edges, made, e => Alone(e), "chamfer", "length", 4.4, static _ => 4.4);
+        Assert.Null(Wrong(three));
+        Assert.NotNull(Wrong(two));
     }
 
     private static double DistanceToLine((double X, double Y) p, (double X, double Y) a, (double X, double Y) b) =>

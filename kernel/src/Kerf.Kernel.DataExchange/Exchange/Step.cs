@@ -1036,6 +1036,9 @@ public static class Step
         // The entities the translation refuses, each with why, for the warning to name (decisions 2956 and 2957)
         using OperationContext.Scope refusing = EntityRefusals.Enter();
         EntityRefusals refused = EntityRefusals.Current!;
+        // Each edge's distance from its curves on faces worked out once for the healing and the check of the tolerances
+        // after it (decision 3912); the table goes with the read
+        using var kept = global::Kerf.Engine.Healing.Analysis.KeptDeviations.Keep();
         try
         {
             var status = reader.ReadStream(name, stream, indicator.Start(), stepLimits);

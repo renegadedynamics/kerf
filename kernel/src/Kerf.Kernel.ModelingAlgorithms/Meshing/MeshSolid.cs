@@ -15,7 +15,7 @@ namespace Kerf.Meshing;
 /// <summary>The codes of what keeps a mesh from bounding a solid, and of what was turned round to make it (decision 2804).</summary>
 public static class MeshDiagnostics
 {
-    /// <summary>An error: an edge with one triangle, a hole in the surface: <c>mesh.open</c>, with <c>count</c> and the first <c>triangle</c> (from 1).</summary>
+    /// <summary>An error: an edge with one triangle, a hole in the surface: <c>mesh.open</c>, with <c>count</c> and the first <c>triangle</c> (from 1). A warning where a closed solid's mesh, just made, is open (decision 3954), with <c>count</c> and the solid's place, <c>solid</c>.</summary>
     public static DiagnosticCode Open { get; } = new("mesh.open");
 
     /// <summary>An error: an edge of more than two triangles, or a point whose triangles make more than one fan:
@@ -97,9 +97,20 @@ public static class MeshDiagnostics
     /// ellipses 5 × 0.5 meshed 7.86% short, every point within 0.90 of the deflection). A shortfall past <c>bound</c> means
     /// the mesh is off its surface; within it, that the deflection is coarse for the part. Only forward and reversed faces
     /// count, as in the solid's volume. Open shells, solids with a face not meshed, and solids whose volume can't be
-    /// measured aren't compared; a mesh holding more than its solid isn't warned of.
+    /// measured aren't compared; a mesh holding more than its solid is <see cref="VolumeMismatch"/>'s to say.
     /// </summary>
     public static DiagnosticCode VolumeShort { get; } = new("mesh.volume-short");
+
+    /// <summary>
+    /// A closed solid's mesh holds more or less than the solid by more than a mesh within its deflection could:
+    /// <c>mesh.volume-mismatch</c> (decision 3800), a warning naming the solid (<c>Shapes</c>), where it is off by more than half as much
+    /// again as its area times the deflection. Either the mesh is off the solid's faces somewhere, or the solid itself is wrong (a
+    /// face folded over, or faces that pass through each other), as its volume isn't what its faces enclose. Its values:
+    /// <c>volume</c> (the solid's), <c>mesh-volume</c>, <c>deflection</c> (relative where the mesh's is), <c>bound</c> (that area times the
+    /// deflection, as a share of the solid's volume) and <c>solid</c> (its place among the shape's solids, from 0). Not said beside
+    /// <see cref="VolumeShort"/> or <see cref="Open"/> of the same solid, which say more.
+    /// </summary>
+    public static DiagnosticCode VolumeMismatch { get; } = new("mesh.volume-mismatch");
 
     /// <summary>
     /// No default deflection can be had: <c>mesh.deflection-unknown</c> (decision 2680), an error where no finite box is
@@ -1182,10 +1193,10 @@ public sealed record MeshParts
             throw new UnconfirmedMeasureException(problem);
         }
 
-        var total = new Kerf.Engine.Measurement.Properties();
+        Kerf.Engine.Measurement.Properties? total = null;
         foreach (TriangleMesh mesh in Meshes)
         {
-            total.Add(mesh.PropertiesOf(dimension));
+            Add(mesh.PropertiesOf(dimension));
         }
 
         foreach (Shape shape in MixedShapes)
@@ -1193,16 +1204,21 @@ public sealed record MeshParts
             for (var exp = new Explorer(shape, ShapeKind.Face); exp.More(); exp.Next())
             {
                 Face face = ShapeCasts.Face(exp.Current());
-                total.Add(TriangleMesh.IsMeshOnly(face) ? TriangleMesh.Gathered([face])!.PropertiesOf(dimension) : integrate(face));
+                Add(TriangleMesh.IsMeshOnly(face) ? TriangleMesh.Gathered([face])!.PropertiesOf(dimension) : integrate(face));
             }
         }
 
         if (!Remainder.IsDefault)
         {
-            total.Add(integrate(Remainder));
+            Add(integrate(Remainder));
         }
 
-        return total;
+        return total ?? new Kerf.Engine.Measurement.Properties();
+
+        // Summed about the first part's centre (decision 3833): about the world's origin, the moments of parts far from it
+        // lose their digits in the square of the distance
+        void Add(Kerf.Engine.Measurement.Properties part) =>
+            (total ??= new Kerf.Engine.Measurement.Properties(part.CentreOfMass())).Add(part);
     }
 
     /// <summary>The warnings the meshes' checks give for a volume (triangles turned round).</summary>

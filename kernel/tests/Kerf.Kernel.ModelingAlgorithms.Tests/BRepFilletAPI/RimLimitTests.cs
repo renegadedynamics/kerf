@@ -72,7 +72,8 @@ public class RimLimitTests
 
         // Past it the cone runs out through the bottom, as if the side went on, saying what fits (decision 3183); the two rims
         // share the side, and are still refused, saying the limit
-        var past = disc.Chamfer([top], 4 + 1e-6);
+        AssertRefused(disc.Chamfer([top], 4 + 1e-6), "4"); // but where it's asked to go on (3822)
+        var past = disc.Chamfer([top], 4 + 1e-6, new ChamferOptions { NarrowFaces = NarrowFaceChamfer.Continue });
         Assert.True(Assert.Single(past.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd).TryGetValue(DiagnosticValue.Limit, out double most));
         Assert.Equal(4, most, 1e-9);
         Assert.Equal(one, Volume(past), 1e-4);
@@ -211,7 +212,7 @@ public class RimLimitTests
         Shape l = L();
         Edge[] top = TopLoop(l);
         AssertRefused(l.Fillet(top, 8), "3");
-        AssertRefused(l.Chamfer(top, 8), "3");
+        AssertRefused(l.Chamfer(top, 8), "3"); // though a chamfer of 3 itself doesn't build (below), one just under it does (decision 3822)
         AssertRefused(l.Fillet(top, 3 + 1e-6), "3");
         foreach (double d in new[] { 3 - 1e-9, 3, 3 + 1e-9 })
         {

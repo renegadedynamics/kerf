@@ -2692,7 +2692,9 @@ internal static partial class BrepLibrary
                     {
                         norm = norm.Reversed();
                     }
-                    pt.SetNormal(i, norm);
+                    // Kerf (decision 3832): the surface is taken where the face is, the triangulation in its own frame, as
+                    // everything that reads its normals places them; OCCT stores the placed normal, turned twice when read
+                    pt.SetNormal(i, loc.IsIdentity ? norm : norm.Transformed(loc.Transform.Inverted()));
                 }
             }
 
@@ -2747,6 +2749,9 @@ internal static partial class BrepLibrary
                 continue;
             }
 
+            // Kerf (decision 3832): two faces drawn in frames of their own are compared in the one they share; OCCT compares
+            // each one's normals as it stores them
+            bool isTurned = loc1 != loc2;
             for (int edgNode = ptef1.Nodes().Lower(); edgNode <= ptef1.Nodes().Upper(); edgNode++)
             {
                 // Number of node
@@ -2759,12 +2764,17 @@ internal static partial class BrepLibrary
                 pt2.Normal(fNodF2, out NCollection_Vec3<float> norm2f);
                 var norm1 = new Xyz(norm1f.X(), norm1f.Y(), norm1f.Z());
                 var norm2 = new Xyz(norm2f.X(), norm2f.Y(), norm2f.Z());
+                if (isTurned)
+                {
+                    norm1 = Turned(norm1, loc1.Transform);
+                    norm2 = Turned(norm2, loc2.Transform);
+                }
                 double dot = norm1 * norm2;
                 if (dot > thresDot)
                 {
                     Xyz newNorm = (norm1 + norm2).Normalized();
-                    writable.Write(attached1).SetNormal(fNodF1, new Direction3D(newNorm));
-                    writable.Write(attached2).SetNormal(fNodF2, new Direction3D(newNorm));
+                    writable.Write(attached1).SetNormal(fNodF1, new Direction3D(isTurned ? Turned(newNorm, loc1.Transform.Inverted()) : newNorm));
+                    writable.Write(attached2).SetNormal(fNodF2, new Direction3D(isTurned ? Turned(newNorm, loc2.Transform.Inverted()) : newNorm));
                     retVal = true;
                 }
             }
@@ -2772,6 +2782,10 @@ internal static partial class BrepLibrary
 
         writable.Attach(shape);
         return retVal;
+
+        // A normal, null where none is defined, turned as the transformation turns directions
+        static Xyz Turned(Xyz normal, in Transform3D by) =>
+            normal.Modulus() > Constants.Resolution() ? new Direction3D(normal).Transformed(by).XYZ() : normal;
     }
 
     // Tool to estimate deflection of the given UV point with regard to its representation in 3D space.

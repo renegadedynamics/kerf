@@ -346,6 +346,20 @@ public class ExternalStepCorpusTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(Shortfall(face, box) <= 1e-9, $"Short of the face's trim by {Shortfall(face, box):G4}");
     }
 
+    /// <summary>
+    /// The same face's area and volume: the pcurve that dips past the surface's knot is why it is integrated along, as before kernel
+    /// decision 4097. Across, its area came to 10487.936 and was said to be within 4e-10 of itself. The figure is another
+    /// integration's, by 24 Gauss points on every piece of the boundary between the knots of either.
+    /// </summary>
+    [Theory]
+    [InlineData(1e-6)]
+    [InlineData(1e-9)]
+    public void AFaceTrimmedPastItsSurfaceKeepsItsArea(double tolerance)
+    {
+        double area = OneFace("ctc02-ap203-face368.brep").MassProperties(Dimension.Area, new MassOptions { Tolerance = tolerance }).Mass;
+        Assert.InRange(Math.Abs(area / 10488.170916098159 - 1), 0, 2e-9);
+    }
+
     // NIST CTC-02 (AP203 with PMI) where it is on this machine: KERF_NIST_PMI_DIR, the folder of NIST's PMI STEP files
     private static readonly string NistCtc02Path = Path.Combine(Environment.GetEnvironmentVariable("KERF_NIST_PMI_DIR") ?? "",
                                                                 "AP203 with PMI", "nist_ctc_02_asme1_ap203.stp");

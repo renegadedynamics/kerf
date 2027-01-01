@@ -206,6 +206,29 @@ internal partial class FilBuilder : FilletBuilderBase
 
     //=================================================================================================
 
+    /// <summary>
+    /// The radius <paramref name="c"/> along the whole contour <paramref name="ic"/>, running the way the edge
+    /// <paramref name="e"/> does as it is given (its orientation), and on a closed contour starting where it starts
+    /// (Kerf's own; lane VRF).
+    /// </summary>
+    internal void SetRadiusAlong(LawsFunction c, int ic, in Edge e)
+    {
+        (bool backwards, double start) = Lay(ic, e);
+        ((FilSpine)Value(ic)).SetRadius(c, backwards, start);
+    }
+
+    /// <summary>How a law given in the direction of an edge lies on its contour's spine: whether against it, and from where on a
+    /// closed one (NaN on an open one, from its own end).</summary>
+    internal (bool Backwards, double Start) Lay(int ic, in Edge e)
+    {
+        Spine spine = Value(ic);
+        int ie = spine.Index(e);
+        bool backwards = spine.Edges(ie).Orientation != e.Orientation;
+        return (backwards, !spine.IsPeriodic ? double.NaN : backwards ? spine.LastParameter(ie) : spine.FirstParameter(ie));
+    }
+
+    //=================================================================================================
+
     public bool IsConstant(int ic)
     {
         if (ic <= NbElements())
@@ -1205,6 +1228,20 @@ internal partial class FilBuilder : FilletBuilderBase
             }
 
 
+            if (fsp.HasLaw)
+            {
+                // The law on this surface's own side of its ends, where the next surface's side of the ball's path has another slope
+                double from = lin.Point(1).Parameter() - data.FirstExtensionValue(), to = lin.Point(lin.NbPoints()).Parameter() + data.LastExtensionValue();
+                func.SetLaw(fsp.LawOn(hGuide, from, to, 3 * _tolesp));
+                CarryOn(data, func, lin, fsp);
+            }
+
+            // Kerf (lane VRF): cut where the radius's law has a corner of its own, each piece ending on its own side's circle
+            if (LawCorners(func, lin) is { Count: > 1 } pieces)
+            {
+                return PerformPieces(seqData, func, lin, pieces, spine, s1, s2, or, gd1, gd2, gf1, gf2);
+            }
+
             RefuseEnvelopeCorner(func, lin, spine);
             _done = CompleteData(data, func, lin, s1, s2, or, gd1, gd2, gf1, gf2);
 
@@ -1285,7 +1322,267 @@ internal partial class FilBuilder : FilletBuilderBase
     /// </summary>
     internal IReadOnlyList<(Point3D At, double Off, double Gap, double Radius)> EnvelopeCorners => _envelopeCorners;
 
-    private void RefuseEnvelopeCorner(IEnvelopeSections func, global::Kerf.Engine.Fillets.Blend.Line? lin, Spine? spine)
+    // Kerf (lane VRF): where the walk's contacts leave the faces at an end of the spine, ChFi3d carries the surface on along its tangents to
+    // cut it there. That isn't the surface the balls sweep where the radius's law bends or is steep at the end: the balls themselves
+    // are carried on instead, the law going on along its slope. Where one can't be (a surface that ends), ChFi3d's way stands
+    private void CarryOn(SurfData data, EvolRad func, global::Kerf.Engine.Fillets.Blend.Line lin, FilSpine spine)
+    {
+        const int Points = 4;
+        LawsFunction law = spine.LawAlong();
+        math_Vector low = new(1, 4), high = new(1, 4);
+        func.GetBounds(low, high);
+        foreach (bool atStart in (ReadOnlySpan<bool>)[true, false])
+        {
+            double by = atStart ? data.FirstExtensionValue() : data.LastExtensionValue();
+            BlendPoint end = lin.Point(atStart ? 1 : lin.NbPoints());
+            law.D1(atStart ? spine.FirstParameter(1) : spine.LastParameter(spine.EdgeCount), out double radius, out double slope);
+            slope = atStart ? -slope : slope;
+            if (slope < 0)
+            {
+                by = Math.Min(by, -0.9 * radius / slope); // not down to nothing
+            }
+
+            if (by <= _tolesp || radius <= _tolapp3d)
+            {
+                continue;
+            }
+
+            // No further than the two surfaces are taken to go on (ChFi3d bounds a face's surface some way past the face): a
+            // section past that can't be solved again when the surface is fitted, and the fit failed (review 2: an open chain
+            // whose two ends meet at a shallow corner, where the guide is carried on by more than its first edge is long). What
+            // is left of the way past the surfaces' bounds is ChFi3d's to carry on, along the tangents, as it was
+            double whole = by;
+            List<BlendPoint> more = [];
+            BlendPoint near = end;
+            for (int attempt = 0; attempt < 4; attempt++)
+            {
+                more.Clear();
+                near = end;
+                for (int i = 1; i <= Points; i++)
+                {
+                    if (!func.PointAt(near, end.Parameter() + (atStart ? -by : by) * i / Points, out BlendPoint next))
+                    {
+                        break;
+                    }
+
+                    more.Add(next);
+                    near = next;
+                }
+
+                if (more.Count < Points)
+                {
+                    break;
+                }
+
+                double within = Within(end, near, low, high);
+                if (within >= 1.0)
+                {
+                    break;
+                }
+
+                by *= 0.95 * within;
+                more.Clear();
+                if (by <= _tolesp)
+                {
+                    break;
+                }
+            }
+
+            if (more.Count < Points)
+            {
+                continue;
+            }
+
+            foreach (BlendPoint p in more)
+            {
+                if (atStart)
+                {
+                    lin.Prepend(p);
+                }
+                else
+                {
+                    lin.Append(p);
+                }
+            }
+
+            if (atStart)
+            {
+                lin.SetStartPoints(CutEnd(near, true), CutEnd(near, false));
+                data.FirstExtensionValue(whole - by);
+            }
+            else
+            {
+                lin.SetEndPoints(CutEnd(near, true), CutEnd(near, false));
+                data.LastExtensionValue(whole - by);
+            }
+        }
+    }
+
+    // The share of the way from one point of a line to another that keeps within the surfaces' bounds: 1 where the other is inside
+    private static double Within(in BlendPoint from, in BlendPoint to, math_Vector low, math_Vector high)
+    {
+        Span<double> a = stackalloc double[4], b = stackalloc double[4];
+        from.ParametersOnS1(out a[0], out a[1]);
+        from.ParametersOnS2(out a[2], out a[3]);
+        to.ParametersOnS1(out b[0], out b[1]);
+        to.ParametersOnS2(out b[2], out b[3]);
+        double share = 1.0;
+        for (int k = 0; k < 4; k++)
+        {
+            if (b[k] < low[k + 1])
+            {
+                share = Math.Min(share, Math.Max((low[k + 1] - a[k]) / (b[k] - a[k]), 0.0));
+            }
+            else if (b[k] > high[k + 1])
+            {
+                share = Math.Min(share, Math.Max((high[k + 1] - a[k]) / (b[k] - a[k]), 0.0));
+            }
+        }
+
+        return share;
+    }
+
+    // A line's end at a point of it inside the faces
+    private Extremity CutEnd(in BlendPoint p, bool onFirst)
+    {
+        double u, v;
+        if (onFirst)
+        {
+            p.ParametersOnS1(out u, out v);
+        }
+        else
+        {
+            p.ParametersOnS2(out u, out v);
+        }
+
+        return new Extremity(onFirst ? p.PointOnS1() : p.PointOnS2(), u, v, p.Parameter(), _tolapp3d);
+    }
+
+    // Kerf (lane VRF): the walk cut where the sections jump between its ends, as at a corner of the radius's own law (a law of
+    // straight pieces, say): the line of each piece, its points the walk's between and one solved at each cut. One line, or
+    // none, where nothing jumps by enough for the approximation to be off by a hundredth of its tolerance
+    private List<global::Kerf.Engine.Fillets.Blend.Line>? LawCorners(EvolRad func, global::Kerf.Engine.Fillets.Blend.Line? lin)
+    {
+        int n = func.NbIntervals(Continuity.C0);
+        if (lin is null || n < 2 || lin.NbPoints() < 2 || !EnvelopeCornersBuilt || !EnvelopeCornersRefused)
+        {
+            return null;
+        }
+
+        NCollection_Array1<double> t = new(1, n + 1);
+        func.Intervals(t, Continuity.C0);
+        int count = lin.NbPoints();
+        double first = lin.Point(1).Parameter(), last = lin.Point(count).Parameter(), hair = Math.Max(_tolesp, 1.0e-6 * (last - first));
+        List<BlendPoint> cuts = [];
+        for (int i = 2; i <= n; i++)
+        {
+            double at = t[i];
+            if (at <= first + hair || at >= last - hair)
+            {
+                continue;
+            }
+
+            int nearest = 1;
+            for (int k = 2; k <= count; k++)
+            {
+                if (Math.Abs(lin.Point(k).Parameter() - at) < Math.Abs(lin.Point(nearest).Parameter() - at))
+                {
+                    nearest = k;
+                }
+            }
+
+            if (func.SectionGap(lin.Point(nearest), at, t[i - 1], t[i + 1], out double gap, out double radius) && radius > 0.0
+                && gap * gap > 0.02 * radius * _tolapp3d && func.PointAt(lin.Point(nearest), at, out BlendPoint cut))
+            {
+                cuts.Add(cut);
+            }
+        }
+
+        if (cuts.Count == 0)
+        {
+            return null;
+        }
+
+        List<global::Kerf.Engine.Fillets.Blend.Line> pieces = [];
+        int next = 1;
+        for (int i = 0; i <= cuts.Count; i++)
+        {
+            global::Kerf.Engine.Fillets.Blend.Line piece = new();
+            piece.Set(lin.TransitionOnS1(), lin.TransitionOnS2());
+            double from = i == 0 ? double.NegativeInfinity : cuts[i - 1].Parameter(), to = i == cuts.Count ? double.PositiveInfinity : cuts[i].Parameter();
+            if (i > 0)
+            {
+                piece.Append(cuts[i - 1]);
+            }
+
+            // Not the walk's points beside a cut, which crowd up to it
+            for (; next <= count && lin.Point(next).Parameter() < to; next++)
+            {
+                double at = lin.Point(next).Parameter();
+                if (at - from > hair && to - at > hair)
+                {
+                    piece.Append(lin.Point(next));
+                }
+            }
+
+            if (i < cuts.Count)
+            {
+                piece.Append(cuts[i]);
+            }
+
+            piece.SetStartPoints(i == 0 ? lin.StartPointOnFirst() : CutEnd(cuts[i - 1], true), i == 0 ? lin.StartPointOnSecond() : CutEnd(cuts[i - 1], false));
+            piece.SetEndPoints(i == cuts.Count ? lin.EndPointOnFirst() : CutEnd(cuts[i], true), i == cuts.Count ? lin.EndPointOnSecond() : CutEnd(cuts[i], false));
+            pieces.Add(piece);
+        }
+
+        return pieces;
+    }
+
+    // The surfaces of a walk cut by LawCorners, one after another; the corners between them are met or built as between two faces'
+    // (RefuseEnvelopeCorner, CompleteSetOfSurf)
+    private bool PerformPieces(NCollection_Sequence<SurfData> seqData, EvolRad func, global::Kerf.Engine.Fillets.Blend.Line lin,
+                               List<global::Kerf.Engine.Fillets.Blend.Line> pieces, Spine spine, FaceSurfaceAdaptor s1, FaceSurfaceAdaptor s2,
+                               Orientation or, bool gd1, bool gd2, bool gf1, bool gf2)
+    {
+        SurfData whole = new();
+        whole.Copy(seqData[1]);
+        double before = lin.Point(1).Parameter(), after = lin.Point(lin.NbPoints()).Parameter(), carry = 0.01 * (after - before);
+        for (int i = 0; i < pieces.Count; i++)
+        {
+            bool first = i == 0, last = i == pieces.Count - 1;
+            SurfData part = seqData[1];
+            if (!first)
+            {
+                part = new SurfData();
+                part.Copy(whole);
+                part.ChangeVertexFirstOnS1().Reset();
+                part.ChangeVertexFirstOnS2().Reset();
+                part.FirstExtensionValue(0);
+                seqData.Append(part);
+            }
+
+            if (!last)
+            {
+                part.ChangeVertexLastOnS1().Reset();
+                part.ChangeVertexLastOnS2().Reset();
+                part.LastExtensionValue(0);
+            }
+
+            global::Kerf.Engine.Fillets.Blend.Line piece = pieces[i];
+            func.Set(first ? before - carry : piece.Point(1).Parameter(), last ? after + carry : piece.Point(piece.NbPoints()).Parameter());
+            RefuseEnvelopeCorner(func, piece, spine, cut: true);
+            _done = CompleteData(part, func, piece, s1, s2, or, first && gd1, first && gd2, last && gf1, last && gf2);
+            if (!_done)
+            {
+                throw new FailureException("PerformSurf : Failed approximation!");
+            }
+        }
+
+        return true;
+    }
+
+    // cut: the line ends at corners of the law, which are between it and the next line, not in it
+    private void RefuseEnvelopeCorner(IEnvelopeSections func, global::Kerf.Engine.Fillets.Blend.Line? lin, Spine? spine, bool cut = false)
     {
         if (lin is null || spine is null || lin.NbPoints() < 1)
         {
@@ -1366,7 +1663,7 @@ internal partial class FilBuilder : FilletBuilderBase
                 }
                 else if (turns && EnvelopeEndsMeet)
                 {
-                    func.TiltEnd(point.Parameter(), (oend.DCentre - end.DCentre).Dot(across), length);
+                    func.TiltEnd(point.Parameter(), (end.SpeedAs(oend) - end.DCentre).Dot(across), length);
                 }
             }
 
@@ -1386,7 +1683,7 @@ internal partial class FilBuilder : FilletBuilderBase
         for (int i = 2; i <= n; i++)
         {
             double at = t[i];
-            if (at < lo || at > hi)
+            if (at < lo || at > hi || (cut && (at < lo + 3 * _tolesp || at > hi - 3 * _tolesp)))
             {
                 continue;
             }

@@ -26,6 +26,14 @@ internal sealed class FilSpine : Spine
     private readonly NCollection_Sequence<Xy> _parandrad = new();
     private readonly NCollection_List<LawsFunction> _laws = new();
 
+    // Kerf (lane VRF): the law given for the whole spine, which the radius follows itself; the pairs beside it are only
+    // what the spine's own questions read (is it constant, the greatest radius)
+    private LawsFunction? _given;
+    private bool _givenBackwards;
+    private double _givenStart;
+    private bool _guidesMade;
+    private Kerf.Fillets.RollingChain? _rolling;
+
     public FilSpine()
     {
     }
@@ -39,9 +47,11 @@ internal sealed class FilSpine : Spine
     {
         base.Reset(allData);
         _laws.Clear();
+        _guidesMade = false;
         if (allData)
         {
             _parandrad.Clear();
+            _given = null;
         }
         else if (_parandrad.Length() > 0) // Complete parandrad; a contour without radii has none (decision 1676)
         {
@@ -82,6 +92,7 @@ internal sealed class FilSpine : Spine
     /// <summary>Removes the constant radius on the edge <paramref name="e"/>.</summary>
     internal void UnSetRadius(in Edge e)
     {
+        _given = null;
         _splitdone = false;
         int ie = Index(e);
 
@@ -118,6 +129,7 @@ internal sealed class FilSpine : Spine
     /// <summary>Sets the constant radius on the whole spine.</summary>
     internal void SetRadius(double radius)
     {
+        _given = null;
         _parandrad.Clear();
         Xy firstUandR = new Xy(FirstParameter(), radius);
         Xy lastUandR = new Xy(LastParameter(), radius);
@@ -130,6 +142,13 @@ internal sealed class FilSpine : Spine
     /// relative position UandR.X() on the edge IinC).
     /// </summary>
     internal void SetRadius(in Xy uandR, int iinC)
+    {
+        // Kerf (lane VRF): a radius set at a place is a pair, so a law given before gives way to the pairs it left
+        _given = null;
+        SetPair(uandR, iinC);
+    }
+
+    private void SetPair(in Xy uandR, int iinC)
     {
         double w;
         if (iinC == 0)
@@ -208,6 +227,7 @@ internal sealed class FilSpine : Spine
     /// <summary>Removes the radius at the vertex <paramref name="v"/>.</summary>
     internal void UnSetRadius(in Vertex v)
     {
+        _given = null;
         double npar = Absc(v);
         for (int i = 1; i <= _parandrad.Length(); i++)
         {
@@ -220,23 +240,92 @@ internal sealed class FilSpine : Spine
     }
 
     /// <summary>
-    /// The law of evolution of the radius on the whole spine: the law's range is mapped onto the spine's, from its
-    /// first vertex to its last, and the radius interpolates the law's values at <see cref="LawSamples"/> + 1 evenly
-    /// spaced points. OCCT built a composite law from <paramref name="c"/>, dropped it and cleared the radii, so a fillet
-    /// by a law failed (decision 1433). <paramref name="iinC"/> is unused, as in OCCT.
+    /// The law of evolution of the radius on the whole spine: the law's range is laid on the spine's, from its first
+    /// vertex to its last, and the radius is the law itself (<see cref="SpineLaw"/>; lane VRF). OCCT built a composite
+    /// law from <paramref name="c"/>, dropped it and cleared the radii, so a fillet by a law failed; decision 1433 had the
+    /// radius interpolate the law's values at <see cref="LawSamples"/> + 1 evenly spaced points, level at both ends,
+    /// which a law with a slope at an end isn't. The pairs are still set, for the spine's own questions.
+    /// <paramref name="iinC"/> is unused, as in OCCT.
     /// </summary>
-    internal void SetRadius(LawsFunction c, int iinC)
+    internal void SetRadius(LawsFunction c, int iinC) => SetRadius(c, false, double.NaN);
+
+    /// <summary>
+    /// As <see cref="SetRadius(LawsFunction, int)"/>, the law laid from the spine's last vertex to its first where
+    /// <paramref name="backwards"/>, and on a closed spine starting at the abscissa <paramref name="start"/> (NaN for
+    /// the spine's own start). With the chain its ball rolls along (<paramref name="rolling"/>), the radius at each of
+    /// ChFi3d's sections is the law's at that section's own ball (<see cref="GuideLaw"/>).
+    /// </summary>
+    internal void SetRadius(LawsFunction c, bool backwards, double start, Kerf.Fillets.RollingChain? rolling = null)
     {
-        _ = iinC;
+        _rolling = rolling;
         _splitdone = false;
         _parandrad.Clear();
-        c.Bounds(out double lawFirst, out double lawLast);
-        double spineFirst = FirstParameter(), spineLast = LastParameter();
+        _given = c;
+        _givenBackwards = backwards;
+        _givenStart = start;
+        // From the first vertex to the last: ChFi3d carries the spine itself on past them (FirstParameter(), LastParameter())
+        double spineFirst = FirstParameter(1), spineLast = LastParameter(EdgeCount);
+        SpineLaw law = Given(spineFirst, spineLast)!;
         for (int i = 0; i <= LawSamples; i++)
         {
-            double t = (double)i / LawSamples;
-            SetRadius(new Xy(spineFirst + t * (spineLast - spineFirst), c.Value(lawFirst + t * (lawLast - lawFirst))), 0);
+            double w = spineFirst + (double)i / LawSamples * (spineLast - spineFirst);
+            SetPair(new Xy(w, law.Value(i == LawSamples && IsPeriodic ? spineFirst : w)), 0);
         }
+    }
+
+    /// <summary>Which of <paramref name="count"/> + 1 even points from <paramref name="wf"/> to <paramref name="wl"/> the walk is
+    /// best started from: 0, the first, unless a law was given that is nothing at the spine's start, and then where the radius
+    /// is greatest, or that has corners round a closed spine, and then as far from them as there is.</summary>
+    internal int WidestStart(double wf, double wl, int count)
+    {
+        if (_given is not null && IsPeriodic)
+        {
+            // Round a closed spine the walk's two ends meet where it starts, and a corner of the law can't be built there: as far from
+            // one as there is
+            double period = Period();
+            IReadOnlyList<double> corners = Given(-0.5 * period, 1.5 * period)!.Corners();
+            return corners.Count == 0 ? 0
+                : Enumerable.Range(0, count + 1).MaxBy(i => corners.Min(c => Math.Abs(wf + (wl - wf) * i / count - c)));
+        }
+        if (Given(FirstParameter(1), LastParameter(EdgeCount)) is not { } law || law.Value(FirstParameter(1)) > 0)
+        {
+            return 0;
+        }
+        int best = 0;
+        double greatest = 0;
+        for (int i = 0; i <= count; i++)
+        {
+            double t = (double)i / count, r = law.Value(wf * (1.0 - t) + wl * t);
+            if (r > greatest)
+            {
+                (best, greatest) = (i, r);
+            }
+        }
+        return best;
+    }
+
+    /// <summary>Whether the radius follows a law given for the whole spine.</summary>
+    internal bool HasLaw => _given is not null;
+
+    /// <summary>That law, over the lengths of the edges.</summary>
+    internal LawsFunction LawAlong() => Given(FirstParameter(1), LastParameter(EdgeCount))!;
+
+    // The law given, over the abscissae first to last; null where none was
+    private SpineLaw? Given(double first, double last)
+    {
+        if (_given is null)
+        {
+            return null;
+        }
+        _given.Bounds(out double a, out double b);
+        double spineFirst = FirstParameter(1), spineLast = LastParameter(EdgeCount);
+        if (IsPeriodic)
+        {
+            double start = double.IsNaN(_givenStart) ? spineFirst : _givenStart, period = spineLast - spineFirst;
+            return new SpineLaw(_given, a, b, start, _givenBackwards ? start - period : start + period, true, first, last);
+        }
+        return _givenBackwards ? new SpineLaw(_given, a, b, spineLast, spineFirst, false, first, last)
+                               : new SpineLaw(_given, a, b, spineFirst, spineLast, false, first, last);
     }
 
     /// <summary>The intervals in which a radius law is sampled (decision 1433).</summary>
@@ -245,6 +334,11 @@ internal sealed class FilSpine : Spine
     /// <summary>True if the radius is constant all along the spine.</summary>
     public bool IsConstant()
     {
+        if (_given is not null)
+        {
+            return false; // a constant law is given as a radius
+        }
+
         if (_parandrad.IsEmpty())
         {
             return false;
@@ -267,6 +361,11 @@ internal sealed class FilSpine : Spine
     /// <summary>True if the radius is constant all along the edge <paramref name="ie"/>.</summary>
     public bool IsConstant(int ie)
     {
+        if (_given is not null)
+        {
+            return false;
+        }
+
         double uf = FirstParameter(ie);
         double ul = LastParameter(ie);
 
@@ -530,12 +629,94 @@ internal sealed class FilSpine : Spine
         }
     }
 
+    /// <summary>
+    /// The law given, over the part of the guide a walked surface covers (Kerf, lane VRF): its pieces there, the first and the last
+    /// read on past the part's ends, so that a corner of the ball's path within <paramref name="hair"/> of an end is the next
+    /// surface's, not this one's.
+    /// </summary>
+    internal Composite LawOn(ElSpine els, double from, double to, double hair)
+    {
+        hair = Math.Min(hair, 1e-2 * (to - from));
+        double a = from + hair, b = to - hair, past = to - from;
+        List<LawsFunction> pieces = _guidesMade && _rolling is not null && !(EdgeCount == 1 && GetType() == CurveKind.Line)
+            && GuideLaw.Pieces(Given(a, b)!, els, _rolling, a, b) is { } read ? [.. read] : [.. Given(a, b)!.Pieces()];
+        // A piece too short to fit sections over, where a cut comes just inside an end of the surface: left to its neighbour, whose
+        // radius and slope it takes on from there, unless the slope turns there
+        for (int i = pieces.Count - 1; i >= 0 && pieces.Count > 1; i--)
+        {
+            pieces[i].Bounds(out double low, out double high);
+            if (high - low >= 1e-3 * past)
+            {
+                continue;
+            }
+            LawsFunction beside = pieces[i > 0 ? i - 1 : 1];
+            double at = i > 0 ? low : high;
+            pieces[i].D1(at, out double r, out double slope);
+            beside.D1(at, out _, out double other);
+            if (Math.Abs(slope - other) * past <= 1e-6 * r)
+            {
+                beside.Bounds(out double first, out double last);
+                pieces[i > 0 ? i - 1 : 1] = beside.Trim(i > 0 ? first : low, i > 0 ? high : last, 0);
+                pieces.RemoveAt(i);
+            }
+        }
+        Composite whole = new();
+        for (int i = 0; i < pieces.Count; i++)
+        {
+            pieces[i].Bounds(out double low, out double high);
+            whole.ChangeLaws().Append(pieces[i].Trim(i == 0 ? from - past : low, i == pieces.Count - 1 ? to + past : high, 0));
+        }
+        return whole;
+    }
+
+    /// <summary>
+    /// Kerf (lane VRF): the elementary spines have their guides, so a law given is read over the guides' parameters
+    /// (<see cref="GuideLaw"/>), where it was laid on the edges' lengths.
+    /// </summary>
+    internal void GuidesMade()
+    {
+        if (_given is null)
+        {
+            return;
+        }
+        _guidesMade = true;
+        _laws.Clear();
+        for (NCollection_List<ElSpine>.Iterator it = new(_elspines); it.More(); it.Next())
+        {
+            AppendLaw(it.Value());
+        }
+    }
+
     private Composite ComputeLaw(ElSpine els)
     {
         double tol3d = global::Kerf.Engine.Foundation.Precision.Confusion();
         double deb, fin, curdeb, curfin;
         curdeb = deb = els.FirstParameter();
         curfin = fin = els.LastParameter();
+
+        // Kerf (lane VRF): a law given for the spine is the radius, on every piece of it and past its ends
+        if (Given(deb, fin) is { } given)
+        {
+            Composite whole = new();
+            if (els.IsPeriodic)
+            {
+                whole.SetPeriodic();
+            }
+            if (_guidesMade && _rolling is not null && !(EdgeCount == 1 && GetType() == CurveKind.Line)
+                && GuideLaw.Pieces(given, els, _rolling, deb, fin) is { } pieces)
+            {
+                foreach (GuideLaw piece in pieces)
+                {
+                    whole.ChangeLaws().Append(piece);
+                }
+                return whole;
+            }
+            foreach (SpineLaw piece in given.Pieces())
+            {
+                whole.ChangeLaws().Append(piece);
+            }
+            return whole;
+        }
         int ideb = Index(deb, true);
         int ifin = Index(fin, false);
         int len = EdgeCount;

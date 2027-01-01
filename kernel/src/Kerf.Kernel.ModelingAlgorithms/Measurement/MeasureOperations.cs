@@ -1,13 +1,16 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Collections.Immutable;
+using Kerf.Construction;
 using Kerf.Engine.Classification;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Geometry.Bounds;
 using Kerf.Engine.Intersection.CurveSurface;
 using Kerf.Engine.Measurement;
 using Kerf.Engine.Measurement.Distance;
 using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Meshing;
 using Kerf.Topology;
@@ -32,7 +35,7 @@ public static class MeasureOperations
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
     {
         /// <summary>The volume the shape's faces bound, whatever the shape is (OCCT's <c>BRepGProp::VolumeProperties</c>): zero for a shape
-        /// without faces; for an open shell, the signed volume of the cone from its location's origin.</summary>
+        /// without faces; for an open shell, the signed volume of the cone from the middle of its vertices.</summary>
         /// <returns>The figure, or a failure with <see cref="MeasurementDiagnostics.AccuracyUnconfirmed"/> naming the face and why where it
         /// couldn't be confirmed to the tolerance (decision 2460); an approximation kept past its tolerance on the way is the
         /// result's warning (decision 2797). Before 0.11 it threw (decision 3008).</returns>
@@ -136,7 +139,7 @@ public static class MeasureOperations
                 return measured.TryGetValue(out MassProperties? value) ? value : throw new UnconfirmedMeasureException(measured.Diagnostics.First(d => d.IsError));
             }
 
-            return ToMassProperties(Integrate(s, dimension, options ?? Moments, closed: true), dimension);
+            return ToMassProperties(Integrate(s, dimension, options ?? Moments, closed: true), dimension, s);
         }
 
         /// <summary>
@@ -429,7 +432,7 @@ public static class MeasureOperations
 
             try
             {
-                MassProperties mixed = ToMassProperties(Integrate(s, dimension, options ?? Moments, closed: true), dimension);
+                MassProperties mixed = ToMassProperties(Integrate(s, dimension, options ?? Moments, closed: true), dimension, s);
                 return dimension == Dimension.Volume ? Result<MassProperties>.Success(mixed, [.. parts.VolumeWarnings()]) : mixed;
             }
             catch (UnconfirmedMeasureException e)
@@ -440,7 +443,7 @@ public static class MeasureOperations
 
         try
         {
-            return ToMassProperties(Integrate(s, dimension, options ?? Moments, closed: true), dimension);
+            return ToMassProperties(Integrate(s, dimension, options ?? Moments, closed: true), dimension, s);
         }
         catch (UnconfirmedMeasureException e)
         {
@@ -455,16 +458,36 @@ public static class MeasureOperations
         Shape s = MeshSolids.OrThrow(given, "A line's crossings");
 
         var hits = ImmutableArray.CreateBuilder<LineHit>();
-        var intersector = new CurveShapeIntersector();
-        for (intersector.Init(s, line, tolerance); intersector.More(); intersector.Next())
+        // A frozen shape's intersector is kept for the next line (decision 4108), as a curve projected point by point asks
+        // for hundreds: its faces' boxes and polyhedra don't depend on the line
+        TShape? key = s.TShape() is { IsFrozen: true } frozen && WorkingOverlay.Current is null ? frozen : null;
+        LineTool? tool = key is null ? null : LineTools.Take(key);
+        if (tool is null || !tool.Shape.IsSameAndOriented(s) || !tool.Tolerance.Equals(tolerance))
+        {
+            tool = new LineTool(s, tolerance, new CurveShapeIntersector { KeepsPolyhedra = key is not null });
+            tool.Intersector.Load(s, tolerance);
+        }
+
+        CurveShapeIntersector intersector = tool.Intersector;
+        for (intersector.Init(new CurveAdaptor(new LineCurve3D(line))); intersector.More(); intersector.Next())
         {
             hits.Add(new LineHit(intersector.Pnt(), intersector.W(), intersector.Face(), intersector.U(), intersector.V(),
                                  intersector.State()));
         }
 
+        if (key is not null)
+        {
+            LineTools.Give(key, tool, intersector.BytesKept);
+        }
+
         // Stable, so hits at one parameter keep the order OCCT found them in
         return [.. hits.OrderBy(static h => h.LineParameter)];
     }
+
+    private sealed record LineTool(Shape Shape, double Tolerance, CurveShapeIntersector Intersector);
+
+    // The last 8 shapes met by lines, in 32 MiB together (decision 4108)
+    private static readonly LentTools<TShape, LineTool> LineTools = new(8, 32L << 20);
 
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
     {
@@ -481,7 +504,7 @@ public static class MeasureOperations
         /// </summary>
         /// <returns>
         /// Whether it does, or where the classifier couldn't decide, a failure with <see cref="MeasurementDiagnostics.ClassificationUnknown"/> naming
-        /// the point and why (decision 2941): every line it tried touched a B-spline or Bézier face too closely to prove where
+        /// the point and why (decision 2941): every line it tried touched a curved face (B-spline, Bézier, revolved or extruded) too closely to prove where
         /// it crosses, or the proof's work for the point ran out. Never a guess.
         /// </returns>
         /// <exception cref="ArgumentException">The shape is null, the point has a NaN or infinite coordinate (or one past 2e100), or the tolerance is
@@ -796,24 +819,24 @@ public static class MeasureOperations
         switch (dimension)
         {
             case Dimension.Length:
-                MassPropertiesBuilder.LinearProperties(shape, props, options.CountSharedSubShapesOnce, options.UseTriangulation, settled: true);
+                MassPropertiesBuilder.LinearProperties(shape, props, options.CountSharedSubShapesOnce, options.UseTriangulation, settled: true, aboutMiddle: true);
                 break;
             case Dimension.Area when options.Tolerance > 0:
                 // A face that carries a mesh is measured on it with UseTriangulation; any other as the tolerance says (decision 2981)
                 props = Settled(shape, dimension, options, massOnly, (p, tolerance) =>
                     MassPropertiesBuilder.SurfaceProperties(measured, p, tolerance, options.CountSharedSubShapesOnce, massOnly, closeGaps: true, confirm: true,
-                                                            useTriangulation: options.UseTriangulation));
+                                                            useTriangulation: options.UseTriangulation, aboutMiddle: true));
                 break;
             case Dimension.Area:
-                MassPropertiesBuilder.SurfaceProperties(shape, props, options.CountSharedSubShapesOnce, options.UseTriangulation, closeGaps: true);
+                MassPropertiesBuilder.SurfaceProperties(shape, props, options.CountSharedSubShapesOnce, options.UseTriangulation, closeGaps: true, aboutMiddle: true);
                 break;
             case Dimension.Volume when options.Tolerance > 0:
                 props = Settled(shape, dimension, options, massOnly, (p, tolerance) =>
                     MassPropertiesBuilder.VolumeProperties(measured, p, tolerance, options.ClosedShellsOnly, options.CountSharedSubShapesOnce, massOnly, closeGaps: true, confirm: true,
-                                                           useTriangulation: options.UseTriangulation));
+                                                           useTriangulation: options.UseTriangulation, aboutMiddle: true));
                 break;
             case Dimension.Volume:
-                MassPropertiesBuilder.VolumeProperties(shape, props, options.ClosedShellsOnly, options.CountSharedSubShapesOnce, options.UseTriangulation, closeGaps: true);
+                MassPropertiesBuilder.VolumeProperties(shape, props, options.ClosedShellsOnly, options.CountSharedSubShapesOnce, options.UseTriangulation, closeGaps: true, aboutMiddle: true);
                 break;
             default:
                 throw new KernelArgumentOutOfRangeException(nameof(dimension), dimension, "Not a dimension.");
@@ -1092,10 +1115,12 @@ public static class MeasureOperations
         }
     }
 
-    internal static MassProperties ToMassProperties(Properties props, Dimension dimension)
+    internal static MassProperties ToMassProperties(Properties props, Dimension dimension, Shape shape = default)
     {
         double mass = props.Mass();
-        Point3D centre = props.CentreOfMass();
+        // Without mass there is no centre: the origin of the shape's placement is given, as OCCT gives it, not the point the
+        // sums were taken about (decision 3833)
+        Point3D centre = Math.Abs(mass) < 1e-20 && !shape.IsDefault ? new Point3D(0, 0, 0).Transformed(shape.Placement.Transform) : props.CentreOfMass();
         props.StaticMoments(out double mx, out double my, out double mz);
         (double, double, double) moments = (0, 0, 0);
         (Direction3D, Direction3D, Direction3D) axes = (Direction3D.UnitX, Direction3D.UnitY, Direction3D.UnitZ);
@@ -1156,7 +1181,7 @@ public static class MeasureOperations
             .Select(m => ShortTypeName(m!.DeclaringTypeName) + "." + m.Name);
         string where = string.Join(" <- ", frames);
         return Diagnostic.Warning(MeasurementDiagnostics.ClassificationFailed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"Whether the point ({point.X:G9}, {point.Y:G9}, {point.Z:G9}) is inside the shape couldn't be decided: the classifier failed with {e.GetType().Name}: {e.Message}{(where.Length > 0 ? " (in " + where + ")" : "")}. This is a fault of the kernel or of a damaged shape; the answer is Unknown."));
+            $"Whether the point {LocalFrame.Said(point, "G9")} is inside the shape couldn't be decided: the classifier failed with {e.GetType().Name}: {e.Message}{(where.Length > 0 ? " (in " + where + ")" : "")}. This is a fault of the kernel or of a damaged shape; the answer is Unknown."));
     }
 
     // A type's name without its namespace or generic arguments (Kerf.Engine.X.Inter`10[...] gives Inter)
@@ -1186,7 +1211,7 @@ public static class MeasureOperations
                     return Containment.Out;
                 }
                 Diagnostic why = Diagnostic.Error(MeasurementDiagnostics.ClassificationUnknown, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                    $"Whether the point ({point.X:G9}, {point.Y:G9}, {point.Z:G9}) is on the face couldn't be decided: the search of the face for a point within the tolerance couldn't finish."));
+                    $"Whether the point {LocalFrame.Said(point, "G9")} is on the face couldn't be decided: the search of the face for a point within the tolerance couldn't finish."));
                 return decided ? throw new UndecidedPointException(why) : Containment.Unknown;
             }
         }
@@ -1340,7 +1365,7 @@ public static class MeasureOperations
         if (!(Math.Abs(point.X) < at) || !(Math.Abs(point.Y) < at) || !(Math.Abs(point.Z) < at))
         {
             throw new KernelArgumentException(string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"The point ({point.X}, {point.Y}, {point.Z}) isn't finite, or is past the kernel's infinity, 2e100, so it has no place to classify."), name);
+                $"The point {LocalFrame.Said(point, "")} isn't finite, or is past the kernel's infinity, 2e100, so it has no place to classify."), name);
         }
     }
 

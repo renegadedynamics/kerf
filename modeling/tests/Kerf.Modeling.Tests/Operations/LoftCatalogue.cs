@@ -27,7 +27,7 @@ public static class LoftCatalogue
     private static Wire Rectangle(double w, double h, double z, double turn = 0) => Polygon(z, turn, (w / 2, h / 2), (-w / 2, h / 2), (-w / 2, -h / 2), (w / 2, -h / 2));
 
     private static Wire Blob(double z, double s = 1) =>
-        ShapeFactory.FromEdgesInAnyOrder([new Spline([P(10 * s, 0, z), P(3 * s, 6 * s, z), P(-8 * s, 7 * s, z), P(-6 * s, -2 * s, z), P(2 * s, -9 * s, z)], periodic: true).Edge]).Value;
+        ShapeFactory.FromEdgesInAnyOrder([KernelSpline.Closed(P(10 * s, 0, z), P(3 * s, 6 * s, z), P(-8 * s, 7 * s, z), P(-6 * s, -2 * s, z), P(2 * s, -9 * s, z)).Edges()[0]]).Value;
 
     private static Wire Arc(double r, double z) =>
         ShapeFactory.FromEdges([ShapeFactory.Arc(new Circle3D(Level(z), r), Kerf.Geometry.Angle.FromDegrees(0), Kerf.Geometry.Angle.FromDegrees(180)).Value]).Value;

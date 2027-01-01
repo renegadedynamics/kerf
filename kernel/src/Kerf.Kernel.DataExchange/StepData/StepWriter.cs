@@ -914,11 +914,36 @@ internal class StepWriter
         AddShort(aText[..aLength]);
     }
 
+    // Kerf (decision 3838): from here up a real whose 13 digits don't read back as it is written with every digit it needs.
+    // OCCT writes 13 digits, so a coordinate of 6e7 (a part 100 km off) was rounded by up to 5e-6, fifty times the tolerance
+    // its edges meet to: cylinders and rings came back not valid from 10 km. Below 1e5 the rounding is 5e-9 at most
+    private const double WholeFrom = 1e5;
+
+    // The shortest text that reads back as the same number, with the point a STEP real must have
+    private static string Whole(double val)
+    {
+        string text = val.ToString("R", CultureInfo.InvariantCulture);
+        if (text.Contains('.'))
+        {
+            return text;
+        }
+
+        int e = text.IndexOf('E');
+        return e < 0 ? text + "." : text.Insert(e, ".");
+    }
+
     /// <summary>Sends a real parameter (works with FloatWriter).</summary>
     public void Send(double val)
     {
         //    Floating point value, cleaned of trailing "0000" and "E+00"
         int lng = _thefloatw.Write(val, out string lval);
+        if (Math.Abs(val) >= WholeFrom && double.IsFinite(val) && !NativeRealDigits.IsNative
+            && !(double.TryParse(lval, NumberStyles.Float, CultureInfo.InvariantCulture, out double read) && read == val))
+        {
+            lval = Whole(val);
+            lng = lval.Length;
+        }
+
         AddParam();
         AddCString(lval, lng); // handles specific format: if needed
     }

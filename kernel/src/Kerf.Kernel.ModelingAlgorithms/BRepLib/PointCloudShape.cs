@@ -201,9 +201,9 @@ internal abstract class PointCloudShape
         BrepTools.UVBounds(aFace, out double uMin, out double uMax, out double vMin, out double vMax);
         var classifier = new FClass2d(aFace, global::Kerf.Engine.Foundation.Precision.Confusion());
 
-        Placement loc = face.Placement;
+        // Kerf (decision 3832): the surface's whole placement, the face's and its surface's own in it; OCCT takes the first alone
+        Surface? surf = Tool.Surface(aFace, out Placement loc);
         Transform3D trsf = loc.Transform;
-        Surface? surf = Tool.Surface(aFace, out _);
         if (surf is null)
         {
             return false;

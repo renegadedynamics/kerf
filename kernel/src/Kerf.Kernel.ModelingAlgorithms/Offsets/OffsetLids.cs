@@ -151,6 +151,13 @@ internal static class OffsetLids
             }
         }
 
+        // A face turned inside out is wrong with or without the lids, and moved by twice its radius it all but lies on itself, where
+        // splitting it took minutes (decision 4002)
+        if (OffsetLimits.TurnedOver(input, openings, distance, solid, what) is { } turnedOver)
+        {
+            return new EngineOutcome(false, static () => default, Failure: turnedOver);
+        }
+
         Shape[] first = Around(faces, kept, traced, null), second = Around(faces, traced, kept, first);
         Result<ShapeWithHistory<Shape>> splitting = BooleanOperations.Partition([Compound.Create(first), Compound.Create(second)], new BooleanOptions { CheckResult = false });
         if (!splitting.TryGetValue(out ShapeWithHistory<Shape>? split))
@@ -227,6 +234,11 @@ internal static class OffsetLids
         ShapeHistory whole = ShapeHistory.Compose(ShapeHistory.FromEngine(history), ShapeHistory.FromEngine(straightening), split.History,
                                                   ShapeHistory.FromEngine(dropped));
         Shape result = opened;
+        // Decision 3999: the engine's own solid wasn't closed here, so a wall that runs on over the opening would first be valid now
+        if (OffsetOpenings.Covered(result, input, openings, distance, join, what) is { } runsOn)
+        {
+            return new EngineOutcome(false, static () => default, Failure: runsOn);
+        }
         return made with { Shape = () => result, History = whole.ToEngine() };
     }
 
@@ -255,6 +267,22 @@ internal static class OffsetLids
             }
         }
         return null;
+    }
+
+    /// <summary>Whether every point of the openings out of the walls' reach, on a coarse grid, is open: stricter than <see cref="Check"/>,
+    /// which asks only that not all of them are covered, for a wall whose shape is known.</summary>
+    internal static bool Clear(Shape made, Shape input, IReadOnlyList<Face> openings, double distance, JoinKind join)
+    {
+        foreach (Face opening in openings)
+        {
+            Face[] on = [.. made.AllFaces().Where(f => LiesOn(f, opening))];
+            double tolerance = 2 * (Tolerances.Linear + Tool.Tolerance(opening));
+            if (on.Length > 0 && OutOfReach(input, openings, opening, distance, join, 9).Any(p => Array.Exists(on, f => f.Distance(ShapeFactory.VertexAt(p)).TryGetValue(out DistanceResult? near) && near.Value <= tolerance)))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static EngineOutcome CoveredWhole(string what, Face opening) =>
@@ -301,21 +329,22 @@ internal static class OffsetLids
     // reaches, so must be open. An opening too narrow to stay open is rightly covered. A kept face's wall reaches its thickness
     // from the face itself; a face that meets the opening is run on to it, so its whole surface counts (at an obtuse angle the
     // rim is wider than the wall is thick); and a mitred wall runs on past its face as far as the mitre of the sharpest edge
-    // that meets the face, there too by the surface
+    // that meets the face, there too by the surface. A round that runs on smoothly from the opening isn't run on past it, and its
+    // surface, a whole cylinder, would seem to reach right across an opening
     private static bool StillOpen(Shape input, IReadOnlyList<Face> openings, Face opening, double distance, JoinKind join) =>
         OutOfReach(input, openings, opening, distance, join).Any();
 
-    private static IEnumerable<Point3D> OutOfReach(Shape input, IReadOnlyList<Face> openings, Face opening, double distance, JoinKind join)
+    private static IEnumerable<Point3D> OutOfReach(Shape input, IReadOnlyList<Face> openings, Face opening, double distance, JoinKind join, int steps = 24)
     {
-        const int steps = 24;
         double wall = Math.Abs(distance) * 1.001 + Tool.Tolerance(opening);
         Face[] kept = [.. input.AllFaces().Where(f => !openings.Any(o => o.IsSame(f)))];
         double[] mitres = join == JoinKind.Arc ? [.. kept.Select(static _ => 1.0)] : Mitres(kept);
         var corners = new HashSet<Shape>(opening.AllVertices().Select(static v => (Shape)v), ShapeComparer.Same);
-        var walls = kept.Select((f, i) => (Face: f, Surface: Tool.Surface(f)!, Reach: wall * mitres[i], Meets: f.AllVertices().Any(v => corners.Contains(v)) && !LiesOn(f, opening))).ToArray();
-        bool Reaches((Face Face, Surface Surface, double Reach, bool Meets) of, Point3D p) =>
+        HashSet<Shape> rounds = OffsetPlugs.Rounds(input, opening, distance);
+        var walls = kept.Select((f, i) => (Face: new FaceDistances.One(f), Surface: Tool.Surface(f)!, Reach: wall * mitres[i], Meets: f.AllVertices().Any(v => corners.Contains(v)) && !LiesOn(f, opening) && !rounds.Contains(f))).ToArray();
+        bool Reaches((FaceDistances.One Face, Surface Surface, double Reach, bool Meets) of, Point3D p) =>
             !(of.Surface.TryProjectNearest(p, out var on) && on.Point.DistanceTo(p) > wall)
-            && (of.Meets || !(of.Face.Distance(ShapeFactory.VertexAt(p)).TryGetValue(out DistanceResult? away) && away.Value > of.Reach));
+            && (of.Meets || of.Face.Within(p, of.Reach));
 
         FaceSurfaceAdaptor own = new(opening, false);
         var within = new FClass2d(opening, Tolerances.Linear);
@@ -335,7 +364,7 @@ internal static class OffsetLids
 
     // How many times its thickness each face's mitred wall can reach from it: 1/cos of half the angle between two faces' normals at
     // the sharpest edge between them that meets the face, squared, as a corner of three faces reaches further than their edges
-    private static double[] Mitres(Face[] kept)
+    internal static double[] Mitres(Face[] kept)
     {
         var sharpest = new Dictionary<Shape, double>(ShapeComparer.Same);
         var beside = new Dictionary<Shape, Vector3D>(ShapeComparer.Same);
@@ -561,7 +590,7 @@ internal static class OffsetLids
     // Whether a face lies on the opening's surface: the middles of its edges do, and the middle of its parameters, on a surface
     // of the same kind. The engine can give the offset's trace a loop turned the wrong way about for its face, so nothing here
     // asks what is inside the face (no point is, to a classifier or a hatcher)
-    private static bool LiesOn(Face face, Face opening)
+    internal static bool LiesOn(Face face, Face opening)
     {
         FaceSurfaceAdaptor own = new(face, false), other = new(opening, false);
         if (own.GetType() != other.GetType())

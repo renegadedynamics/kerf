@@ -41,7 +41,7 @@ public static partial class Operations
     /// <exception cref="ArgumentNullException"><paramref name="shapes"/> is null.</exception>
     public static Result<ModelShape> BoundingBox<T>(IEnumerable<T> shapes) where T : struct, IShape => BoundingBoxOf(Shapes(shapes));
 
-    private static Result<ModelShape> BoundingBoxOf(IEnumerable<Shape> shapes) =>
+    private static Result<ModelShape> BoundingBoxOf(IEnumerable<Shape> shapes, double? margin = null, IEnumerable<IShape>? given = null) =>
         Failures.Carrying(() =>
         {
             // Phase 5: in builder mode the objects default to the builder's object and the boxes are combined with mode
@@ -59,6 +59,7 @@ public static partial class Operations
             // back; where the geometry itself is unbounded it is misuse
             var boxes = new BoundingBox?[objectList.Count];
             var notes = new List<Diagnostic>();
+            double measured = 0;
             for (int i = 0; i < objectList.Count; i++)
             {
                 var obj = objectList[i];
@@ -68,7 +69,7 @@ public static partial class Operations
                     boxes[i] = obj.BoxWithWarnings();
                     continue;
                 }
-                if (obj.TryAs<Vertex>(out _))
+                if (margin is null && obj.TryAs<Vertex>(out _))
                     continue;
                 var box = obj.CheckedBox();
                 switch (box.Kind)
@@ -77,6 +78,7 @@ public static partial class Operations
                         break;
                     case ShapeBoxKind.Measured:
                         notes.Add(box.Reason!.WithShapes(obj));
+                        measured = Math.Max(measured, box.Tolerance);
                         break;
                     case ShapeBoxKind.Enclosure:
                         return Result<ModelShape>.Failure(Diagnostic.Error(ModelingDiagnostics.BoxNotKnown,
@@ -89,10 +91,21 @@ public static partial class Operations
                             $"A box needs a finite extent, and this {obj.ShapeType}'s geometry is unbounded, so its box is infinite by what it is.").WithShapes(obj));
                 }
                 boxes[i] = box.Box;
+                if (margin is { } by)
+                {
+                    // Moved in by half its least size or more, a box closes up
+                    var least = Math.Min(box.Box.Size.X, Math.Min(box.Box.Size.Y, box.Box.Size.Z));
+                    if (least + 2 * by <= Constants.Tolerance)
+                        return Result<ModelShape>.Failure(Diagnostic.Error(ModelingDiagnostics.ConstructionFailed, string.Create(CultureInfo.InvariantCulture,
+                            $"A margin of {by:G6} leaves nothing of this {obj.ShapeType}'s box, {box.Box.Size.X:G6} x {box.Box.Size.Y:G6} x {box.Box.Size.Z:G6}: it must be more than {-least / 2:G6}."))
+                            .WithShapes(obj).WithValue(DiagnosticValue.Limit, -least / 2));
+                    var grow = new Vector3D(by, by, by);
+                    boxes[i] = new BoundingBox(box.Box.Minimum - grow, box.Box.Maximum + grow);
+                }
             }
 
             ModelShape built;
-            if (objectList.All(o => o.Dim == 2) && boxes.All(b => b is { } box && IsFlat(box)))
+            if (margin is null && objectList.All(o => o.Dim == 2) && boxes.All(b => b is { } box && IsFlat(box)))
                 built = new Sketch(boxes.Select(b => (Shape)FaceExtensions.MakeFromWires(ShapeBuilders.PolygonWire(BoundsRectangle(b!.Value)), null, null)).ToList());
             else
             {
@@ -112,6 +125,14 @@ public static partial class Operations
                     newObjects.Add(ShapeBuilders.BoxSolid(bbox.Size.X, bbox.Size.Y, bbox.Size.Z, Frame3D.At(bbox.Minimum)));
                 }
                 built = new Part(newObjects);
+            }
+            if (margin is not null)
+            {
+                // The box is exact, and as near the shape as the box it was measured from (decision 4031)
+                Assured.Exact("a bounding box moved out by a margin: a box");
+                if (measured > 0)
+                    Assured.Figure(Figure.Measured(measured, boxes.OfType<BoundingBox>().SelectMany(b => new[] { b.Minimum, b.Maximum }).Max(Reach)));
+                Assured.Inputs(given);
             }
             return Result<ModelShape>.Success(built, [.. notes]);
         });
@@ -157,6 +178,25 @@ public static partial class Operations
     {
         LayerArgumentNullException.ThrowIfNull(shape);
         return shape.IsEmpty ? new Part() : BoundingBoxOf(Shapes<Part>([shape])).Narrowed<Part>();
+    }
+
+    /// <summary>
+    /// The shape's bounding box, along the world's axes, moved out by <paramref name="margin"/> on every side, as a box in a Part: stock to cut
+    /// a part from, or the space to keep clear round it. A negative margin moves the sides in. An empty shape gives an empty Part.
+    /// </summary>
+    /// <remarks>It is always a box: a flat shape's is as thick as twice the margin.</remarks>
+    /// <returns>The box, or a failure: <see cref="ModelingDiagnostics.ConstructionFailed"/> where a margin moves the sides in past each other, with the
+    /// margin it must be more than as its <see cref="DiagnosticValue.Limit"/>, and as <see cref="BoundingBox(Part)"/> fails.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="shape"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The margin isn't finite.</exception>
+    public static Result<Part> BoundingBox(IShape shape, double margin)
+    {
+        LayerArgumentNullException.ThrowIfNull(shape);
+        if (!double.IsFinite(margin))
+            throw new LayerArgumentOutOfRangeException(nameof(margin), margin, "A margin must be finite.");
+        if (shape.IsEmpty)
+            return new Part();
+        return BoundingBoxOf(Shapes<IShape>([shape]), margin, [shape]).Narrowed<Part>();
     }
 
     /// <summary>
@@ -268,7 +308,7 @@ public static partial class Operations
     public static Result<Part> Revolve(IEnumerable<IShape> profiles, Axis3D axis, Angle? angle = null, ModelRevolveOptions? options = null)
     {
         var given = Listed(profiles);
-        return Failures.Try(() => RevolveOrThrow(Shapes(given), axis, (angle?.Degrees ?? 360.0), (options ?? ModelRevolveOptions.Default).Clean, given));
+        return Failures.Try(() => RevolveOrThrow(Shapes(given), axis, angle ?? Angle.FromDegrees(360.0), options ?? ModelRevolveOptions.Default, given));
     }
 
     // What an operation that consumes what it is given (a sweep, a loft, a revolution) was given, as objects where they are,
@@ -296,7 +336,7 @@ public static partial class Operations
     public static Result<Sketch> FillOutline(IEnumerable<IShape> edges)
     {
         var given = Listed(edges);
-        return FillOutlineOf(Shapes(given), given);
+        return FillOutlineOf(Shapes(given), given, () => Assured.Inputs(given));
     }
 
     /// <inheritdoc cref="FillOutline{T}(IEnumerable{T})"/>
@@ -316,13 +356,22 @@ public static partial class Operations
     private static Shape Given(IShape target)
     {
         LayerArgumentNullException.ThrowIfNull(target);
-        return target.AsShape();
+        return Noted(target);
+    }
+
+    // A shape given, a kernel shape noted as one the operation was given (an object's is noted as its shape is read)
+    private static Shape Noted(IShape given)
+    {
+        var shape = given.AsShape();
+        if (given is not ModelShape)
+            WarningLog.ReadKernelShape(shape);
+        return shape;
     }
 
     private static IEnumerable<Shape> Shapes<T>(IEnumerable<T> shapes) where T : IShape
     {
         LayerArgumentNullException.ThrowIfNull(shapes);
-        return shapes.Select(s => s is null ? throw new LayerArgumentNullException(nameof(shapes), "A shape is null.") : s.AsShape());
+        return shapes.Select(s => s is null ? throw new LayerArgumentNullException(nameof(shapes), "A shape is null.") : Noted(s));
     }
 
     /// <summary>
@@ -531,6 +580,51 @@ public static partial class Operations
         return (Part)FilletCore(Given(target), list, radius, target as ModelShape, options);
     }
 
+    // The edges filleted each as its spec says, or along their chains by laws: the body of Fillet's overloads for them and of the
+    // objects' shorthands
+    internal static Part EdgeFilletsOrThrow(IShape target, IEnumerable<Kerf.Fillets.EdgeFillet> edges, ModelFilletOptions? options = null)
+    {
+        LayerArgumentNullException.ThrowIfNull(target);
+        LayerArgumentNullException.ThrowIfNull(edges);
+        Kerf.Fillets.EdgeFillet[] specs = [.. edges];
+        if (specs.Length == 0)
+            throw new LayerArgumentOutOfRangeException(nameof(edges), "No edge is given to fillet.");
+        foreach (var spec in specs)
+        {
+            // Zero only at one end of a radius that varies, where the round closes to the corner
+            bool varies = spec.EndRadius is { } end && double.IsFinite(end) && end >= 0 && spec.Radius >= 0 && spec.Radius + end > 0;
+            if (!double.IsFinite(spec.Radius) || (spec.EndRadius is null ? !(spec.Radius > 0) : !varies))
+                throw new LayerArgumentOutOfRangeException(nameof(edges), spec, "A fillet's radius must be finite and more than zero (or zero at one end of the two where it varies).");
+            // A law is the whole of the radius: `with` can set Radius and EndRadius on what Along made, and neither means anything there
+            if (spec.Law is { } law && (spec.EndRadius is not null || spec.Radius != law.Size))
+                throw new LayerArgumentException($"A fillet made by EdgeFillet.Along has its radius from its law, {law}: Radius and EndRadius can't be set on it. Make another by Along, or one with a radius and an end radius.", nameof(edges));
+        }
+        var shape = Given(target);
+        using var log = HistoryLog.Open();
+        log.Bring(target as ModelShape);
+        if (shape.Dim != 3 || shape.IsShell())
+            throw new LayerArgumentException("A fillet by edges takes a 3D object.", nameof(target));
+        return (Part)InFrame.Run(FilletsNear, WarningLog.OpenIn, shape, (IReadOnlyList<Kerf.Fillets.EdgeFillet>)specs, options).Object();
+    }
+
+    [NearOrigin]
+    private static Made FilletsNear(Shape shape, IReadOnlyList<Kerf.Fillets.EdgeFillet> specs, ModelFilletOptions? options)
+    {
+        double smallest = specs.Min(static s => Math.Max(s.Radius, s.EndRadius ?? 0));
+        // Measured where a radius varies or the edges' radii differ; edges all given one constant radius are the plain overload's
+        // fillet, and stated as that is: the same solid isn't measured by one overload and unverified by the other
+        bool measured = specs.Any(static s => s.Law is not null || s.EndRadius is not null) || specs.Any(s => s.Radius != specs[0].Radius);
+        var newPart = TopoUtil.As3D(shape).FilletedByOrThrow(specs, (options ?? ModelFilletOptions.Default).KernelFor(shape, smallest) with { MeasureRounds = measured }, Assured.Rounds);
+        return new Made([newPart], static s => new Part(s), ModelHistory.Of([newPart]), CreditRule.Carry, "Fillet");
+    }
+
+    internal static Part LawFilletOrThrow(IShape target, IEnumerable<Edge> edges, Kerf.Fillets.RadiusLaw law, ModelFilletOptions? options = null)
+    {
+        LayerArgumentNullException.ThrowIfNull(edges);
+        LayerArgumentNullException.ThrowIfNull(law);
+        return EdgeFilletsOrThrow(target, edges.Select(e => Kerf.Fillets.EdgeFillet.Along(e, law)), options);
+    }
+
     internal static ModelShape VertexFilletOrThrow(IShape target, IEnumerable<Vertex> vertices, double radius)
     {
         LayerArgumentNullException.ThrowIfNull(target);
@@ -570,6 +664,11 @@ public static partial class Operations
     /// the larger of 1e-6 mm and 1e-9 of the faces' size), any surface. The solid is turned outward, its volume positive. <see cref="Sew"/> makes an open sheet of
     /// faces; <see cref="Openings"/> finds what keeps faces from closing.
     /// </summary>
+    /// <remarks>
+    /// Faces that cross one another are refused where a crossing is found, also one that lies wholly inside both faces. A narrow
+    /// one can be missed (decision 4019), and one no deeper than the faces' own edges and corners state is warned of. Faces
+    /// that had to be sewn a second time, with edges fitted closer, are enclosed only where they are proved not to cross.
+    /// </remarks>
     /// <param name="surfaces">The faces, or shapes holding them.</param>
     /// <param name="options">The sewing tolerance; <see cref="EncloseOptions.Default"/> if null.</param>
     /// <returns>
@@ -579,7 +678,8 @@ public static partial class Operations
     /// one <see cref="ModelingDiagnostics.EncloseOpening"/> for each opening, its loop and largest gap;
     /// <see cref="ModelingDiagnostics.EncloseNotManifold"/> where an edge is on more than two faces;
     /// <see cref="ModelingDiagnostics.EncloseInvalid"/> where sewing left a face out, made more than one shell, or the solid
-    /// isn't valid; <see cref="ModelingDiagnostics.EncloseSelfIntersects"/> where faces cross away from their shared edges;
+    /// isn't valid; <see cref="ModelingDiagnostics.EncloseSelfIntersects"/> where faces cross away from their shared edges (within what
+    /// those state, the warning <see cref="DiagnosticCode.FacesCross"/> instead);
     /// <see cref="ModelingDiagnostics.EncloseNoVolume"/> where they enclose none;
     /// <see cref="ModelingDiagnostics.NoFaces"/> where no faces were given.
     /// </returns>
@@ -599,7 +699,12 @@ public static partial class Operations
         if (faces.Count == 0)
             throw Failures.NoFaces("enclose", given.Select(g => g.AsShape()));
         double tolerance = Sewing.Tolerance(asked, faces, state: true);
-        var sewing = Sewing.Sew(faces, tolerance, checkResult: true, "enclose");
+        return Sewing.Sew(faces, tolerance, checkResult: true, "enclose", sewing => Enclosed(faces, sewing, tolerance));
+    }
+
+    // The one solid that the sewn faces bound, or why they don't
+    private static Part Enclosed(List<Face> faces, Sewing.Sewn sewing, double tolerance)
+    {
         var sewn = sewing.Shape;
         // Each edge's uses: once on each face it bounds, twice on a face it is a seam of
         var uses = sewing.FacesOf.ToDictionary(u => u.Key, u => u.Value.Count, ShapeComparer.Same);
@@ -639,35 +744,54 @@ public static partial class Operations
         if (!report.IsValid)
             throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseInvalid, "The solid the faces enclose isn't valid; the kernel's check follows.")
                 .WithShapes([solid]), report.ToDiagnostic("The solid the faces enclose")]);
-        CheckCrossings(solid);
+        var boxes = CheckCrossings(solid, tolerance);
         var volume = Failures.Get(solid.IntegrateVolume(), () => "enclose");
         if (volume < 0)
         {
             solid = solid.Reversed();
             volume = -volume;
         }
-        var box = Failures.Get(solid.Bounds(), () => "enclose");
-        double boxVolume = (box.Maximum.X - box.Minimum.X) * (box.Maximum.Y - box.Minimum.Y) * (box.Maximum.Z - box.Minimum.Z);
-        if (!(volume > 1e-6 * boxVolume))
-            throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseNoVolume, string.Create(CultureInfo.InvariantCulture,
-                $"The faces close but enclose no volume to speak of: {volume:G3} mm³, under a millionth of their box's {boxVolume:G3}."))
-                .WithValue("volume", volume).WithShapes([solid])]);
+        // The solid's own box is worked out only for a volume its faces' boxes don't settle (decision 4109)
+        if (!(volume > 1e-6 * LargestBox(boxes)))
+        {
+            var box = Failures.Get(solid.Bounds(), () => "enclose");
+            double boxVolume = (box.Maximum.X - box.Minimum.X) * (box.Maximum.Y - box.Minimum.Y) * (box.Maximum.Z - box.Minimum.Z);
+            if (!(volume > 1e-6 * boxVolume))
+                throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseNoVolume, string.Create(CultureInfo.InvariantCulture,
+                    $"The faces close but enclose no volume to speak of: {volume:G3} mm³, under a millionth of their box's {boxVolume:G3}."))
+                    .WithValue("volume", volume).WithShapes([solid])]);
+        }
         var part = new Part((Shape)solid);
-        return (Part)part.MadeBy(ModelHistory.FromAlgorithm(s => sewing.History.Modified(s), s => sewing.History.Generated(s),
-                                                            faces.Select(f => (Shape)f), solid), CreditRule.Carry, "Enclose");
+        return (Part)part.MadeBy(ModelHistory.FromAlgorithm(sewing.History, faces.Select(f => (Shape)f), solid), CreditRule.Carry, "Enclose");
+    }
+
+    // More than the volume of the box of a solid whose faces have these boxes: that box and their union hold the same faces,
+    // each to the kernel's tolerance, so no side of it is three times the union's diagonal. Infinite where a face's box
+    // isn't known, and the solid's may not be either
+    private static double LargestBox(List<(BoundingBox? Box, bool Known)> boxes)
+    {
+        if (boxes.Count == 0 || boxes.Any(b => !b.Known || b.Box is null))
+            return double.PositiveInfinity;
+        double side = 3 * boxes.Select(b => b.Box!.Value).Aggregate((a, b) => a.Union(b)).Size.Magnitude;
+        return side * side * side;
     }
 
     // The solid's faces checked for crossing one another (decision 3317): the kernel's validity check doesn't look, and a
     // solid whose faces cross has the wrong volume. Each pair of faces whose boxes meet is sectioned; what the section finds
-    // away from the edges and vertices the two share is a crossing
-    private static void CheckCrossings(Solid solid)
+    // away from the edges and vertices the two share is a crossing. The faces' boxes are returned
+    private static List<(BoundingBox? Box, bool Known)> CheckCrossings(Solid solid, double tolerance)
     {
+        Exception? unproved = null;
         var faces = solid.SubShapes<Face>().ToList();
-        var boxes = faces.Select(f => f.Bounds().TryGetValue(out var b) ? b : (BoundingBox?)null).ToList();
+        // Made ready once each, as they are wanted; none where a face can't be followed
+        var sampled = new Dictionary<int, FacesCross.Sampled?>();
+        FacesCross.Sampled? Sampled(int k) => sampled.TryGetValue(k, out var had) ? had : sampled[k] = FacesCross.Sampled.Of(faces[k]);
+        var overlaps = new List<Diagnostic>();
+        var boxes = faces.Select(f => (Box: f.Bounds().TryGetValue(out var b) ? b : (BoundingBox?)null, Known: f.CheckedBounds().IsKnown)).ToList();
         for (int i = 0; i < faces.Count; i++)
             for (int j = i + 1; j < faces.Count; j++)
             {
-                if (boxes[i] is not { } a || boxes[j] is not { } b)
+                if (boxes[i].Box is not { } a || boxes[j].Box is not { } b)
                     continue;
                 double gap = 1e-6;
                 if (a.Minimum.X > b.Maximum.X + gap || b.Minimum.X > a.Maximum.X + gap || a.Minimum.Y > b.Maximum.Y + gap || b.Minimum.Y > a.Maximum.Y + gap
@@ -690,10 +814,18 @@ public static partial class Operations
                     if (again.IsSuccess)
                         section = again;
                 }
+                // The kernel's section can fail with the faces in one order and not in the other: asked the other way round, a crossing it
+                // finds counts as any, but that it finds none counts only with the proof that there is none, for these two faces here and for
+                // the whole solid below (decision 4018)
+                bool turned = !section.IsSuccess;
+                var failed = section;
+                if (turned)
+                    section = Kerf.Booleans.BooleanOperations.Section([faces[j]], [faces[i]]);
                 if (!section.TryGetValue(out var cut))
-                    throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseInvalid, string.Create(CultureInfo.InvariantCulture,
+                    throw Unchecked();
+                Exception Unchecked() => Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseInvalid, string.Create(CultureInfo.InvariantCulture,
                         $"The faces couldn't be checked for crossing one another: the kernel's section of faces {i + 1} and {j + 1} of the solid failed, its diagnostics following."))
-                        .WithShapes([faces[i], faces[j]]), .. section.Diagnostics]);
+                        .WithShapes([faces[i], faces[j]]), .. failed.Diagnostics]);
                 Point3D? crossing = null;
                 foreach (var edge in cut.Shape.SubShapes<Edge>())
                 {
@@ -722,7 +854,32 @@ public static partial class Operations
                     throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseSelfIntersects, string.Create(CultureInfo.InvariantCulture,
                         $"The faces cross one another: two of them meet at {Formatting.Point(at)}, away from the edges they share, so the solid would pass through itself (the validity check passes it, but its volume is wrong). Patch or trim the faces so that they meet only at their edges."))
                         .WithShapes([faces[i], faces[j]])]);
+                // The section can miss a crossing and still say that it succeeded, so it is looked for on the faces themselves: one past what
+                // the two faces state is refused, one past the tolerance asked and within that is said (decision 4019). Two planes meet in a line
+                if (!(faces[i].GeometryKind == GeometryKind.Plane && faces[j].GeometryKind == GeometryKind.Plane)
+                    && Sampled(i) is { } one && Sampled(j) is { } two && FacesCross.Deepest(one, two, tolerance) is { } found)
+                {
+                    double stated = Math.Max(one.Loosest, tolerance) + Math.Max(two.Loosest, tolerance);
+                    if (found.Depth > stated)
+                        throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseSelfIntersects, string.Create(CultureInfo.InvariantCulture,
+                            $"The faces cross one another: two of them meet at {Formatting.Point(found.At)}, away from the edges they share, and go {found.Depth:G3} mm past each other, so the solid would pass through itself (the validity check passes it, but its volume is wrong). Patch or trim the faces so that they meet only at their edges."))
+                            .WithShapes([faces[i], faces[j]]).WithValue("depth", found.Depth)]);
+                    overlaps.Add(Diagnostic.Warning(DiagnosticCode.FacesCross, string.Create(CultureInfo.InvariantCulture,
+                        $"Two faces pass through each other near {Formatting.Point(found.At)}, by {found.Depth:G3} mm: more than the tolerance of {tolerance:G3} mm asked, but no more than the {stated:G3} mm that their edges and corners state, so the solid is built."))
+                        .WithShapes([faces[i], faces[j]]).WithValue("depth", found.Depth));
+                }
+                if (turned && !FacesApart.AreProved(faces[i], faces[j], tolerance))
+                    throw Unchecked();
+                if (turned)
+                    unproved ??= Unchecked();
             }
+        // Built only because of a section turned round, it is held to what a part of the sewing's second try is: every two faces proved clear
+        // of each other, and none to fold or go through itself. The sections of the others could have missed a crossing
+        if (unproved is not null && !(FacesApart.AreProved(solid, tolerance, out _, out _) && FacesApart.AreUnfolded(solid, tolerance)))
+            throw unproved;
+        foreach (var overlap in overlaps)
+            WarningLog.Raise(overlap);
+        return boxes;
     }
 
     // A sheet of faces sewn into one shell, each face's record kept (before D3, the public Shell.MakeSheet)
@@ -756,6 +913,75 @@ public static partial class Operations
         // Phase 5: in builder mode the target is the builder's object, and the result replaces it
         if (objects is null)
             throw new LayerArgumentException("No objects provided");
+        IReadOnlyList<Shape> chosen = [.. objects];
+        Made Near() => InFrame.Run(ChamferNear, WarningLog.OpenIn, target, chosen, length, distance2, byAngle, reference, options);
+        bool moved = target.Dim == 3 && Kerf.Construction.LocalFrame.For([target, .. chosen, .. reference is { } r ? (Shape[])[r] : []]) is not null;
+        return (moved ? OrInPlace(Near, () => ChamferNear(target, chosen, length, distance2, byAngle, reference, options)) : Near()).Object();
+    }
+
+    /// <summary>
+    /// A 3D chamfer made near the origin (<see cref="InFrame"/>), or, where it can't be built there, <paramref name="here"/>, where the part
+    /// is (decision 3829). Where neither can be, the failure and the warnings are the first's; else those of the one made, alone.
+    /// </summary>
+    internal static Made OrInPlace(Func<Made> near, Func<Made> here)
+    {
+        ModelingException failed;
+        IReadOnlyList<Diagnostic> warned;
+        using (var first = WarningLog.TryingAll())
+        {
+            try
+            {
+                var made = near();
+                first.Stands();
+                return made;
+            }
+            catch (ModelingException e) when (MayBuildInPlace(e))
+            {
+                (failed, warned) = (e, first.Raised);
+            }
+            catch
+            {
+                first.Stands();
+                throw;
+            }
+        }
+
+        using (var second = WarningLog.TryingAll())
+        {
+            try
+            {
+                var made = here();
+                second.Stands();
+                return made;
+            }
+            catch (ModelingException)
+            {
+                // Said below as the first's
+            }
+        }
+        foreach (var warning in warned)
+            WarningLog.Raise(warning);
+        throw failed;
+    }
+
+    // Only where every error is that it wasn't built, or came out broken: what can turn on the last digits of the coordinates, as the
+    // kernel's own frame for fillets has it (LocalFrame.AccuracyFailure). A refusal of what was asked, or of what was built for a reason a
+    // check found (it reaches a feature, crosses itself, is off its distance), is the answer: the same check far off, where coordinates have
+    // fewer digits, could miss it. A work limit spent says how the coordinates fell, not what the part is (decision 3830)
+    private static bool MayBuildInPlace(ModelingException failure) => failure.Diagnostics.All(d => !d.IsError || NotBuilt.Contains(d.Code));
+
+    private static readonly HashSet<DiagnosticCode> NotBuilt =
+    [
+        ModelingDiagnostics.ChamferFailed, DiagnosticCode.InvalidResult, DiagnosticCode.NotConverged, DiagnosticCode.EngineFault,
+        Kerf.Fillets.FilletDiagnostics.Failed, Kerf.Fillets.FilletDiagnostics.InterruptedByFault, Kerf.Fillets.FilletDiagnostics.WalkingFailed,
+        Kerf.Fillets.FilletDiagnostics.NoStartingSolution, Kerf.Fillets.FilletDiagnostics.ConnectionError, Kerf.Fillets.FilletDiagnostics.TangencyError,
+        Kerf.Fillets.FilletDiagnostics.TwistedSurface, Kerf.Fillets.FilletDiagnostics.NoFace, Kerf.Fillets.FilletDiagnostics.WorkLimitReached,
+    ];
+
+    [NearOrigin]
+    private static Made ChamferNear(Shape target, IReadOnlyList<Shape> objects, double length, double distance2, Angle? byAngle, Shape? reference,
+                                    Kerf.Fillets.ChamferOptions? options)
+    {
         var objectList = objects.ToList();
         Edge? referenceEdge = reference is { IsDefault: false } re && re.IsEdge() ? (Edge)re : null;
         Face? referenceFace = reference is { IsDefault: false } rf && rf.IsFace() ? (Face)rf : null;
@@ -765,7 +991,7 @@ public static partial class Operations
             var newFaces = EditSheetFaces(target, objectList, "chamfer",
                                           (face, inFace) => face.Chamfer2DOrThrow(length, distance2, inFace, referenceEdge, byAngle));
             var sheet = SewnSheet(newFaces);
-            return new Sketch((Shape)sheet).MadeBy(ModelHistory.Of([sheet]), CreditRule.Carry, "Chamfer");
+            return new Made([(Shape)sheet], static s => new Sketch(s[0]), ModelHistory.Of([sheet]), CreditRule.Carry, "Chamfer") { Gone = objectList };
         }
 
         switch (target.Dim)
@@ -775,7 +1001,7 @@ public static partial class Operations
                 if (!objectList.All(o => o.IsEdge()))
                     throw new LayerArgumentException("3D chamfer operation takes only Edges");
                 var newPart = TopoUtil.As3D(target).ChamferedOrThrow(length, distance2, byAngle, objectList.Select(o => (Edge)o), referenceFace, options);
-                return new Part([newPart]).MadeBy(ModelHistory.Of([newPart]), CreditRule.Carry, "Chamfer");
+                return new Made([newPart], static s => new Part(s), ModelHistory.Of([newPart]), CreditRule.Carry, "Chamfer") { Trust = TagTrust.Pieces };
             }
             case 2:
             {
@@ -788,7 +1014,7 @@ public static partial class Operations
                     var inFace = face.Vertices().Where(v => objectList.Contains(v, ShapeComparer.Same)).ToList();
                     newFaces.Add(inFace.Count > 0 ? face.Chamfer2DOrThrow(length, distance2, inFace, referenceEdge, byAngle) : Kept(face));
                 }
-                return new Sketch(newFaces).MadeBy(ModelHistory.Of(newFaces), CreditRule.Carry, "Chamfer");
+                return new Made([.. newFaces.Select(f => (Shape)f)], static s => new Sketch(s), ModelHistory.Of(newFaces), CreditRule.Carry, "Chamfer") { Gone = objectList };
             }
             case 1:
             {
@@ -829,6 +1055,52 @@ public static partial class Operations
     /// </returns>
     public static Result<Part> Fillet(IShape target, IEnumerable<Edge> edges, double radius, ModelFilletOptions? options = null) =>
         Failures.Try(() => EdgeFilletOrThrow(target, edges, radius, options));
+
+    /// <summary>
+    /// <paramref name="target"/>, a 3D object, with the edges filleted by a radius that varies along them: from one radius to another
+    /// (<see cref="Kerf.Fillets.RadiusLaw.Linear"/>, <see cref="Kerf.Fillets.RadiusLaw.Smooth"/>), by a spline
+    /// (<see cref="Kerf.Fillets.RadiusLaw.Spline"/>), one radius made smaller only where it wouldn't fit
+    /// (<see cref="Kerf.Fillets.RadiusLaw.TaperToFit"/>), or the round one width across (<see cref="Kerf.Fillets.RadiusLaw.ChordWidth"/>).
+    /// </summary>
+    /// <remarks>
+    /// The law runs along the whole chain of tangent edges each edge belongs to, by length, in the direction of the first edge given on
+    /// the chain (from its <c>PositionAt(0)</c> to its <c>PositionAt(1)</c>); on a closed chain it starts where that edge does and must end at the
+    /// radius it starts at. A radius of zero at an end closes the round to the corner there. How far each round is from the surface
+    /// its ball sweeps is measured, and stated in the part's <see cref="ModelShape.Assurance"/>: of every law, one that comes to a
+    /// single radius all along too (<see cref="Kerf.Fillets.RadiusLaw.TaperToFit"/> where the radius fits), which the fillet by that
+    /// radius builds the same and doesn't measure.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/>, <paramref name="edges"/> or <paramref name="law"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No edges are given.</exception>
+    /// <exception cref="ArgumentException">The target isn't a 3D object.</exception>
+    /// <returns>
+    /// The part, or a failure: <see cref="ModelingDiagnostics.FilletFailed"/> when the fillet can't be built, the kernel's reason among
+    /// its diagnostics: a radius that doesn't fit is <see cref="Kerf.Fillets.FilletDiagnostics.TooLarge"/>, saying where and how much
+    /// of the law does; <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge isn't the target's own.
+    /// </returns>
+    public static Result<Part> Fillet(IShape target, IEnumerable<Edge> edges, Kerf.Fillets.RadiusLaw law, ModelFilletOptions? options = null) =>
+        Failures.Try(() => LawFilletOrThrow(target, edges, law, options));
+
+    /// <summary>
+    /// <paramref name="target"/>, a 3D object, with each edge filleted as its own spec says: a radius for each edge in one call
+    /// (<c>new EdgeFillet(edge, 2)</c>), or one that varies (<c>new EdgeFillet(edge, 2, 5)</c>, <c>EdgeFillet.Along(edge, law)</c>).
+    /// </summary>
+    /// <remarks>
+    /// A constant radius is its edge's own; edges tangent to it that are given none take it too. A radius that varies runs along the
+    /// whole chain of tangent edges, as <see cref="Fillet(IShape, IEnumerable{Edge}, Kerf.Fillets.RadiusLaw, ModelFilletOptions?)"/>'s does;
+    /// all the edges of one chain take one law, or each its own constant radius, not both, and round a closed chain a radius can't
+    /// vary from one value to another (<c>new EdgeFillet(edge, 2, 5)</c> is refused there). Where a radius varies or the edges'
+    /// radii differ, how far each round is from the surface its ball sweeps is measured, and stated in the part's
+    /// <see cref="ModelShape.Assurance"/>. Edges all given the one constant radius are the fillet
+    /// <see cref="Fillet(IShape, IEnumerable{Edge}, double, ModelFilletOptions?)"/> makes of them, the same part stated the same way.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="edges"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No edges are given, or a radius isn't finite and more than zero (zero at one end
+    /// of a radius that varies is).</exception>
+    /// <exception cref="ArgumentException">The target isn't a 3D object.</exception>
+    /// <returns>As <see cref="Fillet(IShape, IEnumerable{Edge}, Kerf.Fillets.RadiusLaw, ModelFilletOptions?)"/>.</returns>
+    public static Result<Part> Fillet(IShape target, IEnumerable<Kerf.Fillets.EdgeFillet> edges, ModelFilletOptions? options = null) =>
+        Failures.Try(() => EdgeFilletsOrThrow(target, edges, options));
 
     /// <summary>
     /// <paramref name="target"/>, a sketch (its faces, or a sheet), with the corners at the vertices filleted.
@@ -880,12 +1152,18 @@ public static partial class Operations
         // Phase 5: in builder mode the target is the builder's object, and the result replaces it
         if (objects is null)
             throw new LayerArgumentException("No objects provided");
+        return InFrame.Run(FilletNear, WarningLog.OpenIn, target, (IReadOnlyList<Shape>)[.. objects], radius, options).Object();
+    }
+
+    [NearOrigin]
+    private static Made FilletNear(Shape target, IReadOnlyList<Shape> objects, double radius, ModelFilletOptions? options)
+    {
         var objectList = objects.ToList();
 
         if (target.IsShell())
         {
             var sheet = SewnSheet(EditSheetFaces(target, objectList, "fillet", (face, inFace) => face.Fillet2DOrThrow(radius, inFace)));
-            return new Sketch((Shape)sheet).MadeBy(ModelHistory.Of([sheet]), CreditRule.Carry, "Fillet");
+            return new Made([(Shape)sheet], static s => new Sketch(s[0]), ModelHistory.Of([sheet]), CreditRule.Carry, "Fillet") { Gone = objectList };
         }
 
         switch (target.Dim)
@@ -894,8 +1172,10 @@ public static partial class Operations
             {
                 if (!objectList.All(o => o.IsEdge()))
                     throw new LayerArgumentException("3D fillet operation takes only Edges");
-                var newPart = TopoUtil.As3D(target).FilletedOrThrow(radius, objectList.Select(o => (Edge)o), (options ?? ModelFilletOptions.Default).KernelFor(target, radius));
-                return new Part([newPart]).MadeBy(ModelHistory.Of([newPart]), CreditRule.Carry, "Fillet");
+                var newPart = TopoUtil.As3D(target).FilletedOrThrow(radius, objectList.Select(o => (Edge)o), (options ?? ModelFilletOptions.Default).KernelFor(target, radius),
+                                                                      // A round that isn't the ball's arc has its figures stated, as those of a law are
+                                                                      options is { Section: not Kerf.Fillets.FilletSection.Circular } ? Assured.Rounds : null);
+                return new Made([newPart], static s => new Part(s), ModelHistory.Of([newPart]), CreditRule.Carry, "Fillet") { Trust = TagTrust.Pieces };
             }
             case 2:
             {
@@ -908,7 +1188,7 @@ public static partial class Operations
                     var inFace = face.Vertices().Where(v => objectList.Contains(v, ShapeComparer.Same)).ToList();
                     newFaces.Add(inFace.Count > 0 ? face.Fillet2DOrThrow(radius, inFace) : Kept(face));
                 }
-                return new Sketch(newFaces).MadeBy(ModelHistory.Of(newFaces), CreditRule.Carry, "Fillet");
+                return new Made([.. newFaces.Select(f => (Shape)f)], static s => new Sketch(s), ModelHistory.Of(newFaces), CreditRule.Carry, "Fillet") { Gone = objectList };
             }
             case 1:
             {
@@ -966,7 +1246,7 @@ public static partial class Operations
     /// inner vertices): a line object as a plain wire, and each separate piece of a curve, those without a vertex given
     /// kept as they are. 0.6.0 edited the curve's first piece and dropped the rest (unit 16F).
     /// </summary>
-    private static ModelShape EditCurve(string name, Shape target, List<Shape> vertices, Func<Wire, List<Vertex>, Wire> edit)
+    private static Made EditCurve(string name, Shape target, List<Shape> vertices, Func<Wire, List<Vertex>, Wire> edit)
     {
         List<Wire> wires = target.IsWire() ? [(Wire)target] : [.. target.Wires()];
         // A curve of loose edges (a compound of them, no wire) is edited as the wires its edges join into end to end;
@@ -979,7 +1259,7 @@ public static partial class Operations
         if (wires.Count == 1)
         {
             var made = edit(wires[0], InnerVertices(wires[0], vertices));
-            return new Curve((Shape)made).MadeBy(ModelHistory.Of([made]), CreditRule.Carry, name);
+            return new Made([(Shape)made], static s => new Curve(s[0]), ModelHistory.Of([made]), CreditRule.Carry, name) { Gone = vertices };
         }
         // Each vertex goes to the piece it's a corner of (the wire edits find their corners by position, too); one on none
         // goes to the first, whose edit says it isn't on the wire
@@ -991,7 +1271,7 @@ public static partial class Operations
             pieces[index < 0 ? 0 : index].Add(vertex);
         }
         var newWires = wires.Select((wire, i) => pieces[i].Count > 0 ? edit(wire, InnerVertices(wire, pieces[i])) : Kept(wire)).ToList();
-        return new Curve(newWires).MadeBy(ModelHistory.Of(newWires), CreditRule.Carry, name);
+        return new Made([.. newWires.Select(w => (Shape)w)], static s => new Curve(s), ModelHistory.Of(newWires), CreditRule.Carry, name) { Gone = vertices };
     }
 
     // A face or wire an edit left as it was, noted as kept, so the edit's record names it among what it started from
@@ -1031,7 +1311,7 @@ public static partial class Operations
         log.Bring(given);
         var objectList = objects.ToList();
         var mirrored = objectList.Select(o => o.Mirrored(about)).ToList();
-        return OfInputDimension(objectList, mirrored).MadeBy(Recorded(objectList, mirrored), CreditRule.CopyAll, "Mirror");
+        return OfInputDimension(objectList, mirrored).MadeBy(Recorded(objectList, mirrored), CreditRule.CopyAll, "Mirror", moved: Transform3D.Mirror(about));
     }
 
     /// <summary>
@@ -1173,10 +1453,16 @@ public static partial class Operations
         log.Bring(given);
         options ??= ModelOffsetOptions.Default;
         ThrowIfTangentJoin(options.Join);
-        var (openings, kind, side, closed, minEdgeLength) = ((IEnumerable<Face>)options.Openings, options.Join, options.Side, options.Closed, options.MinEdgeLength);
         // Phase 5: in builder mode the objects default to the builder's object, and the result replaces it by default
         if (objects is null)
             throw new LayerArgumentNullException(nameof(objects));
+        return InFrame.Run(OffsetNear, WarningLog.OpenIn, (IReadOnlyList<Shape>)[.. objects], amount, options).Object();
+    }
+
+    [NearOrigin]
+    private static Made OffsetNear(IReadOnlyList<Shape> objects, double amount, ModelOffsetOptions options)
+    {
+        var (openings, kind, side, closed, minEdgeLength) = ((IEnumerable<Face>)options.Openings, options.Join, options.Side, options.Closed, options.MinEdgeLength);
         var objectList = objects.ToList();
 
         var edges = new List<Edge>();
@@ -1268,16 +1554,16 @@ public static partial class Operations
         // An opening from another copy of the part would be in none of its solids, and the solid offset closed without a word
         if (Failures.Foreign(objectList.SelectMany(o => o.Faces()).Select(f => (Shape)f), openingList, "face", "to leave open") is { } foreign)
             throw foreign;
-        var newSolids = new List<Shape>();
-        foreach (var solid in solids)
+        var newSolids = Shape3DExtensions.Walled(solids, solid =>
         {
             var solidFaces = solid.Faces();
             var openingsInThisSolid = openingList.Where(f => solidFaces.Contains(f, ShapeComparer<Face>.Same)).ToList();
-            newSolids.Add(solid.Offset3D(openingsInThisSolid, amount, options.Tolerance, kind));
-        }
+            return solid.Offset3D(openingsInThisSolid, amount, options.Tolerance, kind);
+        });
 
         List<Shape> made = [.. newWires, .. newFaces, .. newSolids];
         var record = Recorded(objectList, made);
+        ModelHistory? partial = null;
         // A shell keeps every face it doesn't open as a wall: a record that doesn't say where one of them, or one of their edges
         // or vertices, went would call its kept self new. What is left of an opening (its rim, an edge between two openings
         // cut where the walls meet it) must be named too. Failing either, the record is dropped and Select.New says it
@@ -1286,7 +1572,7 @@ public static partial class Operations
         {
             var walls = solids.SelectMany(s => s.Faces()).Where(f => !openingList.Contains(f, ShapeComparer<Face>.Same)).Select(f => (Shape)f);
             if (!record.KeepsAllOf(walls, TopoUtil.MakeCompound(made), everyPiece: true, alsoPiecesOf: openingList.Select(f => (Shape)f)))
-                record = null;
+                (record, partial) = (null, record);
         }
         // A solid's offset rebuilds its faces, which stay their makers' as their sources are gone; a shell's walls offset from
         // the walls it keeps are its own (rule B). Inwards, the rim of an opening is the opening trimmed and stays its maker's;
@@ -1294,12 +1580,15 @@ public static partial class Operations
         // shell's, derived from the opening (27 November 2026): an exception to rule B, keyed on the direction, never the
         // geometry (decision 2758)
         var (shellRecord, madeFromGone) = Outwards(record, openingList, amount);
-        return OfInputDimension(objectList, made).MadeBy(shellRecord, CreditRule.Carry, openingList.Count > 0 ? "Shell" : "Offset", madeFromGone);
+        return new Made(made, m => OfInputDimension(objectList, m), shellRecord, CreditRule.Carry, openingList.Count > 0 ? "Shell" : "Offset")
+        {
+            Gone = madeFromGone, Trust = TagTrust.Replaces | TagTrust.Alike, Partial = partial,
+        };
     }
 
     // A shell's record as the owner ruled (decision 2758): grown outwards, each opening's rim, or band round a side opening,
     // is generated from the opening rather than modified from it, and is the shell's, though the opening is gone
-    private static (ModelHistory? Record, IEnumerable<Shape>? MadeFromGone) Outwards(ModelHistory? record, List<Face> openings, double thickness)
+    private static (ModelHistory? Record, IReadOnlyList<Shape>? MadeFromGone) Outwards(ModelHistory? record, List<Face> openings, double thickness)
     {
         if (openings.Count == 0 || thickness <= 0)
             return (record, null);
@@ -1329,7 +1618,8 @@ public static partial class Operations
     /// <see cref="ModelingException"/>. A tapered extrusion (along its profile's normal, its caps the only faces left open)
     /// is shelled exactly, with no 3D offset: its other side is its own sides moved by the thickness (kernel decisions
     /// 2918 to 2920); with the arc join outwards, or a concave corner the arc join would round about a curved edge, it is
-    /// shelled as any other solid.
+    /// shelled as any other solid. Where the openings leave a wall inwards in several solids, as round a blind pocket, the part has them
+    /// all, with the warning <c>offset.not-connected-shell</c>, whose value <c>solids</c> is their number (kernel decision 3889).
     /// </summary>
     /// <returns>
     /// The part, or a failure: the kernel's <c>offset.too-large</c> or <c>offset.faces-meet</c> where the thickness doesn't
@@ -1361,9 +1651,16 @@ public static partial class Operations
         using var log = HistoryLog.Open();
         log.Bring(target);
         ThrowIfTangentJoin(options.Join);
-        var made = target.Hollow(options.Openings, thickness, options.Tolerance, options.Join);
+        target.NeedsGeometry("shell to hollow");
+        return (Part)InFrame.Run(HollowNear, WarningLog.OpenIn, target.Shape, thickness, options).Object();
+    }
+
+    [NearOrigin]
+    private static Made HollowNear(Shape target, double thickness, ModelOffsetOptions options)
+    {
+        var made = TopoUtil.As3D(target).Hollow(options.Openings, thickness, options.Tolerance, options.Join);
         var openingList = options.Openings.ToList();
-        var record = Recorded([target.Shape], [made]);
+        var record = Recorded([target], [made]);
         if (record is not null)
         {
             var walls = target.Solids().SelectMany(s => s.Faces()).Where(f => !openingList.Contains(f, ShapeComparer<Face>.Same)).Select(f => (Shape)f);
@@ -1371,7 +1668,7 @@ public static partial class Operations
                 record = null;
         }
         var (shellRecord, madeFromGone) = Outwards(record, openingList, thickness);
-        return (Part)new Part(made).MadeBy(shellRecord, CreditRule.Carry, "Shell", madeFromGone);
+        return new Made([made], static m => new Part(m[0]), shellRecord, CreditRule.Carry, "Shell") { Gone = madeFromGone, Trust = TagTrust.Replaces | TagTrust.Alike };
     }
 
     // ---- offset faces ----
@@ -1389,9 +1686,9 @@ public static partial class Operations
     /// The part (its other solids, where it has several, as they were), or a failure: the kernel's <c>offset.failed</c>, saying
     /// why, where the faces are on more than one of its solids, where a face beside a moved one meets it
     /// tangentially and isn't a round, a moved face closes up, the result isn't one valid solid or isn't what the moved faces
-    /// account for, or a round the fillet can't put back (past both its faces' ends); <see cref="ModelingDiagnostics.ForeignSelection"/>
+    /// account for, or a round the fillet can't put back; <see cref="ModelingDiagnostics.ForeignSelection"/>
     /// where a face isn't the part's own, carrying it; <c>offset.faces-meet</c> where the moved faces go through or touch a face
-    /// they aren't beside, or another solid, naming it and, where that is proved, how far they can move. A round past one face's end
+    /// they aren't beside, or another solid, naming it and, where that is proved, how far they can move. A round past one face's end, or both,
     /// is put back as the fillet builds it there, with the fillet's warning, <c>fillet.past-face-end</c>; <c>offset.unverified</c>
     /// warns where Kerf couldn't tell whether two faces meet, or whether the moved faces passed over the whole of one that is gone.
     /// </returns>
@@ -1411,8 +1708,17 @@ public static partial class Operations
         target.NeedsGeometry("offset faces of");
         using var log = HistoryLog.Open();
         log.Bring(target);
-        var made = TopoUtil.As3D(target.Shape).FacesOffsetOrThrow(list.Select(f => (Face)f), distance);
-        return (Part)new Part([made]).MadeBy(ModelHistory.Of([made]), CreditRule.Carry, "OffsetFaces");
+        return (Part)InFrame.Run(FacesOffsetNear, WarningLog.OpenIn, target.Shape, (IReadOnlyList<Face>)[.. list.Select(f => (Face)f)], distance).Object();
+    }
+
+    [NearOrigin]
+    private static Made FacesOffsetNear(Shape target, IReadOnlyList<Face> faces, double distance)
+    {
+        var made = TopoUtil.As3D(target).FacesOffsetOrThrow(faces, distance);
+        return new Made([made], static s => new Part(s), ModelHistory.Of([made]), CreditRule.Carry, "OffsetFaces")
+        {
+            Trust = TagTrust.Replaces | TagTrust.Pieces | TagTrust.Alike,
+        };
     }
 
     /// <summary>A 2D offset as a wire: a single-edge offset comes back as its edge.</summary>
@@ -1899,7 +2205,57 @@ public static partial class Operations
         return null;
     }
 
+    // Along the path as given, or cut at the corners inside its edges (kernel decision 4142): what is said then names the
+    // edges given. A corner is sharp or slight (PathCorners.Smoothed, or Overlooked where corners are to be refused). A sharp one is
+    // always cut. The slight ones of a path are all cut or all swept through, as a path without corners is, whichever is tried
+    // first, and the other way where that fails: so a sweep that comes out with them swept through is never refused.
+    //  - Cut first: where all lie between straight legs, cutting is quick and smoothing them over would show (PathCorners.CutFirst)
+    //  - Swept through first: any other, and all where corners are to be refused, when the second try only says which. Where the path
+    //    has a sharp corner too there is no second try: it is mostly the sharp one that failed, and with the slight ones cut as well
+    //    none of 8 came out, for 4 times the time. Rarely one would: a mitred tube along arc, line, arc, line turning by 0.372, 43.8
+    //    and 1.76 degrees
+    // Some cut and some swept through is not tried: the legs beside a corner swept through are fitted, and cutting those takes 10
+    // times as long and often fails. The kernel says how far a corner swept through is smoothed
     private static Swept<ModelShape> SweepCore(IEnumerable<Shape> sections, Wire pathWire, ModelSweepOptions options, IEnumerable<IShape>? given = null)
+    {
+        var inside = PathCorners.Of(pathWire);
+        if (inside.IsEmpty)
+            return SweepAlong(sections, pathWire, options, given);
+        List<Shape> own = [.. sections];
+        bool refuse = options.Corners == SweepCorners.Refuse;
+        var slight = refuse ? PathCorners.Overlooked : PathCorners.Smoothed;
+        bool cutFirst = !refuse && inside.All(c => c.Straight || c.Turn > slight) && PathCorners.CutFirst(own, pathWire, [.. inside.Select(c => c.Turn)], options.Corners, options.Tolerance);
+        Func<(Angle Turn, bool Straight), bool> through = c => c.Turn > slight, every = _ => true;
+        Func<(Angle Turn, bool Straight), bool>[] tries = cutFirst ? [every, through]
+            : !refuse && inside.Any(through) ? [through] : [through, every];
+        ModelingException? failed = null;
+        var tried = new HashSet<int>();
+        foreach (var asked in tries)
+        {
+            // As many corners cut is the same corners cut
+            int cuts = inside.Count(asked);
+            if (!tried.Add(cuts))
+                continue;
+            var cut = PathCorners.Split(pathWire, asked);
+            using var attempt = WarningLog.Trying();
+            try
+            {
+                var swept = SweepAlong(own, cut?.Path ?? pathWire, options, given);
+                attempt.Stands();
+                return cut is null ? swept : swept with { Report = cut.Named(swept.Report) };
+            }
+            catch (ModelingException e)
+            {
+                // The path cut at every corner says best what is wrong
+                if (cuts == inside.Length || failed is null && cut is not null)
+                    failed = cut!.Named(e);
+            }
+        }
+
+        throw failed!;
+    }
+
+    private static Swept<ModelShape> SweepAlong(IEnumerable<Shape> sections, Wire pathWire, ModelSweepOptions options, IEnumerable<IShape>? given)
     {
         using var log = HistoryLog.Open();
         if (given is not null)
@@ -1987,9 +2343,10 @@ public static partial class Operations
             // that doesn't say where one went would call its copy new, so it is dropped and Select.New says it doesn't know.
             // A multi-section sweep and a sweep of curves record nothing, so are unknown too
             var record = multisection || edgeList.Count > 0 ? null : Recorded(faceList.Select(f => (Shape)f), newSolids);
+            ModelHistory? partial = null;
             if (record is not null && !record.KeepsAllOf(faceList.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids), everyPiece: true))
-                record = null;
-            return new Swept<ModelShape>(new Part(newSolids).MadeBy(record, CreditRule.ConsumeAll, "Sweep"), report);
+                (record, partial) = (null, record);
+            return new Swept<ModelShape>(new Part(newSolids).MadeBy(record, CreditRule.ConsumeAll, "Sweep", partial: partial), report);
         }
         return new Swept<ModelShape>(new Sketch(newShells).MadeBy(null, CreditRule.ConsumeAll, "Sweep"), report);
     }

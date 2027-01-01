@@ -50,7 +50,7 @@ namespace Kerf.Construction;
 /// A side passing through a planar cap inside its outline is <see cref="CapProblem"/>'s (decision 3648). Folds across a sample
 /// with no normal are <see cref="PinchProblem"/>'s (decision 3647), asked after the other checks.
 /// </remarks>
-internal static class SurfaceFolds
+internal static partial class SurfaceFolds
 {
     // Samples across each direction of a face of a kind other than a B-spline or a Bézier
     private const int Grid = 25;
@@ -78,13 +78,26 @@ internal static class SurfaceFolds
     // How much finer a cell is sampled to confirm a crossing
     private const int Finer = 6;
 
-    /// <summary>What was found: on which face (from 1), where, and what it does, for the words.</summary>
-    internal readonly record struct Finding(int Face, Point3D At, string What, string? Advice = null);
+    // How far apart two triangles' boxes may be in the mesh test, in the mesh's longest edges, and still be compared
+    private const double MeshPad = 1e-3;
 
-    /// <summary>The first fold or crossing found on <paramref name="shape"/>'s faces, or null.</summary>
-    public static Finding? Find(in Shape shape)
+    /// <summary>What was found: on which face (from 1), where, and what it does, for the words.</summary>
+    // Whole: the finding's advice is all of it, and the caller's general advice is left off
+    internal readonly record struct Finding(int Face, Point3D At, string What, string? Advice = null, bool Whole = false)
     {
+        // Kerf (decision 3849, placeholder): nothing found, but the search stopped at a limit of this before its end
+        public Work? Unfinished { get; init; }
+    }
+
+    /// <summary>
+    /// The first fold or crossing found on <paramref name="shape"/>'s faces, or that the search was stopped by its limits
+    /// (<see cref="Finding.Unfinished"/>), or null: searched to the end and nothing found.
+    /// </summary>
+    public static Finding? Find(in Shape shape, bool atEdges = false, Work? work = null)
+    {
+        work ??= new Work();
         var sampled = new List<Sampled>();
+        var faceList = new List<Face>();
         var flat = new List<(int Face, Point3D A, Point3D B, Point3D C)>();
         var edgesOf = new List<List<Edge>>();
         int index = 0;
@@ -92,6 +105,7 @@ internal static class SurfaceFolds
         {
             index++;
             Face face = ShapeCasts.Face(faces.Current());
+            faceList.Add(face);
             var own = new List<Edge>();
             for (Explorer edges = new(face, ShapeKind.Edge); edges.More(); edges.Next())
             {
@@ -131,8 +145,13 @@ internal static class SurfaceFolds
             var (closedU, closedV) = Seams(face, own, u0, u1, v0, v1);
             var grid = new Sampled(index, surface, placement, Parameters(basis, true, u0, u1), Parameters(basis, false, v0, v1))
             {
+                Work = work,
                 Tolerance = Tool.Tolerance(face),
                 Outward = face.Orientation == Orientation.Reversed ? -1 : 1,
+                U0 = u0,
+                U1 = u1,
+                V0 = v0,
+                V1 = v1,
                 ClosedU = closedU,
                 ClosedV = closedV,
                 FirstU = u0,
@@ -149,8 +168,13 @@ internal static class SurfaceFolds
             {
                 grid = new Sampled(index, surface, placement, Spread(surface, basis, true, u0, u1, v0, v1), Spread(surface, basis, false, v0, v1, u0, u1))
                 {
+                    Work = work,
                     Tolerance = grid.Tolerance,
                     Outward = grid.Outward,
+                    U0 = u0,
+                    U1 = u1,
+                    V0 = v0,
+                    V1 = v1,
                     ClosedU = closedU,
                     ClosedV = closedV,
                     FirstU = u0,
@@ -167,15 +191,34 @@ internal static class SurfaceFolds
         // Faces that share an edge: their grids' chords can touch along it without the surfaces crossing; and a face's
         // seams, along which it meets itself
         var adjacent = new Dictionary<(int, int), List<Edge>>();
+        // Kerf (decision 3849, placeholder): only the faces an edge is on are asked, not every pair of faces
+        var facesOf = new Dictionary<Shape, List<int>>(ShapeHasher.Instance);
         for (int a = 0; a < edgesOf.Count; a++)
         {
+            foreach (Edge edge in edgesOf[a])
+            {
+                if (!facesOf.TryGetValue(edge, out List<int>? on))
+                {
+                    facesOf[edge] = on = [];
+                }
+
+                if (on.Count == 0 || on[^1] != a)
+                {
+                    on.Add(a);
+                }
+            }
+        }
+
+        for (int a = 0; a < edgesOf.Count; a++)
+        {
+            Cancellation.ThrowIfRequested();
             var seams = edgesOf[a].Where((e, i) => edgesOf[a].Skip(i + 1).Any(f => f.IsSame(e))).ToList();
             if (seams.Count > 0)
             {
                 adjacent[(a + 1, a + 1)] = seams;
             }
 
-            for (int b = a + 1; b < edgesOf.Count; b++)
+            foreach (int b in edgesOf[a].SelectMany(e => facesOf[e]).Where(b => b > a).Distinct().Order())
             {
                 var shared = edgesOf[a].Where(e => edgesOf[b].Any(f => f.IsSame(e))).ToList();
                 if (shared.Count > 0)
@@ -185,7 +228,21 @@ internal static class SurfaceFolds
             }
         }
 
-        return Crossing(sampled, flat, adjacent, Policy(shape));
+        double policy = Policy(shape);
+        var cells = new CellSet();
+        if (Crossing(sampled, flat, adjacent, policy, cells, work) is { } crossing)
+        {
+            return crossing;
+        }
+
+        if (!atEdges)
+        {
+            return null;
+        }
+
+        // Kerf (decision 3922, placeholder): where parts of the result meet at an edge or a crease
+        Join(sampled, faceList, edgesOf, facesOf);
+        return EdgeContact(sampled, cells, policy, work) ?? (work.Spent ? work.Stopped : null);
     }
 
     /// <summary>For tests: whether the face closes on itself along u and v, and the crossing grid's samples each way.</summary>
@@ -308,10 +365,14 @@ internal static class SurfaceFolds
     /// The error for a loft or a sweep whose surface folds or crosses itself, with <paramref name="code"/>, or null.
     /// <paramref name="what"/> names it ("loft", "sweep"); <paramref name="advice"/> follows. With <paramref name="meshed"/>
     /// (a ruled loft, whose planes and ruled patches mesh cheaply and exactly), a coarse mesh of it is tested for crossing
-    /// triangles too, its points shared along edges so faces that meet don't count.
+    /// triangles too, its points shared along edges so faces that meet don't count. A search stopped by the limits of
+    /// <paramref name="work"/> is an error too: the shape isn't known to be sound (decision 3849, placeholder).
     /// </summary>
-    public static Diagnostic? Problem(in Shape shape, DiagnosticCode code, string what, string advice, bool meshed = false)
-        => shape.IsDefault || (Find(shape) ?? (meshed ? MeshCrossing(shape) : null)) is not { } found ? null : Folds(found, code, what, advice);
+    public static Diagnostic? Problem(in Shape shape, DiagnosticCode code, string what, string advice, bool meshed = false, bool edges = false, Work? work = null)
+    {
+        work ??= new Work();
+        return shape.IsDefault || (Find(shape, edges, work) ?? (meshed ? MeshCrossing(shape, work) : null)) is not { } found ? null : Folds(found, code, what, advice);
+    }
 
     /// <summary>
     /// The error for a loft or a sweep whose surface pinches or folds across a sample with no normal, with
@@ -553,11 +614,21 @@ internal static class SurfaceFolds
 
     private static Diagnostic Folds(Finding found, DiagnosticCode code, string what, string advice)
     {
-        string where = string.Create(CultureInfo.InvariantCulture, $"({found.At.X:G6}, {found.At.Y:G6}, {found.At.Z:G6})");
+        if (found.Unfinished is { } work)
+        {
+            // The limit that was reached, and how far it got: the pairs kept, or the steps
+            bool full = work.Kept > work.MostKept;
+            var (done, most, unit) = full ? (work.Kept, (long)work.MostKept, "pairs kept") : (work.Done, work.Most, "steps");
+            return Diagnostic.Error(code, string.Create(CultureInfo.InvariantCulture,
+                    $"The {what} may cross itself: the search for a crossing wasn't finished, as too many pieces of its surface lie close to one another for its work budget ({most} {unit}), so it isn't kept as a success. {advice}"))
+                .WithValue(full ? "pairs" : "steps", done).WithValue(full ? "pairs-limit" : "work-limit", most);
+        }
+
+        string where = LocalFrame.Said(found.At, "G6");
         string which = found.Face > 0 ? $"face {found.Face} {found.What}" : found.What;
         return Diagnostic.Error(code,
             $"The {what}'s surface folds back on itself or crosses itself: {which} near {where}, so the {what} crosses itself and "
-            + $"its volume is wrong. {found.Advice}{advice}");
+            + $"its volume is wrong. {found.Advice}{(found.Whole ? "" : advice)}");
     }
 
     // Points along each edge of a section, in the wire's order, from each edge's start as the wire runs
@@ -685,12 +756,12 @@ internal static class SurfaceFolds
 
     // The first crossing of two triangles of a coarse mesh of the shape that share no point (2% of its size, an angle of
     // 1), or null; the face named is the first triangle's
-    private static Finding? MeshCrossing(in Shape shape)
+    private static Finding? MeshCrossing(in Shape shape, Work work)
     {
         try
         {
             double size = Kerf.Measurement.MeasureOperations.BoundsOrThrow(shape, optimal: false).Size.Magnitude;
-            if (!(size > 0) || !Kerf.Meshing.Mesher.MeshUnchecked(shape, new Kerf.Meshing.MeshOptions { LinearDeflection = 0.02 * size, AngularDeflection = Angle.FromRadians(1.0), IsRelative = false, Parallel = false })
+            if (!(size > 0) || !Kerf.Meshing.Mesher.MeshUnchecked(shape, new Kerf.Meshing.MeshOptions { LinearDeflection = 0.02 * size, AngularDeflection = Angle.FromRadians(1.0), IsRelative = false, Parallel = false, LooseFacesToAsked = false })
                                    .TryGetValue(out Kerf.Meshing.ShapeMesh? mesh) || mesh.ToTriangleMesh() is not { } triangles)
             {
                 return null;
@@ -721,55 +792,58 @@ internal static class SurfaceFolds
                 }
             }
 
-            var hash = new Dictionary<(long, long, long), List<int>>();
-            (long, long, long) Key(double x, double y, double z) => ((long)Math.Floor(x / longest), (long)Math.Floor(y / longest), (long)Math.Floor(z / longest));
+            // Kerf (decisions 3847 and 3848, placeholders): the pairs come from a tree, and the crossing the cubes came to
+            // first is the one given. They compared every pair in a cube, their boxes apart or not; so far apart, a pair's
+            // edge test has nothing to find even by its rounding
+            var boxes = new Box[count];
             for (int t = 0; t < count; t++)
             {
-                Point3D a = corners[3 * t], b = corners[3 * t + 1], d = corners[3 * t + 2];
-                var lo = Key(Math.Min(a.X, Math.Min(b.X, d.X)), Math.Min(a.Y, Math.Min(b.Y, d.Y)), Math.Min(a.Z, Math.Min(b.Z, d.Z)));
-                var hi = Key(Math.Max(a.X, Math.Max(b.X, d.X)), Math.Max(a.Y, Math.Max(b.Y, d.Y)), Math.Max(a.Z, Math.Max(b.Z, d.Z)));
-                for (long x = lo.Item1; x <= hi.Item1; x++)
-                {
-                    for (long y = lo.Item2; y <= hi.Item2; y++)
-                    {
-                        for (long z = lo.Item3; z <= hi.Item3; z++)
-                        {
-                            if (!hash.TryGetValue((x, y, z), out var list))
-                            {
-                                hash[(x, y, z)] = list = [];
-                            }
-
-                            list.Add(t);
-                        }
-                    }
-                }
+                boxes[t] = Box.Of(corners[3 * t], corners[3 * t + 1], corners[3 * t + 2]);
             }
 
-            foreach (List<int> list in hash.Values)
+            var tree = new BoxTree(boxes, longest, MeshPad * longest);
+            var close = new List<int>();
+            Place? first = null;
+            Point3D where = default;
+            foreach (var (s, from) in tree.InTurn())
             {
-                for (int a = 0; a < list.Count; a++)
+                Cancellation.ThrowIfRequested();
+                if (first is { } least && least.CompareTo(from) < 0)
                 {
-                    for (int b = a + 1; b < list.Count; b++)
-                    {
-                        int s = list[a], t = list[b];
-                        bool share = false;
-                        for (int i = 0; i < 3 && !share; i++)
-                        {
-                            for (int j = 0; j < 3 && !share; j++)
-                            {
-                                share = c[3 * s + i] == c[3 * t + j];
-                            }
-                        }
+                    break;
+                }
 
-                        if (!share && Cross(corners[3 * s], corners[3 * s + 1], corners[3 * s + 2], corners[3 * t], corners[3 * t + 1], corners[3 * t + 2]) is { } at)
+                tree.After(s, close);
+                if (!work.Spend(1 + close.Count))
+                {
+                    break;
+                }
+
+                foreach (int t in close)
+                {
+                    bool share = false;
+                    for (int i = 0; i < 3 && !share; i++)
+                    {
+                        for (int j = 0; j < 3 && !share; j++)
                         {
-                            return new Finding(faceOf[s], at, faceOf[s] == faceOf[t] ? "crosses itself" : $"crosses face {faceOf[t]}");
+                            share = c[3 * s + i] == c[3 * t + j];
                         }
+                    }
+
+                    if (!share && Cross(corners[3 * s], corners[3 * s + 1], corners[3 * s + 2], corners[3 * t], corners[3 * t + 1], corners[3 * t + 2]) is { } at
+                        && tree.Turn(s, t) is { } place && (first is not { } before || place.CompareTo(before) < 0))
+                    {
+                        (first, where) = (place, at);
                     }
                 }
             }
 
-            return null;
+            if (first is { } found)
+            {
+                return new Finding(faceOf[found.S], where, faceOf[found.S] == faceOf[found.T] ? "crosses itself" : $"crosses face {faceOf[found.T]}");
+            }
+
+            return work.Spent ? work.Stopped : null;
         }
         catch (Exception e) when (Kerf.Engine.Foundation.Refusal.IsFailure(e))
         {
@@ -810,7 +884,7 @@ internal static class SurfaceFolds
 
     // Whether the face's boundary runs round its parameter box, every edge's curve on the face lying along a side of it: a
     // loft's and a sweep's sides; a face trimmed inside its box isn't
-    private static bool Natural(in Face face, double u0, double u1, double v0, double v1)
+    internal static bool Natural(in Face face, double u0, double u1, double v0, double v1)
     {
         double tu = 1e-7 * (u1 - u0), tv = 1e-7 * (v1 - v0);
         for (Explorer edges = new(face, ShapeKind.Edge); edges.More(); edges.Next())
@@ -1138,6 +1212,7 @@ internal static class SurfaceFolds
             Defined = new bool[u.Length, v.Length];
             for (int i = 0; i < u.Length; i++)
             {
+                Cancellation.ThrowIfRequested();
                 for (int j = 0; j < v.Length; j++)
                 {
                     Defined[i, j] = Normal(surface, u[i], v[j], out Points[i, j], out Normals[i, j]);
@@ -1152,6 +1227,17 @@ internal static class SurfaceFolds
 
         // 1 where the surface's normal points out of the solid (the face is forward), -1 where it points in
         public double Outward { get; init; } = 1;
+
+        // Kerf (decision 3922, placeholder): the face's own bounds, which the grid's first and last samples are inset
+        // from, and what lies across each of its four sides (SideU0 to SideV1): the edges along it and the faces past them
+        public double U0 { get; init; }
+        public double U1 { get; init; }
+        public double V0 { get; init; }
+        public double V1 { get; init; }
+        public List<Beyond>[] Joins { get; } = [[], [], [], []];
+
+        // Kerf (decision 3849, placeholder): what the points asked of the surface are charged to
+        public Work? Work { get; init; }
 
         public Surface Surface { get; }
         public Placement Placement { get; }
@@ -1280,12 +1366,14 @@ internal static class SurfaceFolds
         // The surface's point, and its derivatives, at parameters that may lie past a seam
         public Point3D Value(double u, double v)
         {
+            Work?.Charge(PointCost);
             (u, v) = Within(u, v);
             return Surface.Value(u, v);
         }
 
         public void D1(double u, double v, out Point3D point, out Vector3D du, out Vector3D dv)
         {
+            Work?.Charge(PointCost);
             (u, v) = Within(u, v);
             Surface.D1(u, v, out point, out du, out dv);
         }
@@ -1351,14 +1439,16 @@ internal static class SurfaceFolds
 
     // The first crossing of the grids' inner cells, confirmed finer, or null
     private static Finding? Crossing(List<Sampled> grids, List<(int Face, Point3D A, Point3D B, Point3D C)> flat,
-                                     Dictionary<(int, int), List<Edge>> adjacent, double policy)
+                                     Dictionary<(int, int), List<Edge>> adjacent, double policy, CellSet kept, Work work)
     {
         var cells = new List<Cell>();
         double longest = 0;
         foreach (Sampled g in grids)
         {
+            kept.First[g] = cells.Count;
             for (int i = 0; i + 1 < g.U.Length; i += Stride)
             {
+                Cancellation.ThrowIfRequested();
                 for (int j = 0; j + 1 < g.V.Length; j += Stride)
                 {
                     int i1 = Math.Min(i + Stride, g.U.Length - 1), j1 = Math.Min(j + Stride, g.V.Length - 1);
@@ -1389,40 +1479,18 @@ internal static class SurfaceFolds
         }
 
         // Kerf (decision 3623): each triangle's box taken once, not at every pair that asks for it
+        // Kerf (decision 3847, placeholder): and grown by the cell's sag and the policy's tolerance, in a tree
         Cell[] all = [.. cells];
         var boxes = new Box[all.Length];
+        var grown = new Box[all.Length];
         for (int t = 0; t < all.Length; t++)
         {
             boxes[t] = Box.Of(all[t].A, all[t].B, all[t].C);
+            grown[t] = boxes[t].Grown(all[t].Sag + policy);
         }
 
-        var hash = new Dictionary<(long, long, long), List<int>>();
-        (long, long, long) Key(double x, double y, double z) => ((long)Math.Floor(x / longest), (long)Math.Floor(y / longest), (long)Math.Floor(z / longest));
-        for (int t = 0; t < all.Length; t++)
-        {
-            double grow = all[t].Sag + policy;
-            Box box = boxes[t];
-            var lo = Key(box.X0 - grow, box.Y0 - grow, box.Z0 - grow);
-            var hi = Key(box.X1 + grow, box.Y1 + grow, box.Z1 + grow);
-            for (long x = lo.Item1; x <= hi.Item1; x++)
-            {
-                for (long y = lo.Item2; y <= hi.Item2; y++)
-                {
-                    for (long z = lo.Item3; z <= hi.Item3; z++)
-                    {
-                        if (!hash.TryGetValue((x, y, z), out var list))
-                        {
-                            hash[(x, y, z)] = list = [];
-                        }
-
-                        list.Add(t);
-                    }
-                }
-            }
-        }
-
-        var tried = new HashSet<long>();
-        var near = new List<(int S, int T, double Apart, Point3D P, Point3D Q)>();
+        var tree = new BoxTree(grown, longest);
+        (kept.All, kept.Boxes, kept.Tree) = (all, boxes, tree);
 
         // Kerf (decision 3623): a cell's finer triangles made once (FineOf), for every pair it is confirmed
         // in; a cell's two triangles have the same, and a thin section's cell crosses many others' triangles
@@ -1433,99 +1501,228 @@ internal static class SurfaceFolds
             int key = all[index].Grid is null ? -1 - index : index >> 1;
             if (!finer.TryGetValue(key, out Facets? facets))
             {
+                if (finer.Count >= MostFine)
+                {
+                    finer.Clear();
+                }
+
                 finer[key] = facets = Fine(all[index]);
             }
 
             return facets;
         }
 
-        // The edges the last two faces asked share: the pairs of a bucket come in runs of the same two faces
-        (int, int) lastFaces = (-1, -1);
-        List<Edge>? lastShared = null;
-        foreach (List<int> list in hash.Values)
+        // Confirmed on the surfaces themselves (review 1, S2): a thin section twisting along a path crossed its
+        // neighbour's cells in triangles where the surfaces don't meet. Kerf (decision 3688): every
+        // pair, not only faces that meet elsewhere; the long cells of a coarse fit along a bent path stray from
+        // their surface by more than a thin section is thick, and opposite sides 0.1 apart were found crossing. In the
+        // order the cubes gave them (decision 3848, placeholder), as the first confirmed is the one given: the triangles are
+        // come to in that order, and a pair waits until none before it can come
+        var pairs = new Pairs(all, boxes, adjacent, policy, work.MostKept);
+        var close = new List<int>();
+        var waiting = new PriorityQueue<(int S, int T), Place>();
+        int charged = 0;
+        foreach (var (t, from) in tree.InTurn())
         {
-            for (int a = 0; a < list.Count; a++)
+            // Kerf (decision 3688): a thin section's many faces along a long path make many cells, and
+            // the pairs took minutes; stopped when asked
+            Cancellation.ThrowIfRequested();
+            if (Confirmed(from) is { } early)
             {
-                // Kerf (decision 3688): a thin section's many faces along a long path make many cells, and
-                // the pairs took minutes; stopped when asked
-                Cancellation.ThrowIfRequested();
-                int ia = list[a];
-                for (int b = a + 1; b < list.Count; b++)
+                return early;
+            }
+
+            tree.After(t, close);
+            if (!work.Spend(1 + close.Count))
+            {
+                break;
+            }
+
+            pairs.Crossing.Clear();
+            pairs.Take(t, close);
+            foreach (var pair in pairs.Crossing)
+            {
+                if (!work.Keep(pairs.Kept + WaitingSize * (waiting.Count + 1)))
                 {
-                    int ib = list[b];
-                    ref readonly Cell s = ref all[ia];
-                    ref readonly Cell t = ref all[ib];
-                    // Kerf (decision 3623): the boxes first, which most pairs of a bucket fail and which
-                    // cost least; then the tests below, as before (each only leaves a pair out, so their order is free)
-                    double reach = s.Sag + t.Sag + policy;
-                    if (!Box.Within(boxes[ia], boxes[ib], reach))
-                    {
-                        continue;
-                    }
-
-                    // Not a cell and its neighbours, nor along a boundary within a face (a closed face's seam) or between faces
-                    // that meet there; not two planes' faces
-                    bool sameFace = s.Face == t.Face;
-                    var faces = s.Face < t.Face ? (s.Face, t.Face) : (t.Face, s.Face);
-                    if (faces != lastFaces)
-                    {
-                        adjacent.TryGetValue(faces, out lastShared);
-                        lastFaces = faces;
-                    }
-
-                    List<Edge>? shared = lastShared;
-                    bool meet = sameFace || shared is not null;
-                    if (s.Grid is null && t.Grid is null
-                        || sameFace && Neighbours(s, t)
-                        || !sameFace && meet && (s.Edge || t.Edge))
-                    {
-                        continue;
-                    }
-
-
-                    long pair = ia < ib ? ((long)ia << 32) | (uint)ib : ((long)ib << 32) | (uint)ia;
-                    if (!tried.Add(pair))
-                    {
-                        continue;
-                    }
-
-                    // Confirmed on the surfaces themselves (review 1, S2): a thin section twisting along a path crossed its
-                    // neighbour's cells in triangles where the surfaces don't meet. Kerf (decision 3688): every
-                    // pair, not only faces that meet elsewhere; the long cells of a coarse fit along a bent path stray from
-                    // their surface by more than a thin section is thick, and opposite sides 0.1 apart were found crossing
-                    var cx = Box.Within(boxes[ia], boxes[ib], 0) ? Cross(s.A, s.B, s.C, t.A, t.B, t.C) : null;
-                    if (cx is not null && ConfirmedCrossing(FineOf(ia), FineOf(ib)) is { } found && Confirms(s, t, ref found, shared, policy))
-                    {
-                        return new Finding(s.Face, found, s.Face == t.Face ? "crosses itself" : $"crosses face {t.Face}");
-                    }
-
-                    if (cx is null && s.Grid is not null && t.Grid is not null
-                        && Closest(s, t, out Point3D ps, out Point3D pt) is var apart && apart <= reach && Facing(s, t, ps, pt))
-                    {
-                        near.Add((ia, ib, apart, ps, pt));
-                    }
+                    break;
                 }
+
+                waiting.Enqueue(pair, tree.Turn(pair.S, pair.T)!.Value);
+            }
+
+            work.Charge(KeptCost * ((long)pairs.Crossing.Count + pairs.Kept - charged));
+            charged = pairs.Kept;
+            if (!work.Keep(pairs.Kept + WaitingSize * waiting.Count))
+            {
+                break;
             }
         }
 
-        var asked = new HashSet<(int, int, int, int, int, int)>();
-        foreach (var (si, ti, apart, ps, pt) in near.OrderBy(n => n.Apart))
+        if (Confirmed(null) is { } crossing)
+        {
+            return crossing;
+        }
+
+        if (work.Spent)
+        {
+            return work.Stopped;
+        }
+
+        // The first confirmed of the waiting pairs before a place, or of them all
+        Finding? Confirmed(Place? before)
+        {
+            while (!work.Spent && waiting.TryPeek(out var pair, out Place place) && (before is not { } end || place.CompareTo(end) < 0))
+            {
+                Cancellation.ThrowIfRequested();
+                waiting.Dequeue();
+                Cell s = all[pair.S], t = all[pair.T];
+                adjacent.TryGetValue(s.Face < t.Face ? (s.Face, t.Face) : (t.Face, s.Face), out List<Edge>? shared);
+                if (ConfirmedCrossing(FineOf(pair.S), FineOf(pair.T)) is { } found && Confirms(s, t, ref found, shared, policy))
+                {
+                    return new Finding(s.Face, found, s.Face == t.Face ? "crosses itself" : $"crosses face {t.Face}");
+                }
+
+                work.Spend(ConfirmCost);
+            }
+
+            return null;
+        }
+
+        // The nearest first, those as far apart as each other in the cubes' order (decision 3848, placeholder): of those the
+        // first that crosses is given, and which that is is asked only once one does, with nothing kept beside the pairs
+        List<(int S, int T, double Apart)> near = pairs.Near;
+        OnceEach(near, tree);
+        Sort(near, static (a, b) => a.Apart != b.Apart ? a.Apart.CompareTo(b.Apart) : a.S != b.S ? a.S.CompareTo(b.S) : a.T.CompareTo(b.T));
+        Place? first = null;
+        double within = 0;
+        Finding nearest = default;
+        foreach (var (si, ti, apart) in near)
         {
             Cancellation.ThrowIfRequested();
-            Cell s = all[si], t = all[ti];
-            if (!asked.Add((s.Face, s.I, s.J, t.Face, t.I, t.J)))
+            if (first is not null && apart != within)
+            {
+                break;
+            }
+
+            if (first is { } before && tree.Turn(si, ti)!.Value.CompareTo(before) >= 0)
             {
                 continue;
             }
 
+            if (!work.Spend(ApproachCost))
+            {
+                break;
+            }
+
+            Cell s = all[si], t = all[ti];
+            Closest(s, t, out Point3D ps, out Point3D pt);
             adjacent.TryGetValue(s.Face < t.Face ? (s.Face, t.Face) : (t.Face, s.Face), out List<Edge>? shared);
             if (Approaches(s, ps, t, pt, shared, policy, out Point3D found))
             {
-                return new Finding(s.Face, found, s.Face == t.Face ? "crosses itself" : $"crosses face {t.Face}");
+                (first, within) = (tree.Turn(si, ti), apart);
+                nearest = new Finding(s.Face, found, s.Face == t.Face ? "crosses itself" : $"crosses face {t.Face}");
             }
         }
 
-        return null;
+        return first is not null ? nearest : work.Spent ? work.Stopped : null;
+    }
+
+    // Of the near pairs, the first to be asked of each two cells': the nearest, then the cubes' first. A grid's triangles come
+    // first, two a cell. In place, as there can be many
+    private static void OnceEach(List<(int S, int T, double Apart)> near, BoxTree tree)
+    {
+        Sort(near, (a, b) =>
+        {
+            int by = (a.S >> 1).CompareTo(b.S >> 1);
+            by = by != 0 ? by : (a.T >> 1).CompareTo(b.T >> 1);
+            by = by != 0 ? by : a.Apart.CompareTo(b.Apart);
+            return by != 0 || a == b ? by : tree.Turn(a.S, a.T)!.Value.CompareTo(tree.Turn(b.S, b.T)!.Value);
+        });
+        int kept = 0;
+        for (int i = 0; i < near.Count; i++)
+        {
+            if (i % SortBlock == 0)
+            {
+                Cancellation.ThrowIfRequested();
+            }
+
+            if (kept == 0 || near[i].S >> 1 != near[kept - 1].S >> 1 || near[i].T >> 1 != near[kept - 1].T >> 1)
+            {
+                near[kept++] = near[i];
+            }
+        }
+
+        near.RemoveRange(kept, near.Count - kept);
+    }
+
+    // The pairs of triangles the search has come to that are to be asked further. A method of its own a triangle, as the
+    // runtime compiles well what is called often: the search is one call a shape, and its loop stayed as first compiled
+    private sealed class Pairs(Cell[] all, Box[] boxes, Dictionary<(int, int), List<Edge>> adjacent, double policy, int most)
+    {
+        // The edges the last two faces asked share: a triangle's pairs come in runs of the same two faces
+        private (int, int) _faces = (-1, -1);
+        private bool _share;
+
+        /// <summary>The pairs whose triangles cross, until cleared.</summary>
+        public List<(int S, int T)> Crossing { get; } = [];
+
+        /// <summary>The pairs within reach that don't cross and face each other, and how far apart they are.</summary>
+        public List<(int S, int T, double Apart)> Near { get; } = [];
+
+        /// <summary>How many near pairs there were, up to one more than are kept.</summary>
+        public int Kept { get; private set; }
+
+        /// <summary>Takes the pairs of a triangle and those after it that are close to it.</summary>
+        public void Take(int ia, List<int> close)
+        {
+            foreach (int ib in close)
+            {
+                Take(ia, ib);
+            }
+        }
+
+        private void Take(int ia, int ib)
+        {
+            ref readonly Cell s = ref all[ia];
+            ref readonly Cell t = ref all[ib];
+            double reach = s.Sag + t.Sag + policy;
+            if (!Box.Within(boxes[ia], boxes[ib], reach))
+            {
+                return;
+            }
+
+            // Not a cell and its neighbours, nor along a boundary within a face (a closed face's seam) or between faces
+            // that meet there; not two planes' faces
+            bool sameFace = s.Face == t.Face;
+            var faces = s.Face < t.Face ? (s.Face, t.Face) : (t.Face, s.Face);
+            if (faces != _faces)
+            {
+                _share = adjacent.ContainsKey(faces);
+                _faces = faces;
+            }
+
+            if (s.Grid is null && t.Grid is null
+                || sameFace && Neighbours(s, t)
+                || !sameFace && _share && (s.Edge || t.Edge))
+            {
+                return;
+            }
+
+            if (Box.Within(boxes[ia], boxes[ib], 0) && Cross(s.A, s.B, s.C, t.A, t.B, t.C) is not null)
+            {
+                Crossing.Add((ia, ib));
+            }
+            else if (s.Grid is not null && t.Grid is not null
+                     && Closest(s, t, out Point3D ps, out Point3D pt) is var apart && apart <= reach && Facing(s, t, ps, pt))
+            {
+                if (Near.Count < most)
+                {
+                    Near.Add((ia, ib, apart));
+                }
+
+                Kept = Math.Min(Kept, most) + 1;
+            }
+        }
     }
 
     // Kerf (decision 3610): whether a crossing of the cells' triangles is one of their surfaces: first by the
@@ -2087,6 +2284,7 @@ internal static class SurfaceFolds
         double wu = u, wv = v;
         for (int k = 0; k < 30; k++)
         {
+            on.Work?.Charge(PointCost);
             var (eu, ev) = on.Within(wu, wv);
             var d = surface.EvalD2(eu, ev);
             Vector3D r = new(q, d.Point);
@@ -2343,6 +2541,7 @@ internal static class SurfaceFolds
         // Within the face: the projection is on the surface trimmed to the box
         var (u0, u1, v0, v1) = Neighbourhood(g, c, round: false);
         Point3D local = g.Placement.IsIdentity ? x : x.Transformed(g.Placement.Transform.Inverted());
+        g.Work?.Charge(ProjectionCost);
         var projection = new Kerf.Engine.Geometry.Api.ProjectPointOnSurface(local, new TrimmedSurface(g.Surface, u0, u1, v0, v1));
         if (projection.NbPoints() == 0)
         {
@@ -2356,7 +2555,7 @@ internal static class SurfaceFolds
     }
 
     // A triangle's box
-    private readonly record struct Box(double X0, double Y0, double Z0, double X1, double Y1, double Z1)
+    internal readonly record struct Box(double X0, double Y0, double Z0, double X1, double Y1, double Z1)
     {
         public static Box Of(Point3D a, Point3D b, Point3D c) =>
             new(Math.Min(a.X, Math.Min(b.X, c.X)), Math.Min(a.Y, Math.Min(b.Y, c.Y)), Math.Min(a.Z, Math.Min(b.Z, c.Z)),
@@ -2367,6 +2566,8 @@ internal static class SurfaceFolds
             s.X1 + reach >= t.X0 && t.X1 + reach >= s.X0
             && s.Y1 + reach >= t.Y0 && t.Y1 + reach >= s.Y0
             && s.Z1 + reach >= t.Z0 && t.Z1 + reach >= s.Z0;
+
+        public Box Grown(double by) => new(X0 - by, Y0 - by, Z0 - by, X1 + by, Y1 + by, Z1 + by);
 
         public Box With(in Box o) =>
             new(Math.Min(X0, o.X0), Math.Min(Y0, o.Y0), Math.Min(Z0, o.Z0), Math.Max(X1, o.X1), Math.Max(Y1, o.Y1), Math.Max(Z1, o.Z1));

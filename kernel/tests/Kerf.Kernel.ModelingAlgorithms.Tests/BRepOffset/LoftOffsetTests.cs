@@ -89,9 +89,25 @@ public class LoftOffsetTests
         }
         List<Shape> aLoftEdges = BRepOffset_MakeOffsetTests.SubShapes(aLoft, ShapeKind.Edge);
         Assert.Equal(15, aLoftEdges.Count);
-        List<Shape> aTubes = [.. aLoftEdges.SelectMany(e => anAlgo.Generated(e))];
+        List<Shape> aTubes = [.. aLoftEdges.SelectMany(e => anAlgo.Generated(e)).Where(s => s.Type == ShapeKind.Face)];
         Assert.Equal(14, aTubes.Count);
         Assert.All(aTubes, t => Assert.Contains(aResultFaces, f => f.IsSame(t)));
+        // that one is still an edge: the one the offsets of its two faces share (decision 3896), all along it the offset away on
+        // the faces' normal there, which is where the edge itself went
+        Shape aSeam = Assert.Single(aLoftEdges, e => !anAlgo.Generated(e).Any(s => s.Type == ShapeKind.Face));
+        Shape aMoved = Assert.Single(anAlgo.Generated(aSeam));
+        Assert.Equal(ShapeKind.Edge, aMoved.Type);
+        Shape[] aBeside = [.. BRepOffset_MakeOffsetTests.SubShapes(aLoft, ShapeKind.Face).Where(f => BRepOffset_MakeOffsetTests.SubShapes(f, ShapeKind.Edge).Any(e => e.IsSame(aSeam)))];
+        Assert.Equal(2, aBeside.Length);
+        Assert.All(aBeside, f => Assert.Contains(BRepOffset_MakeOffsetTests.SubShapes(Assert.Single(anAlgo.Generated(f)), ShapeKind.Edge), e => e.IsSame(aMoved)));
+        var aFrom = new EdgeCurveAdaptor(ShapeCasts.Edge(aSeam));
+        var aTo = new EdgeCurveAdaptor(ShapeCasts.Edge(aMoved));
+        Point3D[] aSource = [.. Enumerable.Range(0, 20001).Select(i => aFrom.Value(aFrom.FirstParameter() + i / 20000.0 * (aFrom.LastParameter() - aFrom.FirstParameter())))];
+        for (int i = 0; i <= 20; i++)
+        {
+            Point3D aPoint = aTo.Value(aTo.FirstParameter() + i / 20.0 * (aTo.LastParameter() - aTo.FirstParameter()));
+            Assert.Equal(theOffset, aSource.Min(p => p.DistanceTo(aPoint)), 1.0e-4);
+        }
     }
 
     [Fact]

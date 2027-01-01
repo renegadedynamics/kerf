@@ -58,12 +58,25 @@ internal static partial class FilletLimits
     /// by Pappus, then the rest on what that leaves by <paramref name="rest"/>, the whole fillet with its own checks. Each step is proved
     /// apart; together they're the fillet asked where the rims' sections don't reach what the rest takes, which the rims' check proves of
     /// the rims, as their tool would take less than its section where the rest had.</summary>
-    public static EngineOutcome? RimsFirst(Shape shape, EdgeFillet[] specs, FilletOptions options, Func<Shape, EdgeFillet[], Result<ShapeWithHistory<Shape>>> rest) =>
-        Safely(() => StagedRims(shape, specs, options, rest));
+    // overlap: the failure to give where it failed because two of the rounds overlap and couldn't be joined
+    public static EngineOutcome? RimsFirst(Shape shape, EdgeFillet[] specs, FilletOptions options, Func<Shape, EdgeFillet[], Result<ShapeWithHistory<Shape>>> rest, out Diagnostic? overlap)
+    {
+        bool crossed = false;
+        EngineOutcome? staged = Safely(() => StagedRims(shape, specs, options, (middle, others) =>
+        {
+            Result<ShapeWithHistory<Shape>> done = rest(middle, others);
+            crossed |= done.IsFailure && done.Diagnostics.Any(static d => d.Message.Contains(Overlapping, StringComparison.Ordinal));
+            return done;
+        }));
+        overlap = staged is null && crossed
+            ? Diagnostic.Error(FilletDiagnostics.Failed, $"The fillets on {Edges([.. specs.Select(static s => s.Edge)])} {Overlapping}. {Joins}")
+                .WithShapes(specs.Select(static s => (Shape)s.Edge)) : null;
+        return staged;
+    }
 
     private static EngineOutcome? StagedRims(Shape shape, EdgeFillet[] specs, FilletOptions options, Func<Shape, EdgeFillet[], Result<ShapeWithHistory<Shape>>> rest)
     {
-        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.EndRadius is not null)
+        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.Varies)
             || shape.AllSolids().Length != 1 || shape.Type is not (ShapeKind.Solid or ShapeKind.Compound))
         {
             return null;
@@ -71,16 +84,59 @@ internal static partial class FilletLimits
         var neighbours = new Neighbours(shape);
         EdgeFillet[] rims = [.. specs.Where(s => ReadRim(neighbours, s.Edge) is not null)];
         EdgeFillet[] others = [.. specs.Where(s => !rims.Contains(s) && !IsSeam(neighbours, s.Edge))]; // a seam ChFi3d passes over
+        // Rounds that leave a strip between them too narrow to keep are the limit, one at a time as together: the second would run beside the first (decision 3827)
+        rims = others.Length == 0 ? ToLimit(neighbours, rims) : rims;
+        if (others.Length == 0 && SmallestRim(neighbours, rims) is { } smallest)
+        {
+            others = [.. rims.Where(r => !r.Edge.IsSame(smallest.Edge))];
+            if (BuildRims(shape, [smallest]) is { IsDone: true } one && ThenTheRest(one, others, rest) is { } joined)
+            {
+                return joined;
+            }
+            // Or the largest first, where it covers none of another's edge: the Boolean can join two rounds in the one order and not in the other
+            EdgeFillet largest = others.MaxBy(static r => r.Radius);
+            return BuildRims(shape, [largest]) is { IsDone: true } large
+                ? ThenTheRest(large, [.. rims.Where(r => !r.Edge.IsSame(largest.Edge))], rest, whole: true) : null;
+        }
+        // Feet, or mouths, that aren't all circles, as slots': each whole, the smallest radius first too
+        else if (others.Length > 0 && Feet(neighbours, specs) is { } feet && rest(shape, feet[0]) is { IsSuccess: true } foot
+            && ThenTheRest(new EngineOutcome(true, () => foot.Value.Shape, foot.Value.History.ToEngine(), Valid: true, Warnings: MixedCorners.Said(foot)), [.. feet.Skip(1).SelectMany(static f => f)], rest) is { } all)
+        {
+            return all;
+        }
         if (rims.Length == 0 || others.Length == 0)
         {
             return null;
         }
-        return BuildRims(shape, rims) is { IsDone: true } first ? ThenTheRest(first, others, rest) : null;
+        // The smaller rounds before the larger: beside a larger one there already that covers part of its foot, a smaller isn't the round of the edge asked
+        bool smaller = others.Max(static o => o.Radius) < rims.Min(static r => r.Radius);
+        if (smaller && rest(shape, others) is { IsSuccess: true } small
+            && ThenTheRest(new EngineOutcome(true, () => small.Value.Shape, small.Value.History.ToEngine(), Valid: true, Warnings: MixedCorners.Said(small)), rims, rest) is { } both)
+        {
+            return both;
+        }
+        return BuildRims(shape, rims) is { IsDone: true } first ? ThenTheRest(first, others, rest, whole: smaller) : null;
+    }
+
+    // The rims' radii as BuildRims takes them together; as they are where it doesn't
+    private static EdgeFillet[] ToLimit(Neighbours neighbours, EdgeFillet[] rims)
+    {
+        var cuts = new Cutter[rims.Length];
+        for (int i = 0; i < rims.Length; i++)
+        {
+            if (ReadRim(neighbours, rims[i].Edge) is not { } corner)
+            {
+                return rims;
+            }
+            double on = rims[i].Radius * corner.ContactPerRadius;
+            cuts[i] = new Cutter(corner, on, on, rims[i].Radius);
+        }
+        return RimsToLimit(cuts) ? [.. rims.Select((r, i) => r with { Radius = cuts[i].Radius!.Value })] : rims;
     }
 
     // What a first step built, then the rest of the edges on it, as it left them, by the whole public fillet with its own checks: null if
-    // the first step took all of an edge, or left it not of what it made, or the rest fails
-    private static EngineOutcome? ThenTheRest(EngineOutcome first, EdgeFillet[] others, Func<Shape, EdgeFillet[], Result<ShapeWithHistory<Shape>>> rest)
+    // the first step took all of an edge, or any where it has to be whole, or left it not of what it made, or the rest fails
+    private static EngineOutcome? ThenTheRest(EngineOutcome first, EdgeFillet[] others, Func<Shape, EdgeFillet[], Result<ShapeWithHistory<Shape>>> rest, bool whole = false)
     {
         Shape middle = first.Shape();
         History history = first.History is { } made ? new History(made) : new History();
@@ -99,7 +155,7 @@ internal static partial class FilletLimits
             }
             foreach (Shape image in images.Count > 0 ? images : [spec.Edge])
             {
-                if (!own.Contains(image))
+                if (!own.Contains(image) || (whole && !image.IsSame(spec.Edge)))
                 {
                     return null;
                 }
@@ -111,9 +167,11 @@ internal static partial class FilletLimits
         {
             return null;
         }
-        history.Merge(done.Value.History.ToEngine());
+        history.Merge(done.Value.History.ToEngine(), keepsMakers: true);
         Shape result = done.Value.Shape;
-        return new EngineOutcome(true, () => result, history, Valid: true);
+
+        // What either step said of its corners is said of the whole (decision 3961)
+        return new EngineOutcome(true, () => result, history, Valid: true, Warnings: [.. first.Warnings.IsDefault ? [] : first.Warnings, .. MixedCorners.Said(done)]);
     }
 
     // Convex and concave edges together: the concave ones' tools added, then the convex ones' cut from that, one Boolean each, and the
@@ -122,7 +180,7 @@ internal static partial class FilletLimits
     private static EngineOutcome? FinishMixed(Shape shape, Cutter[] cuts)
     {
         Cutter[] added = [.. cuts.Where(static c => !c.Corner.IsConvex)], cut = [.. cuts.Where(static c => c.Corner.IsConvex)];
-        Shape? filled = Boolean(new EngineFuse(), shape, [.. added.Select(static c => c.Tool())], out History? fusing, simplify: true);
+        Shape? filled = Boolean(new EngineFuse(), shape, [.. added.Select(static c => c.Tool())], out History? fusing, simplify: true, keepSplits: true);
         if (filled is null || filled.Value.AllSolids().Length != 1)
         {
             return null;
@@ -133,7 +191,7 @@ internal static partial class FilletLimits
             return null;
         }
         History history = fusing ?? new History();
-        history.Merge(cutting);
+        history.Merge(cutting, keepsMakers: true);
         return Checked(shape, result.Value.AllSolids()[0], history, cuts);
     }
 

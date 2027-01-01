@@ -218,7 +218,7 @@ with no native code, and calls its types directly (unit 10B).
   packages (0.1.0-preview.3) don't make public, so it no longer builds against them.
 - **OCCT.NET's types as they are.** Shapes and `gp` values are structs: `TopoDS_Edge` converts to `TopoDS_Shape`
   rather than deriving from it, so a shape's kind is asked of it (`IsCompound()`, `TopoDS.Compound(shape)`;
-  `Kernel/ShapeExtensions.cs`), and an absent shape is a nullable one or a null shape (`IsNull()`). Values are
+  today `Selection/ShapeKinds.cs`), and an absent shape is a nullable one or a null shape (`IsNull()`). Values are
   changed through their functional twins (`gp_Trsf.WithRotation`, `Bnd_Box.Added`); outputs are `out` and `ref`
   parameters. Nothing is disposed.
 - **Building shapes.** OCCT.NET freezes every shape it hands out. Its builders (`TopoDS_Builder`, `BRep_Builder`'s face
@@ -233,7 +233,7 @@ with no native code, and calls its types directly (unit 10B).
   `Kerf.Exchange`, `Kerf.Meshing`, `Kerf.Geometry`…), and the kernel gives it no `InternalsVisibleTo`. Where an
   operation's public form differed from the engine call build123d makes, the kernel gained an option rather than the
   layer a difference (a section's pcurves, Booleans unsimplified, a transform's or revolution's copy, an edge on a
-  surface without its 3D curve, the order of a wireframe fix). The layer's own glue (`Kernel/Extras.cs`, internal) is
+  surface without its 3D curve, the order of a wireframe fix). The layer's own glue (`Exchange/Extras.cs`, internal) is
   BRep text as bytes with the reader's checks, and an edge's own curve's planarity. The modelling tests keep
   `InternalsVisibleTo` only to check the layer against the engine itself (`StepAssemblyTests` against
   STEPCAFControl's document, `ShapeMeshTests` timing the mesh copy, `MemoryPressureTests` through `EngineShapes`).

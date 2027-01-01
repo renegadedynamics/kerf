@@ -91,6 +91,12 @@ public sealed partial class Build123dPhase7OracleTests
         {
             aTally.SolidSplit++;
         }
+        List<string> aStill = [.. aHistoryDiffs.Where(d => d.StartsWith(StillThere, StringComparison.Ordinal)).Select(d => d[StillThere.Length..])];
+        if (aStill.Count != 0)
+        {
+            aHistoryDiffs.RemoveAll(d => d.StartsWith(StillThere, StringComparison.Ordinal));
+            aTally.KeptWalls.Add($"{aWhat}: {StillThere}{string.Join(' ', aStill)}");
+        }
         if (aHistoryDiffs.Count == 0)
         {
             aTally.HistoriesGeometric++;
@@ -216,6 +222,15 @@ public sealed partial class Build123dPhase7OracleTests
     /// </summary>
     private const string SolidSplit = "the input solid's split: ";
 
+    /// <summary>
+    /// Decision 3894: native calls an edge or vertex the operation left alone deleted, though its own result has that very
+    /// sub-shape (its map holds the result's faces only). The port says it isn't. Every one is listed (decision 2994).
+    /// </summary>
+    private const string StillThere = "in both results, and called deleted by native alone (decision 3894): sub-shapes ";
+
+    private const string StillThereCause = "decision 3894: a fillet or chamfer calls deleted only what isn't in the result; "
+                                           + "native also calls so the edges and vertices it left alone";
+
     private static readonly System.Text.RegularExpressions.Regex s_historyLine = new(@"^(\d+):G\[([^\]]*)\]M\[([^\]]*)\](D?)(P?)$");
 
     private static List<string> HistoryDifferences(string theNHistory, in Shape theNResult, string thePHistory, in Shape thePResult)
@@ -248,7 +263,11 @@ public sealed partial class Build123dPhase7OracleTests
                 aDiffs.Add(SolidSplit + aKey);
                 continue;
             }
-            if (aN.Groups[4].Value != aP.Groups[4].Value)
+            if (aN.Groups[4].Value == "D" && aP.Groups[4].Length == 0 && aN.Groups[5].Value == "P" && aP.Groups[5].Value == "P")
+            {
+                aDiffs.Add(StillThere + aKey);
+            }
+            else if (aN.Groups[4].Value != aP.Groups[4].Value)
             {
                 aDiffs.Add($"history {aKey} IsDeleted {aN.Groups[4].Value == "D"} | {aP.Groups[4].Value == "D"}");
             }

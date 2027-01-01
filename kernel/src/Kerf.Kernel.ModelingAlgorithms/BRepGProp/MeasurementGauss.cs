@@ -23,7 +23,7 @@ namespace Kerf.Engine.Measurement;
 /// face is infinite) are a flag read by the private methods of the same names. The coefficient arrays are spans
 /// (empty for OCCT's null pointer).
 /// </remarks>
-internal sealed class MeasurementGauss
+internal sealed partial class MeasurementGauss
 {
     /// <summary>The moments of inertia accumulated by the integration.</summary>
     private struct Inertia
@@ -72,6 +72,12 @@ internal sealed class MeasurementGauss
     private const int SUBS_POWER = 32;
     private static readonly int Sm = SUBS_POWER * Gpm + 1;
 
+    // Kerf (decision 4097): the most splits of an arc past its own intervals, if it has fewer, and of a line, across
+    private const int SplitsAcross = 32;
+
+    // And how many lines may miss for all that before the face is integrated along
+    private const int MostLost = 8;
+
     // For the tests (decision 3091), on this thread, counted only while s_counting is set (a static read, nothing else, in
     // production): the passes whose target the face's own size raised and kept, the passes integrated again unseeded, and
     // the boundary intervals integrated in all
@@ -85,6 +91,13 @@ internal sealed class MeasurementGauss
 
     [ThreadStatic]
     internal static long s_arcIntervals;
+
+    // For the tests (decision 4097), on this thread: the passes integrated across the face, and whether none is to be
+    [ThreadStatic]
+    internal static int s_across;
+
+    [ThreadStatic]
+    internal static bool s_neverAcross;
 
     private readonly BRepGProp_GaussType _type; //!< Type of geometric object
     private bool _isInf;                        //!< add and mult are AddInf and MultInf
@@ -646,10 +659,11 @@ internal sealed class MeasurementGauss
         GaussWork work = GaussWork.Rent();
         try
         {
-            return ComputeWith(work, surface, domain, location, eps, coeff, isByPoint, seedable: true, ref outMass, ref outGravityCenter, ref outInertia);
+            return ComputeWith(work, surface, domain, location, eps, coeff, isByPoint, seedable: true, mayCross: true, ref outMass, ref outGravityCenter, ref outInertia);
         }
         finally
         {
+            surface.Across = false;
             GaussWork.Return(work);
         }
     }
@@ -662,6 +676,7 @@ internal sealed class MeasurementGauss
                                ReadOnlySpan<double> coeff,
                                bool isByPoint,
                                bool seedable,
+                               bool mayCross,
                                ref double outMass,
                                ref Point3D outGravityCenter,
                                ref Matrix3x3 outInertia)
@@ -735,6 +750,16 @@ internal sealed class MeasurementGauss
 
         // Kerf: the surface's spans, an offset's, extrusion's or revolution's basis's too (decision 2455)
         double[] uSpans = surface.IntegrationUKnots(), vSpans = surface.IntegrationVKnots();
+
+        // Kerf (decision 4097): a long face's inner integral runs across it, not along it
+        if (mayCross && isVerifyComputation && !s_neverAcross && !surface.Across && !isNaturalRestriction && surface.RunsAcross(domain, uSpans, vSpans, epsilon))
+        {
+            surface.Across = true;
+            surface.Bounds(out bu1, out bu2, out bv1, out bv2);
+            u1 = bu1;
+            (uSpans, vSpans) = (vSpans, uSpans);
+        }
+
         var uKnots = new NCollection_Array1<double>(1, uSpans.Length);
         uSpans.CopyTo(uKnots.AsSpan());
 
@@ -743,6 +768,22 @@ internal sealed class MeasurementGauss
         double narrowU = IntegrationSpans.ApartKeeping(uSpans);
 
         Span<Inertia> local = stackalloc Inertia[2];
+
+        // Kerf (decision 4097): across, what is stated and stopped at is the sum of every interval's error, along the boundary and
+        // within the lines across it. OCCT's is the largest interval's, its lines' own error overwritten with nought: of many
+        // spans, each may miss by the whole precision
+        // So that their sum meets the precision, each arc is held to its share of it, and the lines to a tenth, against the largest
+        // line met, by the sum over their own intervals. Where that takes many splits the face is integrated along, as before
+        bool summed = surface.Across, missed = false;
+        int lost = 0;
+        double withinLines = 0.0, errorSum = 0.0, largestLine = 0.0, share = summed ? 0.9 / Max(1, surface.ArcCount) : 0.9;
+        for (int part = 1; summed && part <= 3; part++)
+        {
+            // From the first line on: an arc beside the face's first V, met first, was held to the size of its own lines, nought
+            Inertia line = Line(surface, uSpans, location, isByPoint, coeff, GaussRule.Of(nbUGaussP[0]), bu1, bu2, bv1 + 0.25 * part * (bv2 - bv1));
+            largestLine = Max(largestLine, Math.Abs(line.Mass));
+        }
+
 
         // Kerf (decision 3091): whether the face's own size has been worked out for the least error target of its arcs, and
         // the fixed figure that raised the target (0 where it didn't)
@@ -809,8 +850,19 @@ internal sealed class MeasurementGauss
             // Kerf (decision 3152): as narrowU, from the L spans
             double narrowL = IntegrationSpans.ApartKeeping(lKnots.AsSpan());
 
+            // Kerf (decision 4098): an arc of very many spans (an intersection's fitted curve) is taken in runs of them
+            if (isVerifyComputation && !isNaturalRestriction
+                && TryCrowdedArc(surface, lKnots, l1, l2, uSpans, vSpans, narrowU, nbUGaussP[0], surface.LIntOrder(epsilon), share, location, epsilon, Eps, coeff, isByPoint,
+                                 out Inertia crowded, out double crowdedError))
+            {
+                AddAndRestoreInertia(crowded, ref inertia);
+                Eps = Max(Eps, Math.Abs(crowded.Mass) * epsilon);
+                epsL = share * Eps;
+                errorSum += crowdedError;
+                errorLMax = summed ? errorSum : Max(errorLMax, crowdedError);
+            }
             // Kerf (decision 3156): the arc's whole range by the same rule as its intervals
-            if (Math.Abs(l2 - l1) > narrowL)
+            else if (Math.Abs(l2 - l1) > narrowL)
             {
                 iLSubEnd = FillIntervalBounds(l1, l2, lKnots, numSubs, ref upperL, ref inertiaL, ref L1, ref L2, ref errL, ref errUL);
                 (work.InertiaL, work.L1, work.L2, work.ErrL, work.ErrUL) = (inertiaL, L1, L2, errL, errUL!);
@@ -829,6 +881,14 @@ internal sealed class MeasurementGauss
                         (inertiaL, L1, L2, errL, errUL) = (grown, Longer(L1, longer), Longer(L2, longer), Longer(errL, longer), Longer(errUL!, longer));
                         (work.InertiaL, work.L1, work.L2, work.ErrL, work.ErrUL) = (inertiaL, L1, L2, errL, errUL);
                     }
+                }
+
+                if (summed)
+                {
+                    lMaxSubs = Min(lMaxSubs, iLSubEnd + Max(iLSubEnd, SplitsAcross));
+
+                    // What an earlier arc of more intervals left past that isn't cleared below, and isn't this arc's to split
+                    writtenL = 0;
                 }
 
                 MeasurementGauss.InitMass(0.0, 1, lMaxSubs, inertiaL);
@@ -861,6 +921,7 @@ internal sealed class MeasurementGauss
                         else
                         {
                             --jl;
+                            missed = summed;
                             epsL = errorL;
                             Eps = epsL / 0.9;
                             break;
@@ -875,6 +936,7 @@ internal sealed class MeasurementGauss
                             lr = 0.5 * (L2.Value(iLS) - L1.Value(iLS));
 
                             cIx = cIy = cIz = cIxy = cIxz = cIyz = 0.0;
+                            withinLines = 0.0;
 
                             for (iGL = 0; iGL < iGLEnd; ++iGL)
                             {
@@ -897,7 +959,7 @@ internal sealed class MeasurementGauss
                                         surface.D12d(l, out puv, out vuv);
                                         dul = vuv.Y * lGaussW[iGL].Value(iL); // Dul = Du / Dl
 
-                                        if (Math.Abs(dul) < EPS_PARAM)
+                                        if (summed ? Math.Abs(dul) * (l2 - l1) < FaceIntegrand.StillAcross * (bv2 - bv1) : Math.Abs(dul) < EPS_PARAM)
                                         {
                                             continue;
                                         }
@@ -922,6 +984,12 @@ internal sealed class MeasurementGauss
                                         else if (u2 > bu2)
                                         {
                                             u2 = bu2;
+                                        }
+
+                                        if (summed && Math.Abs(puv.X - u2) > FaceIntegrand.Rounding * (bu2 - bu1))
+                                        {
+                                            // Past the face's bounds after all: along
+                                            lost = MostLost + 1;
                                         }
                                     }
 
@@ -955,6 +1023,14 @@ internal sealed class MeasurementGauss
                                         }
                                     }
 
+                                    if (summed)
+                                    {
+                                        uMaxSubs = Min(uMaxSubs, iUSubEnd + (lost > MostLost ? 1 : SplitsAcross));
+
+                                        // As L's: not an earlier line's
+                                        writtenU = 0;
+                                    }
+
                                     MeasurementGauss.InitMass(0.0, 1, uMaxSubs, inertiaU);
                                     MeasurementGauss.Init(errU, 0.0, 1, uMaxSubs);
                                     errorU = 0.0;
@@ -986,6 +1062,13 @@ internal sealed class MeasurementGauss
                                             else
                                             {
                                                 --ju;
+                                                if (summed)
+                                                {
+                                                    // Lines no splitting brings within: the rest are not split
+                                                    lost++;
+                                                    break;
+                                                }
+
                                                 epsU = errorU;
                                                 Eps = 10.0 * epsU * Math.Abs((u2 - u1) * dul);
                                                 epsL = 0.9 * Eps;
@@ -1115,6 +1198,16 @@ internal sealed class MeasurementGauss
                                                 }
 
                                                 epsU = 0.9 * Math.Abs(strip * epsilon);
+                                                if (summed)
+                                                {
+                                                    largestLine = Max(largestLine, Math.Abs(strip));
+                                                    epsU = 0.1 * largestLine * epsilon;
+                                                    errorU = 0.0;
+                                                    for (i = 1; i <= ju; ++i)
+                                                    {
+                                                        errorU += errU.Value(i);
+                                                    }
+                                                }
                                             }
                                         }
                                     } while ((errorU - epsU > 0.0 && epsU != 0.0) || kUEnd == 1);
@@ -1135,6 +1228,13 @@ internal sealed class MeasurementGauss
                                     }
 
                                     errUL!.Value(iLS) = errorU * Math.Abs((u2 - u1) * dul);
+                                    if (summed)
+                                    {
+                                        for (i = 1; i <= ju; ++i)
+                                        {
+                                            withinLines += errU.Value(i) * Math.Abs(dul);
+                                        }
+                                    }
 
                                     for (i = 1; i <= ju; ++i)
                                     {
@@ -1161,6 +1261,10 @@ internal sealed class MeasurementGauss
                             if (iGLEnd == 2)
                             {
                                 double subDim = Math.Abs(cDim[1] - cDim[0]);
+                                if (summed)
+                                {
+                                    errUL!.Value(iLS) = withinLines * lr;
+                                }
 
                                 if (_type == BRepGProp_GaussType.Vinert)
                                 {
@@ -1170,11 +1274,11 @@ internal sealed class MeasurementGauss
                                     cIyy[1] = Math.Abs(cIyy[1] - cIyy[0]);
                                     cIzz[1] = Math.Abs(cIzz[1] - cIzz[0]);
 
-                                    errL.Value(iLS) = AddCore(MultCore(subDim, lr), errorU);
+                                    errL.Value(iLS) = summed ? MultCore(subDim, lr) : AddCore(MultCore(subDim, lr), errorU);
                                 }
                                 else
                                 {
-                                    errL.Value(iLS) = AddCore(MultCore(subDim, lr), errUL!.Value(iLS));
+                                    errL.Value(iLS) = summed ? MultCore(subDim, lr) : AddCore(MultCore(subDim, lr), errUL!.Value(iLS));
                                 }
                             }
 
@@ -1205,13 +1309,21 @@ internal sealed class MeasurementGauss
                         if (dDim > Eps)
                         {
                             Eps = dDim;
-                            epsL = 0.9 * Eps;
+                            epsL = share * Eps;
                         }
                     }
 
                     if (kLEnd == 2)
                     {
                         errorL = errL.Value(MaxOfWritten(errL, writtenL, upperL));
+                        if (summed)
+                        {
+                            errorL = 0.0;
+                            for (i = 1; i <= jl; ++i)
+                            {
+                                errorL += errL.Value(i);
+                            }
+                        }
                     }
 
                     // Kerf (decision 3091): before an arc is first split, it is held to no less than the face's own
@@ -1228,10 +1340,12 @@ internal sealed class MeasurementGauss
                         {
                             raisedBy = fixedFigure;
                             Eps = seed;
-                            epsL = 0.9 * Eps;
+                            epsL = share * Eps;
                         }
                     }
-                } while ((errorL - epsL > 0.0 && isVerifyComputation) || kLEnd == 1);
+                } while ((errorL - epsL > 0.0 && isVerifyComputation && lost <= MostLost) || kLEnd == 1);
+
+                missed |= lost > MostLost;
 
                 for (i = 1; i <= jl; i++)
                 {
@@ -1243,7 +1357,17 @@ internal sealed class MeasurementGauss
                     s_arcIntervals += jl;
                 }
 
-                errorLMax = Max(errorLMax, errorL);
+                errorSum += errorL;
+                if (summed)
+                {
+                    // Splitting the boundary doesn't lessen the lines' own
+                    for (i = 1; i <= jl; ++i)
+                    {
+                        errorSum += errUL!.Value(i);
+                    }
+                }
+
+                errorLMax = summed ? errorSum : Max(errorLMax, errorL);
             }
 
             if (isNaturalRestriction)
@@ -1251,7 +1375,32 @@ internal sealed class MeasurementGauss
                 break;
             }
 
+            if (missed)
+            {
+                break;
+            }
+
             domain.Next();
+        }
+
+        if (summed && !missed)
+        {
+            errorSum += Joined(surface, uSpans, nbUGaussP[0], location, coeff, isByPoint, ref inertia);
+            errorLMax = errorSum;
+            missed = !(errorSum <= Eps);
+        }
+
+        if (summed && !missed && s_counting)
+        {
+            s_across++;
+        }
+
+        if (missed)
+        {
+            // Across, the precision isn't met: along, as before
+            surface.Across = false;
+            domain.Init();
+            return ComputeWith(work, surface, domain, location, eps, coeff, isByPoint, seedable: true, mayCross: false, ref outMass, ref outGravityCenter, ref outInertia);
         }
 
         if (_type == BRepGProp_GaussType.Vinert)
@@ -1277,7 +1426,7 @@ internal sealed class MeasurementGauss
                 }
 
                 domain.Init();
-                return ComputeWith(work, surface, domain, location, eps, coeff, isByPoint, seedable: false, ref outMass, ref outGravityCenter, ref outInertia);
+                return ComputeWith(work, surface, domain, location, eps, coeff, isByPoint, seedable: false, mayCross, ref outMass, ref outGravityCenter, ref outInertia);
             }
 
             if (s_counting)

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Globalization;
+using Kerf.Construction;
 using Kerf.Engine;
 using Kerf.Engine.Booleans.Api;
 using Kerf.Engine.Construction.Api;
@@ -50,6 +51,7 @@ internal static partial class FilletLimits
         private readonly Dictionary<Shape, List<Face>> _facesOfEdge = new(ShapeHasher.Instance);
         private readonly Dictionary<Shape, Dictionary<Shape, Edge>> _edgesOfFace = new(ShapeHasher.Instance);
         private readonly Dictionary<Shape, Direction3D?> _normals = new(ShapeHasher.Instance);
+        private readonly Dictionary<Shape, int> _turns = new(ShapeHasher.Instance);
         private Dictionary<Shape, List<Face>>? _facesOfVertex;
         private Dictionary<Shape, List<Edge>>? _edgesOfVertex;
 
@@ -117,6 +119,16 @@ internal static partial class FilletLimits
 
         /// <summary>The edge as the face holds it, with its orientation there.</summary>
         public Edge Oriented(Face face, Edge edge) => OwnEdges(face)[edge];
+
+        /// <summary>Which way the edge bends (<see cref="FilletLimits.Turn"/>), worked out once.</summary>
+        public int Turn(Edge edge)
+        {
+            if (!_turns.TryGetValue(edge, out int turn))
+            {
+                _turns[edge] = turn = TurnOf(this, edge);
+            }
+            return turn;
+        }
 
         public IReadOnlyList<Face> Faces(Edge edge) => _facesOfEdge.TryGetValue(edge, out List<Face>? faces) ? faces : [];
 
@@ -205,7 +217,7 @@ internal static partial class FilletLimits
 
     /// <summary>How one radius on all these edges stands, or null if the specs don't give one radius or the edges give no limit.</summary>
     public static Fit? Judge(Shape shape, EdgeFillet[] specs) =>
-        specs.Any(s => s.EndRadius is not null) || specs.Any(s => s.Radius != specs[0].Radius)
+        specs.Any(s => s.Varies) || specs.Any(s => s.Radius != specs[0].Radius)
             ? null
             : Quietly(() => JudgeFillet(shape, [.. specs.Select(s => s.Edge)], specs[0].Radius));
 
@@ -356,6 +368,9 @@ internal static partial class FilletLimits
         return null;
     }
 
+    // A coordinate in a message, its noise left out
+    private static string Tidy(double c) => (Math.Round(c, 6) + 0.0).ToString("G6", CultureInfo.InvariantCulture); // no minus nought
+
     private static string Edges(Edge[] edges)
     {
         if (edges.Length != 1)
@@ -369,18 +384,22 @@ internal static partial class FilletLimits
             if (curve.GetType() == CurveKind.Circle)
             {
                 Circle3D circle = curve.Circle();
-                return $"the circular edge of radius {circle.Radius:G6} at ({Math.Round(circle.Origin.X, 6):G6}, {Math.Round(circle.Origin.Y, 6):G6}, {Math.Round(circle.Origin.Z, 6):G6})";
+                return $"the circular edge of radius {circle.Radius:G6} at {LocalFrame.Said(circle.Origin, Tidy)}";
             }
             return "this edge";
         }
+        if (new EdgeCurveAdaptor(edges[0]) is var bent && bent.GetType() != CurveKind.Line) // the middle of its ends is off the edge
+        {
+            return $"the edge at {LocalFrame.Said(bent.Value((bent.FirstParameter() + bent.LastParameter()) / 2), Tidy)}";
+        }
         Point3D a = Tool.Pnt(ends[0]), b = Tool.Pnt(ends[1]);
-        return $"the edge at ({Math.Round((a.X + b.X) / 2, 6):G6}, {Math.Round((a.Y + b.Y) / 2, 6):G6}, {Math.Round((a.Z + b.Z) / 2, 6):G6})";
+        return $"the edge at {LocalFrame.Said(new Point3D((a.X + b.X) / 2, (a.Y + b.Y) / 2, (a.Z + b.Z) / 2), Tidy)}";
     }
 
     /// <summary>The fillet, if each edge is a straight one between planes, the edges share no vertex, and a face just disappears.</summary>
     public static EngineOutcome? Fillet(Shape shape, EdgeFillet[] specs, FilletOptions options)
     {
-        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(s => s.EndRadius is not null))
+        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(s => s.Varies))
         {
             return null;
         }
@@ -390,7 +409,7 @@ internal static partial class FilletLimits
     /// <summary>What's built once ChFi3d has failed: the fillet, if the edges are whole circles between surfaces turned about their axes, or straight between planes, meeting or not.</summary>
     public static EngineOutcome? AfterAlgorithm(Shape shape, EdgeFillet[] specs, FilletOptions options)
     {
-        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(s => s.EndRadius is not null))
+        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(s => s.Varies))
         {
             return null;
         }
@@ -518,7 +537,7 @@ internal static partial class FilletLimits
             return FinishMixed(shape, cuts);
         }
         bool convex = cuts[0].Corner.IsConvex;
-        Shape? result = Boolean(convex ? new EngineCut() : new EngineFuse(), shape, [.. cuts.Select(static c => c.Tool())], out History? made, simplify: !convex);
+        Shape? result = Boolean(convex ? new EngineCut() : new EngineFuse(), shape, [.. cuts.Select(static c => c.Tool())], out History? made, simplify: !convex, keepSplits: true);
         if (result is null || result.Value.AllSolids().Length != 1)
         {
             return null;
@@ -528,8 +547,10 @@ internal static partial class FilletLimits
 
     // The arguments, less or with the tools; null if it fails. Serial unless asked: this runs inside one operation, on its thread.
     // A parallel Boolean gives the serial one's result, bit for bit (decision 580), and its loops carry the cancellation in force
+    // simplify: join the faces and edges the operation leaves split. keepSplits: but not those the shape itself came with, as the caller
+    // split them (decision 4077)
     private static Shape? Boolean(BooleanOperation operation, in Shape shape, IEnumerable<Shape> tools, out History? history, bool simplify = false,
-                                  bool parallel = false)
+                                  bool parallel = false, bool keepSplits = false, bool simplifyEdges = true)
     {
         history = null;
         var toolList = new NCollection_List<Shape>();
@@ -551,10 +572,61 @@ internal static partial class FilletLimits
         }
         if (simplify)
         {
-            operation.SimplifyResult();
+            operation.SimplifyResult(simplifyEdges, true, Precision.Angular(), keepSplits ? Splits(shape, operation.History()) : null);
         }
         history = operation.History() is { } made ? new History(made) : new History();
         return operation.Shape();
+    }
+
+    // What stands now for the edges between faces of the shape that lie on one surface, and the vertices between edges on one curve: those that
+    // joining the shape's own faces and edges alone makes one of. Null where there are none, as on most
+    private static HashSet<Shape>? Splits(in Shape shape, History? later)
+    {
+        var alone = new Kerf.Engine.Healing.Upgrade.UnifySameDomain(shape, true, true, true);
+        alone.Build();
+        if (alone.InternalHistory() is not { } joined)
+        {
+            return null;
+        }
+        HashSet<Shape>? kept = null;
+        Between(shape, ShapeKind.Edge, ShapeKind.Face);
+        Between(shape, ShapeKind.Vertex, ShapeKind.Edge);
+        return kept;
+
+        void Between(in Shape shape, ShapeKind kind, ShapeKind of)
+        {
+            var at = new Dictionary<Shape, List<Shape>>(ShapeHasher.Instance);
+            var all = new Kerf.Engine.Collections.IndexedSet<Shape>(ShapeHasher.Instance);
+            Exploration.MapShapes(shape, of, all);
+            foreach (Shape one in all)
+            {
+                // Only what has been changed can have been joined
+                IReadOnlyList<Shape> images = joined.Modified(one);
+                if (images.Count == 0)
+                {
+                    continue;
+                }
+                var bounds = new Kerf.Engine.Collections.IndexedSet<Shape>(ShapeHasher.Instance);
+                Exploration.MapShapes(one, kind, bounds);
+                foreach (Shape bound in bounds)
+                {
+                    List<Shape> known = at.TryGetValue(bound, out List<Shape>? had) ? had : at[bound] = [];
+                    if (images.Any(i => known.Any(k => k.IsSame(i))))
+                    {
+                        kept ??= new HashSet<Shape>(ShapeHasher.Instance);
+                        if (later?.Modified(bound) is { Count: > 0 } now)
+                        {
+                            kept.UnionWith(now);
+                        }
+                        else
+                        {
+                            kept.Add(bound);
+                        }
+                    }
+                    known.AddRange(images);
+                }
+            }
+        }
     }
 
     // Whether nothing of the shape lies under each stretch of a contact line, from just under it to this depth along the face's
@@ -638,11 +710,13 @@ internal static partial class FilletLimits
     // straight edge at a limit, as it was; of the shape's own size elsewhere, as a small shape's figures are small, with what the shape's
     // tolerance can move a face by over its area, which is the larger part only at the smallest sizes. Where it's known which faces the
     // answer kept, the shape's figures are those faces' and the ones it lost, and the answer's those kept and the new: the faces kept
-    // are integrated once, not twice, and each face adds the same as in the whole (unit 13B)
+    // are integrated once, not twice, and each face adds the same as in the whole (unit 13B). finely: the volume's change measured to a
+    // tolerance, for where the fixed points are too rough to tell, as on a cone's face cut across (decision 3751)
     private static EngineOutcome? Checked(Shape shape, Shape solid, History history, double volumeChange, double? areaChange, (Shape Source, Func<Face, bool> IsNew)[] made, bool ownSize,
-                                          FacesChanged? changed = null)
+                                          FacesChanged? changed = null, Func<double>? finely = null)
     {
         double before, after, areaBefore, areaAfter;
+        Edge[] edges = [.. made.Select(static m => m.Source).Where(static m => m.Type == ShapeKind.Edge).Select(static m => ShapeCasts.Edge(m))];
         if (changed is { } lists)
         {
             Shape kept = Faces(lists.Kept), gone = Faces(lists.Gone), added = Faces(lists.Added);
@@ -661,9 +735,17 @@ internal static partial class FilletLimits
         double area = areaBefore + (areaChange ?? 0);
         double slack = ownSize ? Tolerance * (areaChange is null ? Math.Max(area, areaAfter) : area) : 0;
         double perimeter = ownSize ? 10 * Tolerance * Math.Sqrt(area) : 0;
-        if (Math.Abs(after - volume) > Allowed(volume, ownSize) + slack || (areaChange is not null && Math.Abs(areaAfter - area) > Allowed(area, ownSize) + perimeter)
-            || Validity.Problem(solid, "The fillet") is not null)
+        if (finely is not null && Math.Abs(after - volume) > Allowed(volume, ownSize) + slack)
         {
+            (volume, after) = (Integral.FineVolume(shape) + finely(), Integral.FineVolume(solid));
+        }
+        if (Math.Abs(after - volume) > Allowed(volume, ownSize) + slack || (areaChange is not null && Math.Abs(areaAfter - area) > Allowed(area, ownSize) + perimeter)
+            || Validity.Problem(solid, "The fillet") is not null || KeptTwice(shape, solid, edges) is not null
+            || (areaChange is null && (volumeChange == 0 || LeftSharp(shape, solid, made.Where(static m => m.Source.Type == ShapeKind.Edge)
+                .Select(static m => (ShapeCasts.Edge(m.Source), double.PositiveInfinity, (Func<Face, bool>?)m.IsNew))) is not null)))
+        {
+            // What the check of the volume can't see: rounds that overlap, each kept whole, add up to just what it asks (decision 3851). And where
+            // the change is what a Boolean says was taken, not a formula's, one that misses it twice agrees with itself (decision 3824)
             return null;
         }
 
@@ -672,7 +754,9 @@ internal static partial class FilletLimits
         solid = BrepLibrary.RegularityEncoded(solid, newEdges, out History coded);
 
         // The new faces, and the edges they came from; the Boolean knows the rest
-        history.Merge(coded);
+        history.Merge(coded, keepsMakers: true);
+        var sources = new Dictionary<Shape, List<Shape>>(ShapeHasher.Instance);
+        var had = new HashSet<Shape>(shape.AllFaces().SelectMany(f => history.Modified(f).Append(f)), ShapeHasher.Instance);
         foreach ((Shape source, Func<Face, bool> isNew) in made)
         {
             Face[] faces = [.. solid.AllFaces().Where(isNew)];
@@ -680,15 +764,70 @@ internal static partial class FilletLimits
             {
                 return null;
             }
-            foreach (Face face in faces)
+            foreach (Face face in OwnOf(source, faces, had))
+            {
+                (sources.TryGetValue(face, out List<Shape>? of) ? of : sources[face] = []).Add(source);
+            }
+        }
+        foreach ((Shape face, List<Shape> of) in sources)
+        {
+            foreach (Shape source in Beside(ShapeCasts.Face(face), of))
             {
                 history.AddGenerated(source, face);
             }
+        }
+        foreach ((Shape source, _) in made)
+        {
             history.Remove(source);
         }
         // Checked valid above: the operation needn't check it again, as the coding of its edges doesn't change that
         Shape built = solid;
         return new EngineOutcome(true, () => built, history, Valid: true);
+    }
+
+    // Of the faces on the surface of a source's round, those it made (decision 3979): one the shape already had is an earlier round of
+    // another edge in one line with it, unless it is as near to the edge as any, when the new round was merged into it
+    private static IEnumerable<Face> OwnOf(Shape source, Face[] faces, HashSet<Shape> had)
+    {
+        if (source.Type != ShapeKind.Edge || faces.Length < 2 || !faces.Any(f => had.Contains(f)))
+        {
+            return faces;
+        }
+        double[] off = [.. faces.Select(f => Off(f, ShapeCasts.Edge(source)))];
+        double least = off.Min();
+        return faces.Where((f, i) => !had.Contains(f) || off[i] <= least + Math.Max(Tolerance, 1e-3 * least));
+    }
+
+    // Which of the sources a new face is on the surface of made it: edges in one line, or on one circle, have rounds on one
+    // surface, so the surface alone gives each the other's too (decision 3973). Those the face is beside, as near to a point of
+    // the edge as to any point of them all: a round is the same way off its own edge everywhere
+    private static IEnumerable<Shape> Beside(Face face, List<Shape> sources)
+    {
+        if (sources.Count < 2 || sources.Any(static s => s.Type != ShapeKind.Edge))
+        {
+            return sources;
+        }
+        double[] off = [.. sources.Select(s => Off(face, ShapeCasts.Edge(s)))];
+        double least = off.Min();
+        return double.IsFinite(least) ? sources.Where((_, i) => off[i] <= least + Math.Max(Tolerance, 1e-3 * least)) : sources;
+    }
+
+    // How near a face comes to 16 points along an edge
+    private static double Off(Face face, Edge edge)
+    {
+        var curve = new EdgeCurveAdaptor(edge);
+        double first = curve.FirstParameter(), last = curve.LastParameter();
+        const int points = 16;
+        double least = double.PositiveInfinity;
+        for (int i = 0; i < points; i++)
+        {
+            Point3D p = curve.Value(first + (i + 0.5) / points * (last - first));
+            if (Kerf.Measurement.MeasureOperations.Distance(face, new MakeVertex(p).Vertex()).TryGetValue(out var d))
+            {
+                least = Math.Min(least, d.Value);
+            }
+        }
+        return least;
     }
 
     /// <summary>The faces an answer kept from the shape as they were, those the shape lost, and those the answer added.</summary>
@@ -805,7 +944,27 @@ internal static partial class FilletLimits
         {
             history.Remove(edge);
         }
+        DropAbsent(history, shape, ball);
         return Checked(shape, ball, history, cuts);
+    }
+
+    /// <summary>
+    /// Says of each edge and vertex of <paramref name="shape"/> that is neither in <paramref name="result"/> nor modified that it was
+    /// removed: for a result built here by replacing whole faces, which keeps everything it doesn't name, so that what isn't in it
+    /// went with a face that was replaced. Nothing said so before, and the record called every such edge removed by its silence
+    /// (decision 3894).
+    /// </summary>
+    private static void DropAbsent(History history, Shape shape, Shape result)
+    {
+        var present = new HashSet<Shape>(ShapeHasher.Instance);
+        Exploration.MapShapes(result, present);
+        foreach (Shape s in shape.AllEdges().Select(static e => (Shape)e).Concat(shape.AllVertices().Select(static v => (Shape)v)))
+        {
+            if (!present.Contains(s) && !history.IsRemoved(s) && history.Modified(s).Count == 0)
+            {
+                history.Remove(s);
+            }
+        }
     }
 
     /// <summary>What's cut from one corner, and how.</summary>
@@ -1084,6 +1243,19 @@ internal static partial class FilletLimits
             Vector3D normal = new Vector3D(c1, c2).Cross(new Vector3D(Corner.Along));
             double side = normal.Dot(new Vector3D(c1, p)), edge = normal.Dot(new Vector3D(c1, Corner.Start));
             return side * Math.Sign(edge) >= -tolerance * normal.Magnitude;
+        }
+
+        // Whether a point behind both faces is in the section the cut takes, wherever along the edge: on the edge's side of the line between the contacts, and outside the round
+        public bool InSection(in Point3D p, double tolerance)
+        {
+            Point3D c1 = Contact1(Corner.Start), c2 = Contact2(Corner.Start), middle = Radius is null ? c1 : Centre(Corner.Start);
+            Direction3D across = new(new Vector3D(c1, c2));
+            // A rim has no way along, and its points are given in the one section
+            Vector3D along = Rim is null ? new(Corner.Along) : default;
+            Vector3D In(in Vector3D v) => v - along * v.Dot(along);
+            Vector3D towards = In(new Vector3D(c1, Corner.Start));
+            towards -= new Vector3D(across) * towards.Dot(new Vector3D(across));
+            return In(new Vector3D(c1, p)).Dot(towards) >= -tolerance * towards.Magnitude && (Radius is not { } r || In(new Vector3D(middle, p)).Magnitude >= r - tolerance);
         }
 
         /// <summary>Whether a face of the result lies on the fillet's cylinder, or the chamfer's plane.</summary>
@@ -1525,7 +1697,11 @@ internal static partial class FilletLimits
         // Fixed points: planes and cylinders are exact by them, and these are held to one part in a million (decision 1879)
         private static readonly Kerf.Measurement.MassOptions Fixed = new() { Tolerance = 0 };
 
+        private static readonly Kerf.Measurement.MassOptions Fine = new() { Tolerance = 1e-7 };
+
         public static double Volume(in Shape shape) => Kerf.Measurement.MeasureOperations.IntegrateVolumeOrThrow(shape, Fixed);
+
+        public static double FineVolume(in Shape shape) => Kerf.Measurement.MeasureOperations.IntegrateVolumeOrThrow(shape, Fine);
 
         // What some of a solid's faces add to its volume, about the point the whole solid's is taken about, and their area: planar
         // faces of lines and circles in closed form, which the fixed points are exact on too but slower (unit 13B)
